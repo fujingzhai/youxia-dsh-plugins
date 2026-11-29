@@ -96,6 +96,25 @@ async function forwardScriptImages(ctx, exec, images, createUserMessage) {
   exec.deferContext(createUserMessage({ content, source: { kind: 'ptc-mode' } }))
 }
 
+// Tools exist only as tools.<name>; host globals return promises. Keep both visible in every call example.
+export const codemodeDescription = (shell, storeHint = '') =>
+  'Run a JavaScript async function body to batch, chain or filter DSH tool calls in QuickJS. No Node, filesystem, network or timers in the script. '
+  + 'Call tools as await tools.<name>({...args}); use Promise.allSettled() for independent reads or searches and return only key evidence and failures. '
+  + 'text(value) prints and returns undefined; return value emits it. '
+  + 'ALL_TOOLS is [{name,description}]; await searchTools(query,{limit,namespace}), await describeNamespace(name) and await describeTool(name) find tools, '
+  + 'including admitted MCP tools; describeTool returns schemas and a TypeScript declaration. '
+  + 'await tools.read({file_path}) returns {lines:[{number,text}],totalLines,path,offset}. '
+  + 'tools.' + shell + ' requires description; check foreground exitCode and stdout.text/stderr.text. tools.plugin_manager returns a JSON string. File edits may return whole files. '
+  + 'Pass // @options: {"timeout_ms":120000,"max_output_tokens":2000} as the first line to set limits. '
+  + 'Await all work; completed effects persist on failure. Use image(block) to show images from await models.generateImages(), if enabled.'
+  + storeHint
+
+// A bare catalog name is the usual slip from other Code Mode conventions; QuickJS gives no hint.
+export function bareToolHint(error, catalog) {
+  const name = /ReferenceError: ([\w$]+) is not defined/.exec(error ?? '')?.[1]
+  return name && catalog?.has(name) ? `\nTools are not globals. Call await tools.${name}({...}).` : ''
+}
+
 const reportSchema = { type: 'object', additionalProperties: false, properties: {
   output: { type: 'string', required: true }, status: { type: 'string', required: true },
   durationMs: { type: 'integer', required: true }, calls: { type: 'array', required: true, items: {
@@ -146,14 +165,7 @@ export async function apply(ctx, config) {
   const shell = shellTool()
   ctx.tools.register(defineTool({
     name: 'codemode',
-    description: 'Run a JavaScript async function body to batch, chain or filter DSH tool calls in QuickJS. No Node, filesystem, network or timers in the script. '
-      + 'Use Promise.allSettled() for independent reads or searches; return only key evidence and failures. text(value) prints and returns undefined; return value emits it. '
-      + 'ALL_TOOLS, searchTools(query,{limit,namespace}), and describeNamespace(name) find tools, including admitted MCP tools. '
-      + 'describeTool(name) returns schemas and a TypeScript declaration. read({file_path}) returns {lines:[{number,text}],totalLines,path,offset}. '
-      + shell + ' requires description; check foreground exitCode and stdout.text/stderr.text. plugin_manager returns a JSON string. File edits may return whole files. '
-      + 'Pass // @options: {"timeout_ms":120000,"max_output_tokens":2000} as the first line to set limits. '
-      + 'Await all work; completed effects persist on failure. Use image(block) to show images from models.generateImages(), if enabled.'
-      + storeHint,
+    description: codemodeDescription(shell, storeHint),
     parameters: { code: { type: 'string', required: true, description: 'JavaScript function body (top-level await and return work).' } },
     output: { schema: reportSchema, render: (_args, report) => [{ type: 'text', text: reportText(report) }],
       presentationMeta: (_args, { output: _text, ...meta }) => meta },
@@ -177,13 +189,13 @@ export async function apply(ctx, config) {
         return trace
       }
       const current = settings()
-      let parsed, vm, result, release, errorKind, error
+      let parsed, vm, result, release, errorKind, error, catalog
       try {
         const { CodemodeSandbox, parseCodemodeSource } = await import('@earendil-works/pi-codemode')
         parsed = parseCodemodeSource(code)
         const budgetMs = Math.min(parsed.options.timeoutMs ?? 120_000, 300_000)
         const admitted = exposure.bindings(exec)
-        const catalog = makeCatalog(admitted, projectToolSchema, current)
+        catalog = makeCatalog(admitted, projectToolSchema, current)
         const executionStep = step ? { toolStep: step } : { toolSet: exec.toolSet }
         function invoke(name, schema, value, args, child) {
           const trace = name === modelTool
@@ -220,6 +232,7 @@ export async function apply(ctx, config) {
         if (!result.ok) {
           errorKind = result.error.kind
           error = safeError(result.error.stack ?? result.error.message)
+          error += bareToolHint(error, catalog)
         }
         if (stopped.signal.aborted && !exec.signal.aborted) {
           errorKind = 'limit'; error = safeError(stopped.signal.reason)

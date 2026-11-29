@@ -46,7 +46,7 @@ dsh plugin --profile desktop add dsh-pi-mode
 仅需固定 Git 版本时使用下面地址；Git 安装不提供原生 npm 更新入口：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@0.6.0&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@0.6.1&path:/dsh-pi-mode
 ```
 
 ### 检查更新
@@ -243,6 +243,8 @@ DSH 的预设工具与全局工具不同。Pi 不挂某项预设能力，不代�
 3. 确认搜索后端可用，按用户需求设置 `deny`／`imDeny`；IM 用户另核对机器人预设和上下文增强。不要为检查更新去卸载插件。
 
 ## 兼容性与验证范围
+
+0.6.1 只改 Pi+ 的 codemode 工具说明与报错提示：用 DSH 0.2.2-rc.2、0.2.3-alpha.3 的宿主包跑通全部单元与集成测试，新增用例确认说明只示范 `await tools.<name>()`、裸用工具名时报错给出改法；未重做 GUI 安装验证。
 
 0.6.0 已在 macOS 的 DSH 0.2.2-rc.2、0.2.3-alpha.3 隔离 Web profile 安装并核对菜单。用本地模拟模型验证 Pi+ 批量读取、截断后续读全文、跨脚本保存和取值，以及复用宿主模型目录；测试覆盖两代工具管线的权限、并发与独占顺序。未向真实供应商发起分类或生图请求，Windows 和 Linux 的完整宿主未实测。
 

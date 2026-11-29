@@ -4,6 +4,11 @@
 
 ## 2026-11-29
 
+### dsh-pi-mode 0.6.1
+
+- 修复 0.6.0 的 Pi+ `codemode` 工具说明：恢复 `await tools.<name>()` 调用写法，`searchTools`、`describeTool` 等宿主函数标明需 `await`，并写明 `ALL_TOOLS` 是 `{name, description}` 列表。0.6.0 的说明把工具写成裸函数 `read()`，模型照写会报 `read is not defined`。
+- 脚本裸用工具名报 `ReferenceError` 时，错误信息提示改用 `await tools.<name>()`。Pi、Pi-IM 不变。
+
 ### dsh-pi-mode 0.6.0
 
 - Pi+ 的提示词优先建议批量读取、搜索或抓取并筛选回传。工具目录增加命名空间搜索和 TypeScript 声明；MCP 按声明返回结构化结果或文本，其他 DSH 工具保留原返回类型。

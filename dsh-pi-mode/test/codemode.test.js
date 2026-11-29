@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { apply } from '../codemode.js'
+import { apply, bareToolHint, codemodeDescription } from '../codemode.js'
 import { modelTool } from '../codemode-models.js'
 import * as fileTools from '../files.js'
 
@@ -13,6 +13,28 @@ test('DSH-Pi 插件列表显示名和导出的本地化文件', () => {
     const file = manifest.exports['./locale/*.json'].replace('*', language)
     assert.equal(JSON.parse(readFileSync(new URL('../' + file, import.meta.url))).meta.title, 'DSH-Pi')
   }
+})
+
+test('Code Mode 说明只示范 tools.<name> 调用，宿主全局都带 await', () => {
+  for (const shell of ['bash', 'pwsh']) {
+    const text = codemodeDescription(shell, ' Keep small JSON across calls with store(key,value) and load(key).')
+    assert.match(text, /await tools\.<name>\(/)
+    assert.match(text, /ALL_TOOLS is \[\{name,description\}\]/)
+    for (const name of ['read', shell, 'plugin_manager', 'write', 'edit', 'apply_patch', 'web_search', 'web_fetch']) {
+      assert.doesNotMatch(text, new RegExp('(?<![.\\w])' + name + '\\('), name + ' must be shown as tools.' + name)
+    }
+    for (const fn of ['searchTools', 'describeTool', 'describeNamespace', 'models\\.generateImages']) {
+      assert.match(text, new RegExp('await ' + fn + '\\('))
+    }
+  }
+})
+
+test('裸用目录里的工具名时，报错提示改用 tools.<name>', () => {
+  const catalog = new Map([['read', {}]])
+  assert.match(bareToolHint('ReferenceError: read is not defined\n    at <anonymous> (codemode.js:1:9)', catalog), /await tools\.read\(/)
+  assert.equal(bareToolHint('ReferenceError: other is not defined', catalog), '')
+  assert.equal(bareToolHint(undefined, catalog), '')
+  assert.equal(bareToolHint('ReferenceError: read is not defined', undefined), '')
 })
 
 test('Pi+ Code Mode 在真实 DSH 步骤中执行、筛选与取消', { skip: process.env.DSH_PI_CODEMODE_TEST !== '1', timeout: 30_000 }, async t => {
@@ -91,6 +113,8 @@ test('Pi+ Code Mode 在真实 DSH 步骤中执行、筛选与取消', { skip: pr
       assert(timeout.isError)
       const failure = await run('text("partial evidence"); throw Error("fixture failure")')
       assert(failure.isError); assert.match(failure.error.message, /fixture failure/); assert.match(failure.error.message, /partial evidence/)
+      const bare = await run('return await read({file_path:"package.json"})')
+      assert(bare.isError); assert.match(bare.error.message, /read is not defined/); assert.match(bare.error.message, /await tools\.read\(/)
     })
     await t.test('只读重叠，独占为屏障，已开始的操作在父调用退出前结算', async () => {
       const events = []
