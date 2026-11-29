@@ -20,10 +20,13 @@ test('真实 AgentLoop：思考不解除升级，第三次仍提醒，正文与�
   const { Context } = await load('@deepseek-ai/cordis')
   const { LlmAdapter, createUserMessage } = await load('@deepseek-ai/dsh-llm')
   const { defineTool } = await load('@deepseek-ai/dsh-tools')
+  const { ToolStep } = await load('@deepseek-ai/dsh-tools/pipeline')
+  const native = ToolStep ? '@deepseek-ai/dsh-tool-registry-native' : '@deepseek-ai/dsh-tool-executor-native'
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   const prompt = patch.match(/prefix: \|-\r?\n([\s\S]*?)(?=\r?\n {14}- id: agent-instructions)/)[1]
     .split(/\r?\n/).map(line => line.trimStart()).join('\n').trimEnd()
     .replace('{{file_rules}}', FILE_RULES)
+    .replace('{{codemode_rules}}', '')
     .replace('{{shell_rules}}', shellRules()).replace('{{shell_tool}}', shellTool())
     .replace('{{dsh_rules}}', dshRules()).replace('{{channel_rules}}', '').replace('{{gui_rules}}', '')
   assert.doesNotMatch(prompt, /\{\{/)
@@ -61,7 +64,7 @@ test('真实 AgentLoop：思考不解除升级，第三次仍提醒，正文与�
     for (const [name, config] of [
       ['@deepseek-ai/dsh-system-prompt', { includeHarnessIdentity: false, personaPrefix: prompt }],
       ['@deepseek-ai/dsh-session'], ['@deepseek-ai/dsh-session-projection'], ['@deepseek-ai/dsh-agent'],
-      ['@deepseek-ai/dsh-llm'], ['@deepseek-ai/dsh-tools'], ['@deepseek-ai/dsh-tool-executor-native'],
+      ['@deepseek-ai/dsh-llm'], ['@deepseek-ai/dsh-tools'], [native],
       ['@deepseek-ai/dsh-agent-loop', {}],
     ]) {
       const module = await load(name)

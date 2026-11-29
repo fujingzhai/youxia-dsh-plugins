@@ -3,6 +3,8 @@ export class DispatchQueue {
   constructor(maxParallel) {
     this.maxParallel = maxParallel
     this.active = new Set()
+    // Bound results waiting for an earlier settlement, without spending body slots on them.
+    this.pending = new Set()
     this.admission = Promise.resolve()
     this.committed = Promise.resolve()
   }
@@ -11,19 +13,24 @@ export class DispatchQueue {
     const admitted = this.admission.then(async () => {
       signal.throwIfAborted()
       while (this.active.size >= this.maxParallel) await Promise.race(this.active)
+      while (this.pending.size >= this.maxParallel * 2) await Promise.race(this.pending)
       signal.throwIfAborted()
       const parallel = classify() === 'parallel'
       if (!parallel) await this.committed
       signal.throwIfAborted()
       // start 完成审批再返回，body 已开始，可以和下一项的准备重叠。
       const { body, prepared } = await start()
-      const settled = Promise.allSettled([this.committed, body]).then(([, outcome]) => {
-        if (outcome.status === 'rejected') throw outcome.reason
-        return finish(prepared, outcome.value)
+      const outcome = Promise.resolve(body).then(
+        value => ({ ok: true, value }), reason => ({ ok: false, reason }),
+      ).finally(() => this.active.delete(outcome))
+      this.active.add(outcome)
+      const settled = this.committed.then(async () => {
+        const result = await outcome
+        if (!result.ok) throw result.reason
+        return finish(prepared, result.value)
       })
-      // body 由宿主管线结算；把错误也观察到，后续调用仍能排队。
-      const released = settled.then(() => {}, () => {}).finally(() => this.active.delete(released))
-      this.active.add(released)
+      const released = settled.then(() => {}, () => {}).finally(() => this.pending.delete(released))
+      this.pending.add(released)
       this.committed = released
       return { settled, barrier: parallel ? undefined : released }
     })

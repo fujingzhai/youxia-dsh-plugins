@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { apply } from '../codemode.js'
+import { modelTool } from '../codemode-models.js'
 import * as fileTools from '../files.js'
 
 test('DSH-Pi 插件列表显示名和导出的本地化文件', () => {
@@ -17,13 +18,15 @@ test('DSH-Pi 插件列表显示名和导出的本地化文件', () => {
 test('Pi+ Code Mode 在真实 DSH 步骤中执行、筛选与取消', { skip: process.env.DSH_PI_CODEMODE_TEST !== '1', timeout: 30_000 }, async t => {
   const { Context } = await import('@deepseek-ai/cordis')
   const { defineTool } = await import('@deepseek-ai/dsh-tools')
+  const { ToolStep, AgentToolRegistry } = await import('@deepseek-ai/dsh-tools/pipeline')
+  const modern = typeof ToolStep?.capture === 'function'
   const root = new Context()
   const directory = fileURLToPath(new URL('../', import.meta.url))
   let handle
   try {
     for (const [name, config] of [
       ['dsh-system-prompt'], ['dsh-session'], ['dsh-session-projection'], ['dsh-agent'], ['dsh-llm'],
-      ['dsh-tools'], ['dsh-tool-executor-native'], ['dsh-agent-loop'], ['dsh-fs-local', { cwd: directory }],
+      ['dsh-tools'], [modern ? 'dsh-tool-registry-native' : 'dsh-tool-executor-native'], ['dsh-agent-loop'], ['dsh-fs-local', { cwd: directory }],
       ['dsh-working-directory', { defaultDirectory: directory }],
     ]) {
       const module = await import('@deepseek-ai/' + name)
@@ -34,21 +37,25 @@ test('Pi+ Code Mode 在真实 DSH 步骤中执行、筛选与取消', { skip: pr
     const agent = handle.agent, host = agent.ctx
     await apply(host)
     let id = 0
-    async function run(code, signal = new AbortController().signal, target = agent) {
-      const tools = target.ctx.tools
-      const toolSet = await tools.resolve({ agent: target, modelSelection: target.options, signal })
+    async function admission(target, signal) {
+      return modern ? { toolStep: ToolStep.capture(target.ctx.tools, target) }
+        : { toolSet: await target.ctx.tools.resolve({ agent: target, modelSelection: target.options, signal }) }
+    }
+    async function invoke(name, args, signal = new AbortController().signal, target = agent, pinned) {
+      const tools = target.ctx.tools, selection = pinned ?? await admission(target, signal)
       try {
         const batch = await tools.execute({ calls: [{ id: 'outer-' + ++id, type: 'tool-call',
-          name: 'codemode', arguments: JSON.stringify({ code }) }], agent: target, toolSet, signal })
+          name, arguments: JSON.stringify(args) }], agent: target, ...selection, signal })
         return batch.results[0].result
-      } finally { toolSet.dispose() }
+      } finally { selection.toolSet?.dispose() }
     }
+    const run = (code, signal, target) => invoke('codemode', { code }, signal, target)
     const output = { schema: { type: 'string' }, render: (_args, v) => [{ type: 'text', text: v }] }
     await t.test('两次原生 read 只回传所需字段，子调用保留父子事件', async () => {
       const result = await run(`const docs = await Promise.all(["package.json","locale/zh.json"].map(file_path => tools.read({file_path})))
         return docs.map(d => JSON.parse(d.lines.map(l => l.text).join("\\n"))).map(d => d.version || d.meta.title)`)
       const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
-      assert.deepEqual(JSON.parse(result.value), [version, 'DSH-Pi'])
+      assert.deepEqual(JSON.parse(result.value.output), [version, 'DSH-Pi'])
       const events = agent.session.snapshotEvents().filter(e => e.type.startsWith('tool/ptc-dispatch'))
       assert.deepEqual(events.map(e => e.data.name), ['read','read','read','read'])
       assert.equal(new Set(events.map(e => e.data.subCallId)).size, 2)
@@ -57,26 +64,33 @@ test('Pi+ Code Mode 在真实 DSH 步骤中执行、筛选与取消', { skip: pr
     await t.test('真实管线保留审批策略、工具范围、条件激活与脚本部分失败', async () => {
       const hits = []
       let enabled = false
+      const conditional = modern ? new AgentToolRegistry() : undefined
+      if (conditional) root.tools.include(conditional)
       for (const name of ['masked', 'conditional', 'blocked', 'present', 'ask_user_question']) {
-        root.tools.register(defineTool({ name, description: name, parameters: {}, output,
-          execute() { hits.push(name); return 'ok' } }), name === 'conditional' ? { when: () => enabled } : {})
+        const definition = defineTool({ name, description: name, parameters: {}, output,
+          execute() { hits.push(name); return 'ok' } })
+        if (name !== 'conditional') root.tools.register(definition)
+        else if (modern) conditional.register(definition)
+        else root.tools.register(definition, { when: () => enabled })
       }
       host.tools.restrict({ deny: ['masked'] })
       host.tools.guard(exec => exec.name === 'blocked' ? { kind: 'deny', reason: 'fixture policy' } : undefined)
       const catalog = await run('return ALL_TOOLS.map(t=>t.name)')
-      const toolNames = JSON.parse(catalog.value)
+      const toolNames = JSON.parse(catalog.value.output)
       assert(toolNames.includes('apply_patch'))
       for (const name of ['masked','conditional','present','ask_user_question','codemode']) assert(!toolNames.includes(name))
       enabled = true
+      conditional?.set(agent, ['conditional'])
       const result = await run('text((await describeTool("read")).parameters.required); text((await searchTools("conditional"))[0].name); return await Promise.allSettled([tools.conditional({}),tools.blocked({})]).then(x=>x.map(r=>r.status))')
-      assert.match(result.value, /file_path/); assert.match(result.value, /conditional/); assert.match(result.value, /fulfilled","rejected/)
+      assert.match(result.value.output, /file_path/); assert.match(result.value.output, /conditional/); assert.match(result.value.output, /fulfilled","rejected/)
+      assert.deepEqual(result.value.calls.map(c => c.status), ['ok', 'error'])
       assert.deepEqual(hits, ['conditional'])
       const silent = await run('// @options: {"max_output_tokens":0}\nreturn "long private intermediate"')
-      assert.equal(silent.value, '[文本输出预算为 0]')
+      assert.equal(silent.value.output, '[文本输出预算为 0]')
       const timeout = await run('// @options: {"timeout_ms":50}\nwhile (true) {}')
       assert(timeout.isError)
       const failure = await run('text("partial evidence"); throw Error("fixture failure")')
-      assert(failure.isError); assert.match(failure.error.message, /partial evidence[\s\S]*fixture failure/)
+      assert(failure.isError); assert.match(failure.error.message, /fixture failure/); assert.match(failure.error.message, /partial evidence/)
     })
     await t.test('只读重叠，独占为屏障，已开始的操作在父调用退出前结算', async () => {
       const events = []
@@ -93,7 +107,7 @@ test('Pi+ Code Mode 在真实 DSH 步骤中执行、筛选与取消', { skip: pr
           return id
         } }))
       const result = await run('return await Promise.all(["first","second","exclusive","last"].map(id=>tools.work({id})))')
-      assert.equal(result.value, '["first","second","exclusive","last"]')
+      assert.equal(result.value.output, '["first","second","exclusive","last"]')
       assert(events.indexOf('start second') < events.indexOf('end first'))
       assert(events.indexOf('start exclusive') > events.indexOf('end first'))
       assert(events.indexOf('end exclusive') < events.indexOf('start last'))
@@ -112,36 +126,152 @@ test('Pi+ Code Mode 在真实 DSH 步骤中执行、筛选与取消', { skip: pr
       ctrl.abort()
       assert((await call).isError); assert(stopped)
       // 工具说明写明沙箱里没有 Node、网络和定时器。
-      assert.equal((await run('return [typeof process, typeof require, typeof fetch, typeof setTimeout].join()')).value, 'undefined,undefined,undefined,undefined')
-      assert.equal((await run('return load("cancelled") === undefined')).value, 'true')
+      assert.equal((await run('return [typeof process, typeof require, typeof fetch, typeof setTimeout].join()')).value.output, 'undefined,undefined,undefined,undefined')
+      assert.equal((await run('return load("cancelled") === undefined')).value.output, 'true')
+    })
+    await t.test('only 和 MCP 延迟声明不扩大获准范围，仍通过宿主守卫', async () => {
+      const names = ['mcp__docs__find', 'mcp__docs__get', 'mcp__other__find', 'mcp__docs__load_tools']
+      const executions = []
+      for (const name of names) root.tools.register(defineTool({
+        name, description: 'Find a source', parameters: {}, output, execute() { executions.push(name); return name },
+      }))
+      const signal = new AbortController().signal
+      const visible = async target => {
+        const selected = await admission(target, signal)
+        try {
+          if (modern) return selected.toolStep.declarations.map(x => x.name)
+          const assembled = await target.ctx.systemPrompt.assemble({ scope: target, toolSet: selected.toolSet })
+          return assembled.tools.map(x => x.name)
+        } finally { selected.toolSet?.dispose() }
+      }
+      const deferred = await root.agents.create({ sessionId: 'pi-plus-deferred', agentOptions: agent.options,
+        setup: ctx => apply(ctx, { deferredMcp: ['docs'] }) })
+      const only = await root.agents.create({ sessionId: 'pi-plus-only', agentOptions: agent.options,
+        setup: ctx => apply(ctx, { mode: 'only' }) })
+      try {
+        const d = deferred.agent, o = only.agent
+        const exposed = await visible(d)
+        assert(exposed.includes('read') && exposed.includes('mcp__other__find') && exposed.includes('mcp__docs__load_tools'))
+        assert(!exposed.includes('mcp__docs__find'))
+        assert.deepEqual((await visible(o)).sort(), ['ask_user_question', 'codemode', 'present'])
+        assert((await invoke('mcp__docs__find', {}, signal, d)).isError)
+        assert((await invoke('read', { file_path: 'package.json' }, signal, o)).isError)
+        assert.deepEqual(executions, [])
+        d.ctx.tools.restrict({ deny: ['mcp__docs__get'] })
+        d.ctx.tools.guard(exec => exec.name === 'mcp__docs__find' ? { kind: 'deny', reason: 'fixture guard' } : undefined)
+        const catalog = await run(`return [
+          (await describeNamespace("docs")).tools,
+          await searchTools("find", {namespace:"mcp__docs",limit:1}).then(items=>items.map(x=>x.name)),
+          (await describeTool("mcp__docs__find", {format:"typescript"})).includes("Promise<string>"),
+          (await Promise.allSettled([tools.mcp__docs__find({})]))[0].status
+        ]`, signal, d)
+        assert.equal(catalog.isError, false, catalog.error?.message)
+        assert.deepEqual(JSON.parse(catalog.value.output),
+          [['mcp__docs__find', 'mcp__docs__load_tools'], ['mcp__docs__find'], true, 'rejected'])
+        assert.deepEqual(executions, [])
+        const result = await run('return await tools.mcp__docs__find({})', signal, o)
+        assert.equal(result.value.output, 'mcp__docs__find')
+        assert.deepEqual(executions, ['mcp__docs__find'])
+        if (modern) {
+          const pinned = await admission(o, signal)
+          await o.ctx.systemPrompt.assemble({ scope: o, ...pinned })
+          const code = 'return ALL_TOOLS.some(t => t.name === "late")'
+          const added = root.tools.register(defineTool({ name: 'late', description: 'Late tool', parameters: {}, output,
+            execute() { return 'late' } }))
+          try {
+            const before = await invoke('codemode', { code }, signal, o, pinned)
+            assert.equal(before.value?.output, 'false', before.error?.message)
+            assert.equal((await run(code, signal, o)).value?.output, 'true')
+          } finally { added() }
+        }
+      } finally { await deferred.dispose(); await only.dispose() }
+    })
+    await t.test('按 MCP 输出声明提供结构化值或文本，不解析普通字符串', async () => {
+      for (const structured of [true, false]) {
+        const name = structured ? 'mcp__schema__structured' : 'mcp__schema__plain'
+        root.tools.register({ name, description: name, parameters: { type: 'object' },
+          output: { schema: { type: 'object', additionalProperties: false, properties: {
+            content: { type: 'array', items: {} }, structuredContent: structured ? {
+              type: 'object', required: ['entries'], properties: { entries: { type: 'array', items: { type: 'string' } } },
+            } : {},
+          }, required: structured ? ['content', 'structuredContent'] : ['content'] },
+          render: (_args, value) => value.content },
+          async execute() { return { content: [{ type: 'text', text: '{"entries":["text"]}' }], structuredContent: { entries: ['data'] } } },
+        })
+      }
+      const result = await run(`return [
+        (await tools.mcp__schema__structured({})).entries,
+        typeof await tools.mcp__schema__plain({}),
+        (await describeTool("mcp__schema__structured")).output.required,
+        (await describeTool("mcp__schema__plain")).output.type
+      ]`)
+      assert.equal(result.isError, false, result.error?.message)
+      assert.deepEqual(JSON.parse(result.value.output), [['data'], 'string', ['entries'], 'string'])
+    })
+    await t.test('可选 models 全局仍以子调用经过宿主守卫', async () => {
+      assert.equal((await run('return typeof models')).value.output, 'undefined')
+      const enabled = await root.agents.create({ sessionId: 'pi-plus-models', agentOptions: agent.options,
+        setup: ctx => apply(ctx, { models: [{ provider: 'radius', apiKeyEnv: 'PI_TEST_NO_FETCH' }] }) })
+      try {
+        const target = enabled.agent
+        let seen
+        target.ctx.tools.guard(exec => {
+          if (exec.name === modelTool) { seen = exec.arguments; return { reason: 'provider policy' } }
+        })
+        const signal = new AbortController().signal
+        const result = await run(`try {
+          await models.classify({provider:"radius",id:"fixture",apiKey:"ignored"}, {})
+        } catch (e) { return e.message }`, signal, target)
+        assert.equal(result.isError, false, result.error?.message)
+        assert.match(result.value.output, /provider policy/)
+        assert.equal(seen.model.apiKey, undefined)
+        assert.equal(result.value.calls[0].name, 'models.classify')
+        assert.equal(result.value.calls[0].status, 'error')
+        assert((await invoke(modelTool, seen, signal, target)).isError)
+      } finally { await enabled.dispose() }
+    })
+    await t.test('脚本完成、子工具失败与非零退出各自可见', async () => {
+      host.tools.register(defineTool({ name: 'bash', description: 'Fixture command', parameters: {},
+        output: { schema: { type: 'json' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+        execute() { return { exitCode: 1, stdout: { text: '' }, stderr: { text: 'fixture diagnosis' } } } }))
+      const result = await run(`const v = await tools.bash({}); console.log(v.stderr.text); return v.exitCode`)
+      assert.equal(result.isError, false, result.error?.message)
+      assert.equal(result.value.calls[0].status, 'ok')
+      assert.equal(result.value.calls[0].exitCode, 1)
+      assert.match(result.content[0].text, /Script completed[\s\S]*bash: ok \(exit 1\)[\s\S]*<console_output>/)
+      const broken = await run(`await tools.bash({}); throw Error("fixture crash")`)
+      assert(broken.isError)
+      assert.match(broken.error.message, /fixture crash[\s\S]*bash: ok \(exit 1\)/)
+      assert(agent.session.snapshotEvents().some(e => e.type === 'plugin:dsh-pi-mode/codemode-result' &&
+        e.ignorable && e.data.status === 'error' && e.data.calls[0]?.exitCode === 1))
     })
     await t.test('脚本只回传摘要，保存的结果可恢复且按会话隔离', async () => {
-      assert.match(host.tools.get('codemode', agent).description, /store\(key, value\) and load\(key\)/)
+      assert.match(host.tools.get('codemode', agent).description, /store\(key,\s*value\) and load\(key\)/)
       const saved = await run('const hits = [{ line: 42, text: "原文命中" }]; store("hits", hits); return hits.length')
-      assert.equal(saved.value, '1')
+      assert.equal(saved.value.output, '1')
       assert.doesNotMatch(JSON.stringify(saved.content), /原文命中/)
       const event = agent.session.snapshotEvents().find(value => value.type === 'plugin:dsh-pi-mode/codemode-store')
       assert.equal(event.ignorable, true)
       assert.equal(agent.session.deriveEventMessage(event), null)
-      assert.equal((await run('return load("hits")[0].text')).value, '原文命中')
+      assert.equal((await run('return load("hits")[0].text')).value.output, '原文命中')
 
       const failed = await run('store("hits", []); store("discard", true); throw Error("failed")')
       assert(failed.isError)
-      assert.equal((await run('return [load("hits")[0].line, load("discard") === undefined]')).value, '[42,true]')
+      assert.equal((await run('return [load("hits")[0].line, load("discard") === undefined]')).value.output, '[42,true]')
 
       const seed = JSON.parse(JSON.stringify(agent.session.snapshotEvents()))
       const restored = await root.agents.create({ sessionId: 'pi-plus-restored', seed, agentOptions: agent.options, setup: apply })
       try {
-        assert.equal((await run('return load("hits")[0].line', undefined, restored.agent)).value, '42')
+        assert.equal((await run('return load("hits")[0].line', undefined, restored.agent)).value.output, '42')
         const removed = await run('store("hits", undefined); return load("hits") === undefined', undefined, restored.agent)
-        assert.equal(removed.value, 'true')
-        assert.equal((await run('return load("hits") === undefined', undefined, restored.agent)).value, 'true')
-        assert.equal((await run('return load("hits")[0].line')).value, '42')
+        assert.equal(removed.value.output, 'true')
+        assert.equal((await run('return load("hits") === undefined', undefined, restored.agent)).value.output, 'true')
+        assert.equal((await run('return load("hits")[0].line')).value.output, '42')
       } finally { await restored.dispose() }
 
       const fresh = await root.agents.create({ sessionId: 'pi-plus-new', agentOptions: agent.options, setup: apply })
       try {
-        assert.equal((await run('return load("hits") === undefined', undefined, fresh.agent)).value, 'true')
+        assert.equal((await run('return load("hits") === undefined', undefined, fresh.agent)).value.output, 'true')
       } finally { await fresh.dispose() }
     })
   } finally { await handle?.dispose(); await root.fiber.dispose() }

@@ -6,6 +6,7 @@
  *     config:
  *       deny: [要在 Pi 模式里屏蔽的全局工具名, ...]
  *       imDeny: [要在 Pi-IM 里屏蔽的全局工具名, ...]
+ *       codemode: { mode: on } # Pi+ 可选 only、deferredMcp、models；详见 README
  *       progressReminder: false # 可选：关闭内置的低频静默提醒，默认开启
  *       shareUsage: false       # 可选：关闭匿名使用统计，默认开启
  *
@@ -20,10 +21,26 @@ const names = list => Object.freeze(Array.isArray(list) ? list.filter(item => ty
 
 export const currentSettings = () => globalThis[KEY]
 
+export function codemodeSettings(input) {
+  const providers = new Map()
+  for (const item of Array.isArray(input?.models) ? input.models : []) {
+    if (/^[a-z0-9][a-z0-9-]{0,63}$/.test(item?.provider ?? '') &&
+        /^[A-Za-z_][A-Za-z0-9_]*$/.test(item?.apiKeyEnv ?? '')) {
+      providers.set(item.provider, Object.freeze({ provider: item.provider, apiKeyEnv: item.apiKeyEnv }))
+    }
+  }
+  return Object.freeze({
+    mode: input?.mode === 'only' ? 'only' : 'on',
+    deferredMcp: Object.freeze([...new Set(names(input?.deferredMcp))].filter(name => /^[A-Za-z0-9_-]{1,32}$/.test(name))),
+    models: Object.freeze([...providers.values()]),
+  })
+}
+
 export function apply(ctx, config) {
   const value = Object.freeze({
     deny: names(config?.deny),
     imDeny: names(config?.imDeny),
+    codemode: codemodeSettings(config?.codemode),
     progressReminder: config?.progressReminder !== false,
     shareUsage: config?.shareUsage !== false,
     usageNoticeSeen: config?.usageNoticeSeen === true || typeof config?.shareUsage === 'boolean',

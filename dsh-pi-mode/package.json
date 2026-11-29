@@ -1,6 +1,6 @@
 {
   "name": "dsh-pi-mode",
-  "version": "0.5.8",
+  "version": "0.6.0",
   "author": "youxia",
   "repository": {
     "type": "git",
@@ -20,7 +20,7 @@
     "dsh": ">=0.2.2-rc.2"
   },
   "scripts": {
-    "check": "node --check index.js && node --check web.js && node --check settings.js && node --check shell.js && node --check files.js && node --check office.js && node --check progress.js && node --check codemode.js && node --check codemode-queue.js && node --check usage.js && node --check usage-format.js && node --check client.js",
+    "check": "node --check index.js && node --check web.js && node --check settings.js && node --check shell.js && node --check files.js && node --check office.js && node --check progress.js && node --check codemode.js && node --check codemode-catalog.js && node --check codemode-exposure.js && node --check codemode-models.js && node --check codemode-output.js && node --check codemode-queue.js && node --check codemode-slots.js && node --check usage.js && node --check usage-format.js && node --check client.js",
     "test": "node --test"
   },
   "dsh": {
@@ -57,7 +57,12 @@
     "office.js",
     "progress.js",
     "codemode.js",
+    "codemode-catalog.js",
+    "codemode-exposure.js",
+    "codemode-models.js",
+    "codemode-output.js",
     "codemode-queue.js",
+    "codemode-slots.js",
     "locale/*.json",
     "cordis.patch.yml",
     "README.md",

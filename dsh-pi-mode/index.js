@@ -30,6 +30,7 @@ export function apply(ctx, config) {
 
   ctx.systemPrompt.variable('channel_rules', () => rules)
   ctx.systemPrompt.variable('gui_rules', () => guiRules)
+  if (config?.codemode !== true) ctx.systemPrompt.variable('codemode_rules', () => '')
 
   function refresh() {
     if (disposed) return

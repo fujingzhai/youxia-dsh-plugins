@@ -439,6 +439,7 @@ test('提示词按主题排序，整份展开后严格隔离平台命令', () =>
     const prompt = prefix.replace('{{shell_rules}}', shellRules(platform))
       .replace('{{shell_tool}}', shellTool(platform))
       .replace('{{file_rules}}', FILE_RULES)
+      .replace('{{codemode_rules}}', '')
       .replace('{{channel_rules}}', '').replace('{{dsh_rules}}', dshRules(platform)).replace('{{gui_rules}}', '')
     assert.doesNotMatch(prompt, /\{\{[a-z_]+\}\}|跑命令用 pwsh|\$env:NAME/)
     if (platform === 'win32') {
@@ -474,7 +475,9 @@ test('文件工具在三个预设共用的核心内，Pi+ 独有 codemode', () =
   assert.match(im, /- \*pi-core\r?\n/)
   assert.match(plus, /id: pi-plus\r?\n\s+name: Pi\+模式/)
   assert.match(plus, /plugins:\r?\n\s+- \*pi-core/)
-  assert.match(plus, /- \*pi-present\r?\n\s+- \*pi-desktop/)
+  assert.match(plus, /- \*pi-present\r?\n\s+- id: channel/)
+  assert.match(plus, /codemode: true\r?\n\s+rules: \*pi-desktop-rules\r?\n\s+guiRules: \*pi-desktop-gui/)
+  assert.doesNotMatch(pi + im, /codemode: true/)
   assert.match(plus, /name: dsh-pi-mode\/codemode\.js/)
   assert.doesNotMatch(pi + im, /name: dsh-pi-mode\/codemode\.js/)
 })

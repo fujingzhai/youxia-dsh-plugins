@@ -46,14 +46,14 @@ dsh plugin --profile desktop add dsh-pi-mode
 仅需固定 Git 版本时使用下面地址；Git 安装不提供原生 npm 更新入口：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@0.5.8&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@0.6.0&path:/dsh-pi-mode
 ```
 
 ### 检查更新
 
 打开 DSH「插件」点「刷新」，或进入本插件详情「版本 → 重新检查」；发现兼容新版后点击「更新到 <版本>」并确认，无需手动卸载重装。这是在打开详情／刷新时检查，不是全局推送，不自动升级。请先完成当前任务，更新后**重启 DSH、新建会话**。
 
-个人 `deny`、`imDeny`、`progressReminder` 与统计选项留在 profile，不被包更新覆盖。不要直接定制发布包内文件，更新会替换它们。Git、压缩包和 `link:` 不显示这套 npm 更新入口；需要迁移来源时先保留源码定制与数据，勿为找更新按钮贸然卸载。镜像同步可能稍晚，网络失败时可重新检查或换源。
+个人 `deny`、`imDeny`、`codemode`、`progressReminder` 与统计选项留在 profile，不被包更新覆盖。不要直接定制发布包内文件，更新会替换它们。Git、压缩包和 `link:` 不显示这套 npm 更新入口；需要迁移来源时先保留源码定制与数据，勿为找更新按钮贸然卸载。镜像同步可能稍晚，网络失败时可重新检查或换源。
 
 ### 插件页设置
 
@@ -75,23 +75,40 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@0.5.8&path:
 
 ## Pi+模式
 
-模型调用 `codemode({code})`，在独立 QuickJS Worker 中执行 JavaScript。只在 Pi+ 声明此工具。单次读取或编辑可以直接调用；有前后依赖或需要筛选多项结果时，可以在一次脚本中完成。例如在两份已经确定的文献里查找题记，保留出处与行号：
+只有 Pi+ 声明 `codemode({code})`，在独立 QuickJS Worker 中执行 JavaScript。单次操作能直调就直调；多个独立的读取、搜索或抓取优先批量编排，回传命中、出处和失败项。例如：
 
 ```js
 const paths = ["甲本.txt", "乙本.txt"]
-return await Promise.all(paths.map(async file_path => {
+const results = await Promise.allSettled(paths.map(async file_path => {
   const page = await tools.read({file_path, limit: 300})
-  return {file_path, totalLines: page.totalLines, hits: page.lines.filter(line => line.text.includes("题记"))}
+  return {file_path, hits: page.lines.filter(line => line.text.includes("题记"))}
 }))
+return results.map((r,i) => r.status === "fulfilled" ? r.value : {file_path: paths[i], error: r.reason.message})
 ```
 
-`ALL_TOOLS` 列出可调用项，`await searchTools("搜索词")` 查名称和说明，`await describeTool("read")` 查 DSH 的输入与输出结构。工具说明直接写明 read 与命令行工具（macOS / Linux 为 bash，Windows 为 pwsh）的返回结构，命令行调用须带 `description`；write、edit、apply_patch 的结果含改动前后的整份文件，脚本里只返回所需字段。沙箱内没有 Node、文件系统、网络和定时器，这些都通过工具完成。脚本用 `text()` 或 `return` 输出。读图和 Office 渲染会自动附上宿主的图片；支持读图的模型还可用 `image(dataURL)` 把生成的图片保存为 DSH 附件。
+- **工具发现**：`ALL_TOOLS` 列可调用项；`await searchTools(query, {limit, namespace})` 按关键词、条数和可选 MCP 命名空间查找；`await describeNamespace(name)` 列该服务器的可用工具和已有加载器；`await describeTool(name)` 返回输入、输出结构和 TypeScript 声明，也可传 `{format:"typescript"}` 只取声明。
+- **返回类型**：宿主的 MCP 桥有受支持的输出 schema 时返回 `structuredContent`，没有就返回渲染文本。普通 DSH 工具保留原值：`plugin_manager` 返回 JSON 字符串，需 `JSON.parse` 后再取字段；bash／pwsh 须带 `description`，检查 `exitCode` 与 `stderr.text`。文件编辑结果可能含整份文件。用 `return` 或 `text(value)` 输出，后者本身返回 `undefined`；沙箱无 Node、文件系统、网络或定时器。
+- **结果与保存**：脚本状态、子工具失败／取消和 shell 非零退出分别报告，耗时可在会话记录中核对。非零退出不等于外层脚本失败。超文本预算时保留头尾；宿主有会话输出存储时给出全文路径，可用 `read` 的 `offset`／`limit` 续读。`store(key, value)`／`load(key)` 在同一会话跨脚本保存少量 JSON；仅成功脚本提交，恢复会话也可用，`store(key, undefined)` 删除该键。
+- **执行边界**：子调用仍经过当前步骤的 DSH 工具范围、策略、审批和取消。只把宿主判定可并发的工具重叠执行，审批与提交按序，独占操作仍是屏障。脚本退出后取消未等待的调用，等已启动操作结算；已完成的副作用不回滚。读图和 Office 渲染仍由宿主附上图片；支持读图的模型还可用 `image(dataURL)` 或 `image(block)` 回传图片。
 
-模型可以用 `store(key, value)` 保存命中清单、行号或处理进度等小份 JSON，再用 `load(key)` 从同一会话的下一次脚本继续处理。数据随成功的脚本写入 DSH 会话日志，重新打开会话仍可读取。模型可以只把摘要回传到对话。更新后即可使用，功能提示在 Code Mode 的工具说明中。
+Pi+ 使用 `@earendil-works/pi-codemode@1.5.2`，同时最多运行 4 个 Worker，忙时可排队。单次限 128 个子调用、8 个并发，默认 120 秒（含排队）；首行可用 `// @options: {"timeout_ms": 180000, "max_output_tokens": 4000}` 调整，最长 5 分钟。
 
-子调用继承本步骤的工具范围、工具策略、审批和取消信号。只读工具按宿主判定并发，独占调用依次执行。桌面交付、询问用户仍从原生入口发起。失败保留已完成的副作用；要分别处理一批成功与失败结果，用 `Promise.allSettled()`。脚本结束会取消未等待的调用，并等待已启动的宿主操作结算。
+### 可选：只通过脚本使用工具、MCP 延迟声明、分类与生图
 
-Pi+ 按需加载依赖 `@earendil-works/pi-codemode@1.5.2`。每次限 128 个子调用、8 个并发，默认 120 秒；首行可用 `// @options: {"timeout_ms": 180000, "max_output_tokens": 4000}` 调整，最长 5 分钟。输出过长会保留头尾并标出截断，建议先在脚本里提取所需字段。
+在下方 `pi-mode-settings` 的 `config` 增加 `codemode`。所有选项只影响 Pi+，默认 `mode: on`，两个列表都为空。
+
+```yaml
+    codemode:
+      mode: on                      # only：除提问、交付等原生入口外，只通过脚本调用
+      deferredMcp: [docs]            # 填 DSH MCP 的 serverName；不想隐藏直调就留空
+      models:                        # 只列明确允许脚本使用的公开供应商；留空关闭
+        - provider: openrouter
+          apiKeyEnv: OPENROUTER_API_KEY
+```
+
+`deferredMcp` 只延迟向模型直接声明该服务器已注册的工具，仍可在脚本目录发现；不改变连接、权限或宿主的按需加载。若服务器先要执行加载器，可从 `describeNamespace` 查看用法并在下一步查询已加载工具。
+
+`models.getAvailableOfType("classifier"|"image")` 列出已配置凭据的宿主 Pi AI 模型。用 `models.classify(model, {state, questions, images?})` 分类（题型 `bool`／`choice`／`score`，须给说明和判据）；用 `models.generateImages(model, {input:[{type:"text",text:"提示"}]}, {size?, aspectRatio?})` 生图，对 `result.output` 的图片块调用 `image(block)`。可用模型类型由供应商与当前宿主 Pi AI 决定。此功能不会安装另一份 Pi AI，也不自动继承聊天模型的凭据。把密钥放在启动 DSH 的进程环境中，不写进配置或脚本；调用会把指定输入发给该供应商，可能计费，仍经过 DSH 工具策略。
 
 ## Pi-IM
 
@@ -215,6 +232,7 @@ DSH 的预设工具与全局工具不同。Pi 不挂某项预设能力，不代�
 | `{{dsh_rules}}` | `shell.js`：实现位置与官方 dsh-doc 入口 |
 | `{{channel_rules}}` | `index.js`：桌面交付或 IM 回传 |
 | `{{gui_rules}}` | `index.js`：仅 Pi / Pi+ 的桌面 GUI 规则 |
+| `{{codemode_rules}}` | `codemode.js`：仅 Pi+ 的批量处理与工具发现提示 |
 
 `complete: true` 整份替换 DSH 拼装的 system，其他插件贡献的 system 段落不会自动保留，相关工具可能因此缺少引导。`includeRuntimeContext: true` 独立保留目录、权限、实现位置、GUI 地址和插件附加的动态上下文；不要将短 system 误判为权限或运行时事实也被裁剪。
 
@@ -225,6 +243,8 @@ DSH 的预设工具与全局工具不同。Pi 不挂某项预设能力，不代�
 3. 确认搜索后端可用，按用户需求设置 `deny`／`imDeny`；IM 用户另核对机器人预设和上下文增强。不要为检查更新去卸载插件。
 
 ## 兼容性与验证范围
+
+0.6.0 已在 macOS 的 DSH 0.2.2-rc.2、0.2.3-alpha.3 隔离 Web profile 安装并核对菜单。用本地模拟模型验证 Pi+ 批量读取、截断后续读全文、跨脚本保存和取值，以及复用宿主模型目录；测试覆盖两代工具管线的权限、并发与独占顺序。未向真实供应商发起分类或生图请求，Windows 和 Linux 的完整宿主未实测。
 
 0.5.8 已在 macOS 的 DSH 0.2.2-rc.2、0.2.3-alpha.2 和 0.2.3-alpha.3 隔离 Web profile 验证。用本地模拟模型确认三个预设收到相同的文件规则，都能用 `apply_patch` 跨文件编辑，预检失败时两个文件均保持原内容。Pi+ 的工具声明比 Pi 多一个 `codemode`。Windows 和 Linux 的完整宿主未实测。
 

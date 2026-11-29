@@ -1,45 +1,21 @@
+import { discovery, makeCatalog } from './codemode-catalog.js'
+import { installExposure } from './codemode-exposure.js'
+import { modelAccess, modelTool } from './codemode-models.js'
+import { boundOutput, errorText, reportText, scriptText } from './codemode-output.js'
 import { DispatchQueue } from './codemode-queue.js'
+import { SlotPool } from './codemode-slots.js'
+import { codemodeSettings, currentSettings } from './settings.js'
 import { shellTool } from './shell.js'
 
 export const name = 'pi-plus-codemode'
-export const inject = ['tools']
-const directOnly = new Set(['codemode', 'run_code', 'ask_user_question', 'present', 'dsh_im_return_file'])
+export const inject = ['tools', 'systemPrompt']
 const maxCalls = 128
 const storeRecord = 'plugin:dsh-pi-mode/codemode-store'
-let activeWorkers = 0
-
-function reserveWorker() {
-  if (activeWorkers >= 4) throw new Error('Code Mode workers are busy. Retry after a running script finishes.')
-  activeWorkers++
-  return () => { activeWorkers-- }
-}
-
-function discovery(catalog) {
-  const entries = [...catalog.values()]
-  return [
-    { name: 'describeTool', execute: name => {
-      const entry = catalog.get(name) ?? entries.find(item => item.originalName === name)
-      if (!entry) throw new Error('Unknown tool: ' + String(name))
-      return entry
-    } },
-    { name: 'searchTools', execute: query => {
-      const terms = String(query ?? '').toLowerCase().trim().split(/\s+/).filter(Boolean)
-      return entries.map(({ name, description }) => {
-        const id = name.toLowerCase(), words = description.toLowerCase()
-        const score = terms.reduce((sum, term) => sum + (id.includes(term) ? 3 : words.includes(term) ? 1 : 0), 0)
-        return { name, description, score }
-      }).filter(item => !terms.length || item.score).sort((a, b) => b.score - a.score)
-        .slice(0, 12).map(({ name, description }) => ({ name, description }))
-    } },
-  ]
-}
-
-function excerpt(text, chars) {
-  if (text.length <= chars) return text
-  if (chars === 0) return '[文本输出预算为 0]'
-  const half = Math.floor(chars / 2)
-  return text.slice(0, half) + '\n… [输出已截断，请在脚本内筛选或分段返回] …\n' + text.slice(-half)
-}
+const resultRecord = 'plugin:dsh-pi-mode/codemode-result'
+const workers = new SlotPool(4)
+const defaults = codemodeSettings()
+const now = start => Math.max(0, Math.round(performance.now() - start))
+const safeError = error => errorText(error).slice(0, 2200)
 
 function readStore(stores, session) {
   let state = stores.get(session)
@@ -47,7 +23,6 @@ function readStore(stores, session) {
     state = { cursor: 0, values: Object.create(null) }
     stores.set(session, state)
   }
-  // 插件记录不进入模型上下文。恢复或分支时，按该会话自己的日志重建。
   for (; state.cursor < session.seq; state.cursor++) {
     const event = session.eventAt(state.cursor)
     if (event.type !== storeRecord || event.ignorable !== true) continue
@@ -60,7 +35,8 @@ function readStore(stores, session) {
   return state.values
 }
 
-function dispatchChild({ ctx, exec, pipeline, queue, createUserMessage, scopeTarget }, input, record) {
+function dispatchChild({ ctx, exec, pipeline, queue, createUserMessage, scopeTarget }, input, record, trace, value) {
+  const started = performance.now()
   return queue.submit(() => pipeline.executionMode(input).kind, async () => {
     input.signal.throwIfAborted()
     exec.agent.session.append('tool/ptc-dispatch-start', record)
@@ -68,6 +44,17 @@ function dispatchChild({ ctx, exec, pipeline, queue, createUserMessage, scopeTar
     return { prepared, body: prepared.kind === 'dispatch' ? pipeline.dispatch(prepared.exec) : prepared }
   }, async (prepared, outcome) => {
     const result = await pipeline.complete(prepared.exec, outcome)
+    trace.status = result.isError
+      ? (input.signal.aborted || /^(?:ABORTED|ABORTED_BEFORE_DISPATCH)$/.test(result.error?.info?.code ?? '') ? 'cancelled' : 'error')
+      : 'ok'
+    if ((input.name === 'bash' || input.name === 'pwsh') && Number.isInteger(result.value?.exitCode)) trace.exitCode = result.value.exitCode
+    if (input.name === modelTool && !result.isError) {
+      const response = result.value
+      trace.status = response.stopReason === 'stop' ? 'ok' : response.stopReason === 'aborted' ? 'cancelled' : 'error'
+      const cost = response.usage?.cost
+      if (Number.isFinite(cost?.totalFromProvider ?? cost?.total)) trace.costUsd = cost.totalFromProvider ?? cost.total
+      if (Number.isInteger(response.usage?.totalTokens)) trace.tokens = response.usage.totalTokens
+    }
     const dispatch = { exec, agent: exec.agent, subCallId: input.callId, name: input.name,
       isError: result.isError, content: result.content }
     let logged
@@ -82,12 +69,14 @@ function dispatchChild({ ctx, exec, pipeline, queue, createUserMessage, scopeTar
     for (const context of result.additionalContexts ?? []) exec.deferContext(context)
     if (result.concludesTurn) exec.concludeTurn()
     if (result.isError) throw new Error(input.name + ': ' + result.error.message)
-    // 原生读图、Office 渲染使用宿主的附件引用；保留图旁边的页码、尺寸等说明。
     if (result.content.some(block => block.type === 'image')) {
       exec.deferContext(createUserMessage({ content: result.content, source: { kind: 'ptc-mode' } }))
     }
-    return result.value
-  }, input.signal)
+    return value(result)
+  }, input.signal).catch(error => {
+    if (trace.status === 'running' || trace.status === 'ok') trace.status = input.signal.aborted ? 'cancelled' : 'error'
+    throw error
+  }).finally(() => { trace.durationMs = now(started) })
 }
 
 async function forwardScriptImages(ctx, exec, images, createUserMessage) {
@@ -107,112 +96,171 @@ async function forwardScriptImages(ctx, exec, images, createUserMessage) {
   exec.deferContext(createUserMessage({ content, source: { kind: 'ptc-mode' } }))
 }
 
-// 在真正启动 QuickJS 时才加载 WASM 包；DSH 的工具定义与管线来自宿主。
-export async function apply(ctx) {
-  const [{ defineTool, projectToolSchema }, { ToolExecutionPipeline }, { createUserMessage }, { scopeTarget }, sessionModule] = await Promise.all([
+const reportSchema = { type: 'object', additionalProperties: false, properties: {
+  output: { type: 'string', required: true }, status: { type: 'string', required: true },
+  durationMs: { type: 'integer', required: true }, calls: { type: 'array', required: true, items: {
+    type: 'object', additionalProperties: false, properties: {
+      index: { type: 'integer', required: true }, name: { type: 'string', required: true },
+      status: { type: 'string', required: true }, durationMs: { type: 'integer', required: true },
+      exitCode: { type: 'integer' }, model: { type: 'string' }, costUsd: { type: 'number' }, tokens: { type: 'integer' },
+    },
+  } },
+  outputTruncated: { type: 'boolean' }, fullOutputPath: { type: 'string' },
+} }
+
+export async function apply(ctx, config) {
+  const [{ defineTool, projectToolSchema }, pipelineModule, { createUserMessage }, { scopeTarget }, sessionModule] = await Promise.all([
     import('@deepseek-ai/dsh-tools'), import('@deepseek-ai/dsh-tools/pipeline'),
     import('@deepseek-ai/dsh-llm'), import('@deepseek-ai/dsh-scope'), import('@deepseek-ai/dsh-session'),
   ])
-  const pipeline = typeof ctx.tools.definitions === 'function'
-    ? new ToolExecutionPipeline(ctx)
-    : new ToolExecutionPipeline(ctx, {
-      get(name, agent, step) {
-        const definition = ctx.tools.get(name, agent)
-        return definition && step?.declares(definition) ? definition : undefined
-      },
-    })
+  const fallback = config ? codemodeSettings(config) : defaults
+  const settings = () => ({ ...(currentSettings()?.codemode ?? fallback), deny: currentSettings()?.deny })
+  const exposure = installExposure(ctx, { projectToolSchema, ...pipelineModule }, settings)
+  const pipeline = new pipelineModule.ToolExecutionPipeline(ctx, { get: exposure.lookup })
+  const access = routes => modelAccess(routes, { installAnchor: ctx.get('profileContext')?.installAnchor })
+  ctx.systemPrompt.variable('codemode_rules', ({ toolStep }) => {
+    exposure.pin?.(toolStep)
+    const mode = settings().mode
+    return '- 多个独立的 read、web_search、web_fetch 优先用 codemode + Promise.allSettled，只回传命中、出处和失败项。'
+      + '有依赖就按顺序处理。' + (mode === 'only' ? '除独立声明的工具外，用脚本的工具目录查找和调用。' : '单次操作能直调时直调。') + '\n'
+  })
+  ctx.tools.register(defineTool({
+    name: modelTool,
+    description: 'Opt-in Code Mode classification or image generation via a configured provider. Sends input to that provider and may incur a charge.',
+    parameters: {
+      method: { type: 'string', required: true, enum: ['classify', 'generateImages'] },
+      model: { type: 'object', required: true, additionalProperties: false, properties: {
+        provider: { type: 'string', required: true }, id: { type: 'string', required: true },
+      } },
+      context: { type: 'json', required: true }, options: { type: 'json' },
+    },
+    // Keep base64 and classifier inputs out of the rendered result; scripts receive the typed value.
+    output: { schema: { type: 'json' }, render: ({ model }, result) => [{ type: 'text',
+      text: model.provider + '/' + model.id + ': ' + result.stopReason + (result.errorMessage ? ' — ' + result.errorMessage : '') }] },
+    isConcurrencySafe: () => true,
+    execute(args, exec) { return access(settings().models).run(args, exec.signal) },
+  }))
+  const appendRecord = sessionModule.appendPluginRecord
+  const stores = typeof appendRecord === 'function' ? new WeakMap() : undefined
+  const storeHint = stores ? ' Keep small JSON across calls with store(key,value) and load(key).' : ''
   const shell = shellTool()
-  const appendStore = sessionModule.appendPluginRecord
-  const stores = typeof appendStore === 'function' ? new WeakMap() : undefined
-  const storeHint = stores
-    ? ' For small JSON needed by later scripts in this session, use store(key, value) and load(key). Use store(key, undefined) to clear a key.'
-    : ''
   ctx.tools.register(defineTool({
     name: 'codemode',
-    description: 'Run a JavaScript async function body to batch or chain DSH tool calls and filter their results. '
-      + 'Call tools directly for single operations. Return only the excerpts, sources, or results the task needs. '
-      + 'The QuickJS sandbox has no Node, file system, network, or timers. Use tools. '
-      + 'Use await tools.read({file_path}), Promise.allSettled(), text(value) or return. read returns {lines:[{number,text}],totalLines,path,offset}. '
-      + shell + ' needs description. A foreground run returns {exitCode,stdout:{text,truncated},stderr:{text,truncated}}. '
-      + 'write, edit, and apply_patch results include full file text. Return only relevant fields. '
-      + 'ALL_TOOLS lists callable names. Await describeTool(name) for input/output schemas or await searchTools(query) for matches. '
-      + 'DSH image results are attached automatically. Await all work. Completed tool effects persist even if the script fails.'
+    description: 'Run a JavaScript async function body to batch, chain or filter DSH tool calls in QuickJS. No Node, filesystem, network or timers in the script. '
+      + 'Use Promise.allSettled() for independent reads or searches; return only key evidence and failures. text(value) prints and returns undefined; return value emits it. '
+      + 'ALL_TOOLS, searchTools(query,{limit,namespace}), and describeNamespace(name) find tools, including admitted MCP tools. '
+      + 'describeTool(name) returns schemas and a TypeScript declaration. read({file_path}) returns {lines:[{number,text}],totalLines,path,offset}. '
+      + shell + ' requires description; check foreground exitCode and stdout.text/stderr.text. plugin_manager returns a JSON string. File edits may return whole files. '
+      + 'Pass // @options: {"timeout_ms":120000,"max_output_tokens":2000} as the first line to set limits. '
+      + 'Await all work; completed effects persist on failure. Use image(block) to show images from models.generateImages(), if enabled.'
       + storeHint,
-    parameters: { code: { type: 'string', required: true, description: 'JavaScript function body, with top-level await and return.' } },
-    output: { schema: { type: 'string' }, render: (_args, text) => [{ type: 'text', text }] },
+    parameters: { code: { type: 'string', required: true, description: 'JavaScript function body (top-level await and return work).' } },
+    output: { schema: reportSchema, render: (_args, report) => [{ type: 'text', text: reportText(report) }],
+      presentationMeta: (_args, { output: _text, ...meta }) => meta },
     isConcurrencySafe: () => false,
     async execute({ code }, exec) {
       const step = exec.toolStep
-      if (!exec.agent || (!step && !exec.toolSet)) throw new Error('codemode requires the current agent step and its admitted tools.')
-      const session = exec.agent.session
-      const { CodemodeSandbox, toCodemodeIdentifier, parseCodemodeSource } = await import('@earendil-works/pi-codemode')
-      const parsed = parseCodemodeSource(code)
+      if (!exec.agent || (!step && !exec.toolSet)) throw new Error('codemode requires a current agent step and its admitted tools.')
+      const started = performance.now(), session = exec.agent.session
       const queue = new DispatchQueue(8)
       const bridge = { ctx, exec, pipeline, queue, createUserMessage, scopeTarget }
       const stopped = new AbortController()
       const signal = AbortSignal.any([exec.signal, stopped.signal])
-      const catalog = new Map()
-      const bindings = []
-      const admitted = step ? step.declarations : ctx.tools.definitions(exec.agent, exec.toolSet)
-      const definitions = admitted.filter(tool => !directOnly.has(tool.name))
-      const executionStep = step ? { toolStep: step } : { toolSet: exec.toolSet }
-      // 已经是合法标识符的名字优先，避免插件名规范化后指向另一个工具。
-      definitions.sort((a, b) => Number(toCodemodeIdentifier(b.name) === b.name) - Number(toCodemodeIdentifier(a.name) === a.name))
-      let calls = 0
-
-      for (const tool of definitions) {
-        const schema = projectToolSchema(tool, true)
-        const base = toCodemodeIdentifier(tool.name)
-        let alias = base
-        for (let suffix = 2; catalog.has(alias); suffix++) alias = base + '_' + suffix
-        catalog.set(alias, { name: alias, originalName: tool.name, description: tool.description,
-          parameters: schema.parameters, output: tool.output.schema })
-        bindings.push({ name: alias, description: tool.description, execute: (args, child) => {
-          if (++calls > maxCalls) {
-            stopped.abort(new Error('codemode exceeded its 128 tool calls; split the task into smaller batches.'))
-            throw stopped.signal.reason
-          }
-          if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error(tool.name + ' expects an arguments object.')
-          const input = { callId: exec.callId + ':codemode:' + calls, rootCallId: exec.rootCallId,
-            parent: exec.token, agent: exec.agent, ...executionStep, name: tool.name, schema,
-            arguments: args, signal: AbortSignal.any([signal, child.signal]) }
-          const record = { rootCallId: exec.rootCallId, parentCallId: exec.callId, subCallId: input.callId,
-            name: tool.name, arguments: args }
-          return dispatchChild(bridge, input, record)
-        } })
+      const calls = []
+      function traceCall(callName, fields) {
+        if (calls.length >= maxCalls) {
+          stopped.abort(new Error('codemode exceeded 128 tool/model calls; split the task into smaller batches.'))
+          throw stopped.signal.reason
+        }
+        const trace = { index: calls.length + 1, name: callName, status: 'running', ...fields }
+        calls.push(trace)
+        return trace
       }
-      const vm = new CodemodeSandbox({ tools: bindings, globals: discovery(catalog), acquireWorker: reserveWorker,
-        memoryLimitBytes: 128 * 1024 ** 2, timeoutMs: Math.min(parsed.options.timeoutMs ?? 120_000, 300_000) })
-      let result
+      const current = settings()
+      let parsed, vm, result, release, errorKind, error
       try {
+        const { CodemodeSandbox, parseCodemodeSource } = await import('@earendil-works/pi-codemode')
+        parsed = parseCodemodeSource(code)
+        const budgetMs = Math.min(parsed.options.timeoutMs ?? 120_000, 300_000)
+        const admitted = exposure.bindings(exec)
+        const catalog = makeCatalog(admitted, projectToolSchema, current)
+        const executionStep = step ? { toolStep: step } : { toolSet: exec.toolSet }
+        function invoke(name, schema, value, args, child) {
+          const trace = name === modelTool
+            ? traceCall('models.' + args.method, { model: args.model.provider + '/' + args.model.id })
+            : traceCall(name)
+          if (!args || typeof args !== 'object' || Array.isArray(args)) {
+            trace.status = 'error'; trace.durationMs = 0
+            throw new Error(name + ' expects an arguments object.')
+          }
+          const callId = exec.callId + ':codemode:' + trace.index
+          const input = { callId, rootCallId: exec.rootCallId, parent: exec.token, agent: exec.agent, ...executionStep,
+            name, schema, arguments: args, signal: AbortSignal.any([signal, child.signal]) }
+          const record = { rootCallId: exec.rootCallId, parentCallId: exec.callId, subCallId: callId, name, arguments: args }
+          return dispatchChild(bridge, input, record, trace, value)
+        }
+        const tools = [...catalog].map(([alias, entry]) => ({ name: alias, description: entry.info.description,
+          execute: (args, child) => invoke(entry.definition.name, entry.schema, entry.value, args, child),
+        }))
+        const modelDefinition = admitted.find(def => def.name === modelTool)
+        const modelSchema = modelDefinition && projectToolSchema(modelDefinition, true)
+        const modelGlobals = access(current.models).globals(modelSchema &&
+          ((args, child) => invoke(modelTool, modelSchema, r => r.value, args, child)))
+        const remaining = () => budgetMs - now(started)
+        if (remaining() <= 0) throw new Error('Script timed out before worker admission.')
+        release = await workers.acquire(signal, Math.min(60_000, remaining()), 'Timed out waiting for a free Code Mode worker.')
+        signal.throwIfAborted()
+        if (remaining() <= 0) throw new Error('Script timed out while waiting for a free Code Mode worker.')
+        vm = new CodemodeSandbox({ tools, globals: [...discovery(catalog), ...modelGlobals],
+          acquireWorker: () => release, memoryLimitBytes: 128 * 1024 ** 2, timeoutMs: remaining(),
+        })
         const store = stores ? readStore(stores, session) : undefined
-        if (!signal.aborted) ctx.get('piModeUsage')?.record('pi-plus', true)
+        ctx.get('piModeUsage')?.record('pi-plus', true)
         result = await vm.execute(parsed.code, { signal, store })
+        if (!result.ok) {
+          errorKind = result.error.kind
+          error = safeError(result.error.stack ?? result.error.message)
+        }
+        if (stopped.signal.aborted && !exec.signal.aborted) {
+          errorKind = 'limit'; error = safeError(stopped.signal.reason)
+        }
+      } catch (cause) {
+        error = safeError(cause)
+        errorKind = exec.signal.aborted ? 'aborted' : /timed out/.test(error) ? 'timeout' : parsed ? 'host' : 'source'
       } finally {
         stopped.abort()
-        await vm.close()
-        await queue.drain()
+        try { await vm?.close() }
+        finally {
+          release?.() // Slot releases are idempotent, including before worker handoff.
+          await queue.drain()
+        }
       }
-      const parts = result.output.filter(item => item.type === 'text').map(item => item.text)
-      const images = result.output.filter(item => item.type === 'image')
-      let imageError
-      if (images.length) {
+      const images = result?.output.filter(item => item.type === 'image') ?? []
+      if (images.length && !exec.signal.aborted) {
         try { await forwardScriptImages(ctx, exec, images, createUserMessage) }
-        catch (error) { imageError = error.message }
+        catch (cause) { errorKind = 'image'; error = [error, safeError(cause)].filter(Boolean).join('\n') }
       }
-      if (result.ok && result.value !== undefined) parts.push(typeof result.value === 'string' ? result.value : JSON.stringify(result.value))
-      const budget = Math.min(parsed.options.maxOutputTokens ?? 12_500, 32_000) * 4
-      const output = excerpt(parts.join('\n'), budget)
-      const scriptError = result.ok ? undefined : excerpt(result.error.stack ?? result.error.message, 2500)
-      if (scriptError || imageError) throw new Error([output, scriptError, imageError].filter(Boolean).join('\n'))
-      if (stores && result.ok) {
+      if (exec.signal.aborted) { errorKind = 'aborted'; error ??= safeError(exec.signal.reason) }
+      const output = scriptText(result?.output ?? [], result?.ok ? result.value : undefined)
+      const bounded = await boundOutput(ctx, exec, output, parsed?.options.maxOutputTokens)
+      const status = errorKind === 'aborted' ? 'cancelled' : errorKind === 'timeout' ? 'timeout' : errorKind ? 'error' : 'ok'
+      const report = { status, durationMs: now(started), calls, ...bounded,
+        ...(errorKind && { errorKind, error }) }
+      if (status !== 'ok') {
+        if (stores) {
+          const { output: _text, ...trace } = report
+          try { appendRecord(session, resultRecord, { callId: exec.callId, ...trace }) } catch { /* Preserve the primary error. */ }
+        }
+        throw new Error(reportText(report))
+      }
+      if (stores && result?.ok) {
         const writes = result.storeWrites
         if (Object.keys(writes.set).length || writes.delete.length) {
           exec.signal.throwIfAborted()
-          appendStore(session, storeRecord, writes)
+          appendRecord(session, storeRecord, writes)
         }
       }
-      return output || '(script completed with no output)'
+      return report
     },
   }))
 }
