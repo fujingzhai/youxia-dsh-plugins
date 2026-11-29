@@ -8,6 +8,7 @@
 
 - 修复 0.6.0 的 Pi+ `codemode` 工具说明：恢复 `await tools.<name>()` 调用写法，`searchTools`、`describeTool` 等宿主函数标明需 `await`，并写明 `ALL_TOOLS` 是 `{name, description}` 列表。0.6.0 的说明把工具写成裸函数 `read()`，模型照写会报 `read is not defined`。
 - 脚本裸用工具名报 `ReferenceError` 时，错误信息提示改用 `await tools.<name>()`。Pi、Pi-IM 不变。
+- 重写插件 README：按「安装 → 共用规则 → Pi+ → Pi-IM → 设置 → 定制」组织，只说明当前功能；移除按版本罗列的验证记录，历次改动统一见本更新日志。
 
 ### dsh-pi-mode 0.6.0
 
