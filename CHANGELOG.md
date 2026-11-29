@@ -4,6 +4,11 @@
 
 ## 2026-11-29
 
+### dsh-subscription-qoder 0.6.6
+
+- 从 mo-n/dsh-provider-qoder v0.6.5 fork，作为独立 npm 包加入合集；插件页显示「Qoder」。保留上游许可、模型路由、配置行和登录凭据标识。
+- 适配 DSH 0.2.3-alpha.3 的图片接口，修复带图会话从其他模型切换到 Qoder 后，即使只发送「继续」也会产生的 `ATTACHMENT` 错误；最低 DSH 版本相应调整。
+
 ### dsh-pi-mode 0.6.1
 
 - 修复 0.6.0 的 Pi+ `codemode` 工具说明：恢复 `await tools.<name>()` 调用写法，`searchTools`、`describeTool` 等宿主函数标明需 `await`，并写明 `ALL_TOOLS` 是 `{name, description}` 列表。0.6.0 的说明把工具写成裸函数 `read()`，模型照写会报 `read is not defined`。

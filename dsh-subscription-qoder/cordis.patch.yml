@@ -1,0 +1,6 @@
+# Adds only the Qoder provider plugin. Model selection remains user-owned.
+# Web provider configuration remains host-owned; Qoder routes eligible searches at runtime.
+# Keep the existing row ID so profile overrides keep working after replacing the upstream bundle.
+- insert:
+    - id: provider-qoder
+      name: 'dsh-subscription-qoder'

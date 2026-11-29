@@ -23,6 +23,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: dsh-subscription-qoder/package.json
+      - name: 安装 Qoder 的锁定构建与测试依赖
+        working-directory: dsh-subscription-qoder
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: 安装设置导航插件的配置定义依赖
         working-directory: dsh-settings-customizer
         run: npm install --ignore-scripts --package-lock=false --no-audit --no-fund

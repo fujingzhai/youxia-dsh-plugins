@@ -50,6 +50,10 @@ for (const name of plugins) {
   assert.equal(manifest.repository?.directory, name)
   assert.equal(manifest.repository?.url, 'git+https://github.com/fujingzhai/youxia-dsh-plugins.git')
   assert(manifest.dsh?.bundle?.patch, `${name}: 缺少 dsh.bundle.patch`)
+  if (name === 'dsh-subscription-qoder') {
+    // This fork ships compiled Host/Client artifacts and has an offline TypeScript test suite.
+    process.stdout.write(run([process.env.npm_execpath, 'run', 'verify'], directory))
+  }
   assert(manifest.main && existsSync(join(directory, manifest.main)), `${name}: Host 入口缺失`)
   assert(existsSync(join(directory, manifest.dsh.bundle.patch)), `${name}: 组合补丁缺失`)
   if (manifest.dsh.client) {
@@ -79,14 +83,14 @@ for (const name of plugins) {
   assert(changelog.includes(`${name} ${manifest.version}`), `${name}: 缺少变更记录`)
   const allFiles = filesIn(directory)
   const tests = allFiles.filter(path => path.endsWith('.test.js'))
-  assert(tests.length > 0, `${name}: 缺少回归测试`)
+  assert(tests.length > 0 || name === 'dsh-subscription-qoder', `${name}: 缺少回归测试`)
   for (const file of allFiles.filter(path => /\.(?:js|mjs)$/.test(path))) {
     run(['--check', file])
   }
-  process.stdout.write(run(['--test', ...tests], directory))
+  if (tests.length > 0) process.stdout.write(run(['--test', ...tests], directory))
   // Use npm's JS entry so this runs without a Unix shell on Windows too.
   assert(process.env.npm_execpath, '请通过 npm run check 执行')
-  const packResult = JSON.parse(run([process.env.npm_execpath, 'pack', '--dry-run', '--json'], directory))
+  const packResult = JSON.parse(run([process.env.npm_execpath, 'pack', '--dry-run', '--json', '--ignore-scripts'], directory))
   const packed = Array.isArray(packResult) ? packResult[0] : packResult[manifest.name] ?? packResult[name]
   const packedPaths = new Set(packed.files.map(file => file.path))
   for (const required of ['package.json', 'README.md', 'LICENSE', manifest.main, manifest.dsh.bundle.patch,

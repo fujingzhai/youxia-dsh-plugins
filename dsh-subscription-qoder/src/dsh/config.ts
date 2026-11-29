@@ -1,0 +1,108 @@
+/** DSH configuration schema and region-scoped model catalog selection. */
+
+import { defaultModelQueueMaxWaitMs } from '../qoder/queue.ts'
+import z from '@deepseek-ai/schemastery'
+import { defaultModels, type QoderCatalogModel } from '../qoder/catalog.ts'
+import type { QoderRegion } from '../qoder/region.ts'
+import { defaultRequestCompression, defaultRequestCompressionMinChars, defaultRequestCompressionLevel, defaultResponseHeaderTimeoutMs, defaultStreamIdleTimeoutMs, type QoderModelTransport } from '../qoder/transport/index.ts'
+
+export interface QoderModelsByRegion {
+  global?: QoderCatalogModel[]
+  china?: QoderCatalogModel[]
+}
+
+export type QoderWebSearchMode = 'auto' | 'always' | 'disabled'
+export type { QoderModelTransport }
+
+export interface Config {
+  modelQueueMaxWaitMs?: number
+  region?: QoderRegion
+  modelsByRegion?: QoderModelsByRegion
+  streamIdleTimeoutMs?: number
+  responseHeaderTimeoutMs?: number
+  preserveThinking?: boolean
+  replaceSystemPrompt?: boolean
+  webSearchMode?: QoderWebSearchMode
+  imageSearchEnabled?: boolean
+  imageGenEnabled?: boolean
+  showModelRates?: boolean
+  requestCompression?: boolean
+  requestCompressionMinChars?: number
+  requestCompressionLevel?: number
+  modelTransport?: QoderModelTransport
+}
+
+const catalogModel = z.object({
+  id: z.string().required(),
+  name: z.string().required(),
+  description: z.string(),
+  enabled: z.boolean(),
+  missingFromCatalog: z.boolean(),
+  contextWindow: z.number().step(1).min(1),
+  maxContextWindow: z.number().step(1).min(1),
+  contextTier: z.string(),
+  maxTokens: z.number().step(1).min(1),
+  source: z.string(),
+  isReasoning: z.boolean(),
+  supportsEffort: z.boolean(),
+  reasoningEfforts: z.array(z.object({
+    id: z.string().required(),
+    name: z.string().required(),
+    description: z.string(),
+  })),
+  defaultReasoningEffort: z.string(),
+  priceFactor: z.number().min(0),
+  originalPriceFactor: z.number().min(0),
+  isFree: z.boolean(),
+  supportsImages: z.boolean(),
+  contextOptions: z.dict(z.object({
+    tokenCount: z.number().step(1).min(1),
+    isDefault: z.boolean(),
+  })),
+}) as z<QoderCatalogModel>
+
+const modelsByRegionSchema = z.dict(z.array(catalogModel)) as z<QoderModelsByRegion>
+
+export const Config: z<Config> = z.object({
+  modelQueueMaxWaitMs: z.number().step(1).min(1).max(2_147_483_647).default(defaultModelQueueMaxWaitMs)
+    .description('Maximum cumulative model queue wait in milliseconds; changes apply to new calls'),
+  region: z.union(['global', 'china'] as const).default('global'),
+  modelsByRegion: modelsByRegionSchema.default({}),
+  streamIdleTimeoutMs: z.number().step(1).min(1).default(defaultStreamIdleTimeoutMs),
+  responseHeaderTimeoutMs: z.number().step(1).min(1).default(defaultResponseHeaderTimeoutMs),
+  preserveThinking: z.boolean().default(true),
+  replaceSystemPrompt: z.boolean().default(true),
+  webSearchMode: z.union(['auto', 'always', 'disabled'] as const).default('auto'),
+  imageSearchEnabled: z.boolean().default(true),
+  imageGenEnabled: z.boolean().default(true),
+  showModelRates: z.boolean().default(true)
+    .description('Display billing rates and promotion tags in model options; false hides them'),
+  requestCompression: z.boolean().default(defaultRequestCompression),
+  requestCompressionMinChars: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(defaultRequestCompressionMinChars),
+  requestCompressionLevel: z.number().step(1).min(1).max(22).default(defaultRequestCompressionLevel),
+  modelTransport: z.union(['http', 'legacy'] as const).default('legacy'),
+})
+
+// DSH profile configuration is live; direct apply calls can also pass plain config.
+export type PluginConfig = Config
+export const PluginConfig = typeof Config.volatile === 'function' ? Config.volatile() : Config
+export type LiveConfig = ReturnType<typeof PluginConfig>
+
+export function readConfig(value: Config | LiveConfig): Config {
+  return 'get' in value ? Config(structuredClone(value.get()) as Config | undefined) : value
+}
+
+export function resolveModels(models: readonly QoderCatalogModel[] | undefined): QoderCatalogModel[] {
+  const resolved = models ?? defaultModels
+  const seen = new Set<string>()
+  return resolved.map((model) => {
+    if (!model.id || !model.name) throw new Error('provider-qoder: model id and name must be non-empty')
+    if (seen.has(model.id)) throw new Error(`provider-qoder: duplicate model id "${model.id}"`)
+    seen.add(model.id)
+    return { ...model }
+  })
+}
+
+export function modelsFor(config: Config, region: QoderRegion): QoderCatalogModel[] {
+  return resolveModels(config.modelsByRegion?.[region])
+}

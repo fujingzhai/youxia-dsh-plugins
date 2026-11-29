@@ -15,6 +15,7 @@
 | [dsh-zh-slash](dsh-zh-slash) | 0.1.1 | 用「、」唤出原生 `/` 命令菜单 |
 | [dsh-quick-chat](dsh-quick-chat) | 0.1.6 | DSH 主面板里的 DeepSeek 官方网页：复用原生浏览器，登录跨重启恢复 |
 | [dsh-agents-cli](dsh-agents-cli) | 0.1.8 | 在主面板使用本机 CLI Agents：持久终端、后台工作／完成提醒、可编辑入口 |
+| [dsh-subscription-qoder](dsh-subscription-qoder) | 0.6.6 | Qoder：在 DSH 中使用 Qoder 订阅，支持带图续聊 |
 
 兼容要求与使用说明见各插件目录；当前 Pi 模式要求 DSH 0.2.2-rc.2 或更新版本。
 
@@ -32,6 +33,7 @@ dsh-speed-pair
 dsh-zh-slash
 dsh-quick-chat
 dsh-agents-cli
+dsh-subscription-qoder
 ```
 
 **优先用包名从 npm 安装。** DSH 0.2.2-rc.1 已提供第三方 npm 插件的版本检查与确认更新；固定 Git 标签、压缩包和本地链接安装不显示这套更新入口。国内镜像可在安装源中选择，同步可能晚几分钟。
@@ -50,6 +52,7 @@ dsh plugin --profile desktop add dsh-speed-pair
 dsh plugin --profile desktop add dsh-zh-slash
 dsh plugin --profile desktop add dsh-quick-chat
 dsh plugin --profile desktop add dsh-agents-cli
+dsh plugin --profile desktop add dsh-subscription-qoder
 ```
 
 若终端找不到 `dsh`，macOS 官方桌面版可用带引号的完整路径 `"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"` 替代命令名；其他平台使用自己的命令位置。
@@ -59,6 +62,7 @@ dsh plugin --profile desktop add dsh-agents-cli
 - **会话历史**会自动做首次整理，也可在插件详情点「立即整理」；在「技能接入」里建软链后，各 agent 通常需新开对话才能看到技能。数据在 `~/.session-history`，与插件分开，卸载不丢。
 - **DeepSeek 网页**在左侧增加「DeepSeek」，首次需登录。
 - **CLI Agents** 增加「Agents」面板；首次进入会启动首个可用入口，其余入口点到才启动。
+- **Qoder** 在「设置 → 模型」登录；从上游 `dsh-provider-qoder` 迁移时先禁用旧包。需要 DSH 0.2.3-alpha.3 或更新版本。
 
 ### 作为插件市场索引源（DSH 0.2.3 起）
 
@@ -103,6 +107,7 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-speed-pair@0.1.0&pa
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-zh-slash@0.1.1&path:/dsh-zh-slash
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-quick-chat@0.1.6&path:/dsh-quick-chat
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-agents-cli@0.1.8&path:/dsh-agents-cli
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.6&path:/dsh-subscription-qoder
 ```
 
 固定标签不会跟随 `main`；新版见 [Releases](https://github.com/fujingzhai/youxia-dsh-plugins/releases)。将标签换成 `#main` 只是滚动开发来源，不保证 DSH 自动刷新分支。
@@ -128,7 +133,7 @@ dsh plugin --profile desktop add "link:$PWD/dsh-pi-mode"
 
 - [变更记录](CHANGELOG.md) · [维护约定](CONTRIBUTING.md) · [问题反馈](https://github.com/fujingzhai/youxia-dsh-plugins/issues)
 - 各插件独立版本、独立标签：`<插件名>@<版本>`。不会为新增插件或只改说明强制升级其他插件。
-- 先分别在 `dsh-settings-customizer`、`dsh-session-history` 中执行 `npm install --ignore-scripts --package-lock=false`，再在根目录执行 `npm run check`：校验已纳入 Git 的插件清单、原生更新条件、安装与更新说明、语法、测试及打包内容。未提交的本地开发目录不当作已发布插件。CI 在 Linux、macOS、Windows 运行 Node 24；不等于三个平台均做过完整 GUI 实测。
+- 检查前按[维护约定](CONTRIBUTING.md#修改与验证)安装依赖，再在根目录执行 `npm run check`：校验已纳入 Git 的插件清单、原生更新条件、安装与更新说明、语法、测试及打包内容。CI 在 Linux、macOS、Windows 运行 Node 24；不等于三个平台均做过完整 GUI 实测。
 - 2026-11-09 在 macOS、DSH 0.2.2-rc.1、隔离 Web profile 从 npm 安装会话标签 0.1.3，原生检查发现 0.1.4，点击 **更新到 0.1.4** 并确认后成功热更新；测试标签的名称、颜色、ID 与会话关联全部保留，插件仍启用。其他插件不宣称逐款完成 GUI 升级，具体验证范围见各自 README 与变更记录。
 - 原生机制：[DSH 0.2.2-rc.1 插件页说明](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.1/packages/client/ui-plugin-manager/README.zh.md#更新注册表组合包)。不重复内置更新器，不额外安装常驻更新服务。
 - 报错请提供 DSH／系统／插件版本、安装来源及复现步骤；不要上传密钥、完整会话或私人配置。
@@ -136,3 +141,4 @@ dsh plugin --profile desktop add "link:$PWD/dsh-pi-mode"
 ## 许可
 
 各插件随目录标注：多数为 MIT；`dsh-quick-chat` 是 JaMoLpE88/dsh-desktop-chat 的 fork，沿用 Apache-2.0 并保留 NOTICE。
+`dsh-subscription-qoder` 是 mo-n/dsh-provider-qoder 的 fork，沿用 MIT，见[上游声明](dsh-subscription-qoder/UPSTREAM.md)。
