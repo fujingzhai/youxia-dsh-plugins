@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { apply, bareToolHint, codemodeDescription } from '../codemode.js'
+import { apply, bareToolHint, codemodeDescription, codemodeRules } from '../codemode.js'
+import { hintedDescription, isScriptOnly, mcpNamespace } from '../codemode-catalog.js'
 import { modelTool } from '../codemode-models.js'
+import { codemodeSettings } from '../settings.js'
 import * as fileTools from '../files.js'
 
 test('DSH-Pi 插件列表显示名和导出的本地化文件', () => {
@@ -26,7 +28,53 @@ test('Code Mode 说明只示范 tools.<name> 调用，宿主全局都带 await',
     for (const fn of ['searchTools', 'describeTool', 'describeNamespace', 'models\\.generateImages']) {
       assert.match(text, new RegExp('await ' + fn + '\\('))
     }
+    assert.match(text, /Prefer direct file-edit tools when available over embedding file content in scripts; file edits in scripts may return whole files\./)
   }
+})
+
+test('deferredMcp 支持通配符 "*"，隐藏全部 MCP 工具同时保留本地核心工具和加载器', () => {
+  assert.deepEqual(codemodeSettings({ deferredMcp: ['*'] }).deferredMcp, ['*'])
+  assert.deepEqual(codemodeSettings({ deferredMcp: '*' }).deferredMcp, ['*'])
+  assert.deepEqual(codemodeSettings({ deferredMcp: ['*', 'docs', 'bad name!', '*'] }).deferredMcp, ['*', 'docs'])
+
+  const allMcp = codemodeSettings({ deferredMcp: ['*'] })
+  assert.equal(isScriptOnly('mcp__docs__find', allMcp), true)
+  assert.equal(isScriptOnly('mcp__github__search', allMcp), true)
+  assert.equal(isScriptOnly('mcp__docs__load_tools', allMcp), false)
+  for (const local of ['read', 'write', 'edit', 'apply_patch', 'bash', 'web_search', 'codemode', 'present']) {
+    assert.equal(isScriptOnly(local, allMcp), false, local + ' 不应被 deferredMcp 收纳')
+  }
+  assert.equal(mcpNamespace('mcp__my__srv__find', ['*', 'my__srv']), 'mcp__my__srv')
+  assert.equal(mcpNamespace('mcp__docs__find', ['*']), 'mcp__docs')
+
+  const single = codemodeSettings({ deferredMcp: ['docs'] })
+  assert.equal(isScriptOnly('mcp__docs__find', single), true)
+  assert.equal(isScriptOnly('mcp__other__find', single), false)
+})
+
+test('直调文件编辑工具不追加 Codemode result 诱导后缀，脚本目录内保留防整文件返回提示', () => {
+  for (const name of ['read', 'bash', 'pwsh', 'plugin_manager']) {
+    assert.match(hintedDescription({ name, description: 'desc' }), /\nCodemode result: /)
+  }
+  for (const name of ['write', 'edit', 'apply_patch']) {
+    assert.equal(hintedDescription({ name, description: 'desc' }), 'desc')
+    assert.match(hintedDescription({ name, description: 'desc' }, { includeFileEdits: true }),
+      /\nCodemode result: .*avoid returning raw result/)
+  }
+})
+
+test('Pi+ 提示词划清原生改文件边界，并在启用 deferredMcp 时提示脚本目录', () => {
+  const normal = codemodeRules(codemodeSettings())
+  assert.match(normal, /手写代码／正文修改直接调用原生工具，不在脚本里拼大段内容改文件/)
+  assert.doesNotMatch(normal, /已收纳的 MCP 工具/)
+
+  const withMcp = codemodeRules(codemodeSettings({ deferredMcp: ['*'] }))
+  assert.match(withMcp, /手写代码／正文修改直接调用原生工具/)
+  assert.match(withMcp, /已收纳的 MCP 工具在脚本目录中查找和调用/)
+
+  const only = codemodeRules(codemodeSettings({ mode: 'only', deferredMcp: ['*'] }))
+  assert.match(only, /除独立声明的工具外，用脚本的工具目录查找和调用/)
+  assert.doesNotMatch(only, /不在脚本里拼大段内容改文件/)
 })
 
 test('裸用目录里的工具名时，报错提示改用 tools.<name>', () => {
@@ -170,15 +218,32 @@ test('Pi+ Code Mode 在真实 DSH 步骤中执行、筛选与取消', { skip: pr
       }
       const deferred = await root.agents.create({ sessionId: 'pi-plus-deferred', agentOptions: agent.options,
         setup: ctx => apply(ctx, { deferredMcp: ['docs'] }) })
+      const deferredAll = await root.agents.create({ sessionId: 'pi-plus-deferred-all', agentOptions: agent.options,
+        setup: ctx => apply(ctx, { deferredMcp: ['*'] }) })
       const only = await root.agents.create({ sessionId: 'pi-plus-only', agentOptions: agent.options,
         setup: ctx => apply(ctx, { mode: 'only' }) })
       try {
-        const d = deferred.agent, o = only.agent
+        const d = deferred.agent, da = deferredAll.agent, o = only.agent
         const exposed = await visible(d)
         assert(exposed.includes('read') && exposed.includes('mcp__other__find') && exposed.includes('mcp__docs__load_tools'))
         assert(!exposed.includes('mcp__docs__find'))
+        const exposedAll = await visible(da)
+        assert(exposedAll.includes('read') && exposedAll.includes('edit') && exposedAll.includes('apply_patch') && exposedAll.includes('mcp__docs__load_tools'))
+        assert(!exposedAll.includes('mcp__docs__find') && !exposedAll.includes('mcp__other__find'))
+        const directTools = async target => {
+          const selected = await admission(target, signal)
+          try {
+            if (modern) return selected.toolStep.declarations
+            return (await target.ctx.systemPrompt.assemble({ scope: target, toolSet: selected.toolSet })).tools
+          } finally { selected.toolSet?.dispose() }
+        }
+        const decls = new Map((await directTools(d)).map(t => [t.name, t.description]))
+        assert.match(decls.get('read'), /Codemode result:/)
+        for (const name of ['write', 'edit', 'apply_patch']) assert.doesNotMatch(decls.get(name), /Codemode result:/)
+        assert.match((await run('return (await describeTool("edit")).description', signal, d)).value.output, /Codemode result:/)
         assert.deepEqual((await visible(o)).sort(), ['ask_user_question', 'codemode', 'present'])
         assert((await invoke('mcp__docs__find', {}, signal, d)).isError)
+        assert((await invoke('mcp__other__find', {}, signal, da)).isError)
         assert((await invoke('read', { file_path: 'package.json' }, signal, o)).isError)
         assert.deepEqual(executions, [])
         d.ctx.tools.restrict({ deny: ['mcp__docs__get'] })
@@ -193,9 +258,11 @@ test('Pi+ Code Mode 在真实 DSH 步骤中执行、筛选与取消', { skip: pr
         assert.deepEqual(JSON.parse(catalog.value.output),
           [['mcp__docs__find', 'mcp__docs__load_tools'], ['mcp__docs__find'], true, 'rejected'])
         assert.deepEqual(executions, [])
+        const fromAll = await run('return await tools.mcp__other__find({})', signal, da)
+        assert.equal(fromAll.value.output, 'mcp__other__find')
         const result = await run('return await tools.mcp__docs__find({})', signal, o)
         assert.equal(result.value.output, 'mcp__docs__find')
-        assert.deepEqual(executions, ['mcp__docs__find'])
+        assert.deepEqual(executions, ['mcp__other__find', 'mcp__docs__find'])
         if (modern) {
           const pinned = await admission(o, signal)
           await o.ctx.systemPrompt.assemble({ scope: o, ...pinned })
@@ -208,7 +275,7 @@ test('Pi+ Code Mode 在真实 DSH 步骤中执行、筛选与取消', { skip: pr
             assert.equal((await run(code, signal, o)).value?.output, 'true')
           } finally { added() }
         }
-      } finally { await deferred.dispose(); await only.dispose() }
+      } finally { await deferred.dispose(); await deferredAll.dispose(); await only.dispose() }
     })
     await t.test('按 MCP 输出声明提供结构化值或文本，不解析普通字符串', async () => {
       for (const structured of [true, false]) {

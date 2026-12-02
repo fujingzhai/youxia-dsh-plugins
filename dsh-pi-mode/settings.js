@@ -31,7 +31,8 @@ export function codemodeSettings(input) {
   }
   return Object.freeze({
     mode: input?.mode === 'only' ? 'only' : 'on',
-    deferredMcp: Object.freeze([...new Set(names(input?.deferredMcp))].filter(name => /^[A-Za-z0-9_-]{1,32}$/.test(name))),
+    deferredMcp: Object.freeze([...new Set(input?.deferredMcp === '*' ? ['*'] : names(input?.deferredMcp))]
+      .filter(name => name === '*' || /^[A-Za-z0-9_-]{1,32}$/.test(name))),
     models: Object.freeze([...providers.values()]),
   })
 }

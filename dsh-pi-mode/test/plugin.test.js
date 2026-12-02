@@ -483,9 +483,10 @@ test('文件工具在三个预设共用的核心内，Pi+ 独有 codemode', () =
 })
 
 test('共用文件规则包含修改前读取、补丁预检及失败后的恢复', () => {
-  assert.match(FILE_RULES, /单处修改用 edit，多处或跨文件修改优先用 apply_patch/)
+  assert.match(FILE_RULES, /局部修改用 edit，多处或跨文件修改也可用 apply_patch/)
+  assert.doesNotMatch(FILE_RULES, /优先用 apply_patch/)
   assert.match(FILE_RULES, /新建或整篇重写用 write/)
-  assert.match(FILE_RULES, /edit 前先用 read.*刚创建或编辑过.*write 覆盖前先读/)
+  assert.match(FILE_RULES, /edit 或 apply_patch 前先用 read.*刚创建或编辑过.*write 覆盖前先读/)
   assert.match(FILE_RULES, /能唯一定位的上下文/)
   assert.match(FILE_RULES, /预检失败不改文件/)
   assert.match(FILE_RULES, /执行中遇错即停，已完成的操作保留/)

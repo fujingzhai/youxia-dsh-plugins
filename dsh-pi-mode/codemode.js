@@ -104,10 +104,22 @@ export const codemodeDescription = (shell, storeHint = '') =>
   + 'ALL_TOOLS is [{name,description}]; await searchTools(query,{limit,namespace}), await describeNamespace(name) and await describeTool(name) find tools, '
   + 'including admitted MCP tools; describeTool returns schemas and a TypeScript declaration. '
   + 'await tools.read({file_path}) returns {lines:[{number,text}],totalLines,path,offset}. '
-  + 'tools.' + shell + ' requires description; check foreground exitCode and stdout.text/stderr.text. tools.plugin_manager returns a JSON string. File edits may return whole files. '
+  + 'tools.' + shell + ' requires description; check foreground exitCode and stdout.text/stderr.text. tools.plugin_manager returns a JSON string. '
+  + 'Prefer direct file-edit tools when available over embedding file content in scripts; file edits in scripts may return whole files. '
   + 'Pass // @options: {"timeout_ms":120000,"max_output_tokens":2000} as the first line to set limits. '
   + 'Await all work; completed effects persist on failure. Use image(block) to show images from await models.generateImages(), if enabled.'
   + storeHint
+
+export function codemodeRules(config = defaults) {
+  const mode = config?.mode === 'only' ? 'only' : 'on'
+  const deferred = Array.isArray(config?.deferredMcp) && config.deferredMcp.length > 0
+  return '- 多个独立的 read、web_search、web_fetch 优先用 codemode + Promise.allSettled，只回传命中、出处和失败项；有依赖就按顺序处理。'
+    + (mode === 'only'
+      ? '除独立声明的工具外，用脚本的工具目录查找和调用。'
+      : '单次操作和手写代码／正文修改直接调用原生工具，不在脚本里拼大段内容改文件。'
+        + (deferred ? '已收纳的 MCP 工具在脚本目录中查找和调用。' : ''))
+    + '\n'
+}
 
 // A bare catalog name is the usual slip from other Code Mode conventions; QuickJS gives no hint.
 export function bareToolHint(error, catalog) {
@@ -139,9 +151,7 @@ export async function apply(ctx, config) {
   const access = routes => modelAccess(routes, { installAnchor: ctx.get('profileContext')?.installAnchor })
   ctx.systemPrompt.variable('codemode_rules', ({ toolStep }) => {
     exposure.pin?.(toolStep)
-    const mode = settings().mode
-    return '- 多个独立的 read、web_search、web_fetch 优先用 codemode + Promise.allSettled，只回传命中、出处和失败项。'
-      + '有依赖就按顺序处理。' + (mode === 'only' ? '除独立声明的工具外，用脚本的工具目录查找和调用。' : '单次操作能直调时直调。') + '\n'
+    return codemodeRules(settings())
   })
   ctx.tools.register(defineTool({
     name: modelTool,

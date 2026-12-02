@@ -3,8 +3,8 @@ export const name = 'pi-mode-files'
 export const inject = ['tools', 'fs', 'systemPrompt', 'workingDirectory']
 
 export const FILE_RULES = [
-  '- 单处修改用 edit，多处或跨文件修改优先用 apply_patch。新建或整篇重写用 write。',
-  '- edit 前先用 read 核对相关内容，刚创建或编辑过且掌握现状时可接着改。write 覆盖前先读原文。',
+  '- 局部修改用 edit，多处或跨文件修改也可用 apply_patch；新建或整篇重写用 write。',
+  '- edit 或 apply_patch 前先用 read 核对相关内容，刚创建或编辑过且掌握现状时可接着改。write 覆盖前先读原文。',
   '- 每个补丁块留足能唯一定位的上下文。预检失败不改文件。执行中遇错即停，已完成的操作保留。失败或中断后重读受影响文件再试。',
 ].join('\n')
 

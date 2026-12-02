@@ -46,7 +46,7 @@ dsh plugin --profile desktop add dsh-pi-mode
 只需固定某个 Git 版本时，用下面的地址（不提供 npm 更新入口）。其他安装方式见[仓库说明](https://github.com/fujingzhai/youxia-dsh-plugins#安装推荐-npm保留原生更新入口)，不要把合集根目录当成插件安装。
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@0.6.1&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@0.6.2&path:/dsh-pi-mode
 ```
 
 ### 检查更新
@@ -62,7 +62,7 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@0.6.1&path:
 ### 文件与命令
 
 - 看文件用 `read`，不用 `cat`、`sed`、`head`、`tail` 读正文；用 `offset`、`limit` 读指定行或续读大文件。
-- 单处修改用 `edit`，多处或跨文件优先用 `apply_patch`，新建或整篇重写用 `write`。`edit` 前先读相关内容，`write` 覆盖前先读原文。
+- 局部修改用 `edit`，多处或跨文件修改也可用 `apply_patch`，新建或整篇重写用 `write`。`edit` 或 `apply_patch` 前先读相关内容，`write` 覆盖前先读原文。
 - 补丁块须有足够上下文以唯一定位。预检失败时文件不变；执行中遇错即停，保留已完成的操作，重试前重读受影响文件。补丁可新增、删除、移动文件，沿用宿主的文件权限，改动可在 Review 查看。
 - 平台按运行 DSH 的 `process.platform` 判断（不是浏览器所在系统），只注入本平台规则。macOS / Linux 用 bash（ls、rg、find），同一子目录连续操作优先传 `workdir`，内联多行脚本用 `<<'EOF'`；Windows 用 pwsh 与官方 glob / grep。退出码结合命令语义判断，无匹配等正常状态不算失败。
 
@@ -125,7 +125,7 @@ globalThis[Symbol.for('dsh-pi-mode.web-tools')] = {
 
 ## Pi+模式：Code Mode
 
-Pi+ 比 Pi 多一个 `codemode({code})` 工具，在独立的 QuickJS Worker 里运行一段 JavaScript（异步函数体，可用顶层 `await` 和 `return`）。单次操作能直调就直调；多个独立的读取、搜索或抓取优先在脚本里批量处理，只回传命中、出处和失败项。例如：
+Pi+ 比 Pi 多一个 `codemode({code})` 工具，在独立的 QuickJS Worker 里运行一段 JavaScript（异步函数体，可用顶层 `await` 和 `return`）。单次操作和手写代码／正文修改直接调用原生工具，不在脚本里拼大段内容改文件；多个独立的读取、搜索或抓取优先在脚本里批量处理，只回传命中、出处和失败项。例如：
 
 ```js
 const paths = ["甲本.txt", "乙本.txt"]
@@ -138,7 +138,7 @@ return results.map((r, i) => r.status === "fulfilled" ? r.value : {file_path: pa
 
 - **调用工具**：一律写 `await tools.<name>({...})`，工具不是全局函数。直接写 `read(...)` 会报 `read is not defined`，报错里会提示改法。
 - **查找工具**：`ALL_TOOLS` 是 `{name, description}` 列表；`await searchTools(query, {limit, namespace})` 按关键词查找（可限定 MCP 命名空间）；`await describeNamespace(name)` 列出某个 MCP 服务器的工具和加载器；`await describeTool(name)` 返回输入输出结构和 TypeScript 声明（传 `{format: "typescript"}` 只取声明）。这几个函数都要 `await`。
-- **返回值**：`read` 返回 `{path, offset, totalLines, lines: [{number, text}]}`；bash／pwsh 须带 `description`，返回 `{exitCode, stdout: {text, truncated}, stderr: {text, truncated}}`，非零退出不等于脚本失败；`plugin_manager` 返回 JSON 字符串，需先 `JSON.parse`；文件编辑的结果可能含整份文件。MCP 工具有受支持的输出结构时返回 `structuredContent`，否则返回文本。
+- **返回值**：`read` 返回 `{path, offset, totalLines, lines: [{number, text}]}`；bash／pwsh 须带 `description`，返回 `{exitCode, stdout: {text, truncated}, stderr: {text, truncated}}`，非零退出不等于脚本失败；`plugin_manager` 返回 JSON 字符串，需先 `JSON.parse`；脚本内调用文件编辑时结果可能含整份文件，不宜原样返回（该提示只在脚本目录内展示，不附加在直调编辑工具说明上）。MCP 工具有受支持的输出结构时返回 `structuredContent`，否则返回文本。
 - **输出**：用 `return` 或 `text(value)` 输出（`text` 本身返回 `undefined`）。超过文本预算时保留头尾，宿主能存全文时给出路径，可用 `read` 的 `offset`／`limit` 续读。脚本状态、子调用失败／取消和 shell 非零退出分别报告。
 - **跨脚本保存**：`store(key, value)`／`load(key)` 在同一会话里保存少量 JSON，只有成功的脚本才提交，恢复会话后仍可用；`store(key, undefined)` 删除该键。
 - **执行边界**：沙箱里没有 Node、文件系统、网络和定时器，一切经由工具。子调用仍走当前步骤的 DSH 工具范围、策略、审批和取消；只有宿主判定可并发的工具会重叠执行，审批与提交按序，独占操作是屏障。脚本结束时取消未等待的调用；已完成的副作用不回滚。读图和 Office 渲染的图片由宿主附上，支持读图的模型还可用 `image(block)` 回传图片。
@@ -152,13 +152,13 @@ return results.map((r, i) => r.status === "fulfilled" ? r.value : {file_path: pa
 ```yaml
     codemode:
       mode: on                      # only：除提问、交付等原生入口外，只通过脚本调用工具
-      deferredMcp: [docs]            # 填 DSH MCP 的 serverName；不想隐藏直调就留空
+      deferredMcp: [docs]            # 填 DSH MCP 的 serverName，或填 ['*'] 收纳全部 MCP；不想隐藏直调就留空
       models:                        # 只列明确允许脚本使用的供应商；留空即关闭
         - provider: openrouter
           apiKeyEnv: OPENROUTER_API_KEY
 ```
 
-- `deferredMcp`：不再向模型直接声明这些服务器的工具，但脚本里仍能发现和调用；不改变连接、权限或宿主的按需加载。服务器需要先执行加载器时，可用 `describeNamespace` 查看用法。
+- `deferredMcp`：不再向模型直接声明这些服务器的工具，但脚本里仍能发现和调用，同时保留本地文件读写与命令行工具直调；填 `['*']` 可收纳全部 MCP 服务器。启用后提示词会提醒模型在脚本目录中查找已收纳的 MCP 工具；不改变连接、权限或宿主的按需加载。服务器需要先执行加载器时，可用 `describeNamespace` 查看用法。
 - `models`：脚本可用 `await models.getAvailableOfType("classifier"|"image")` 列出已配置凭据的模型；`await models.classify(model, {state, questions, images?})` 做分类（题型 `bool`／`choice`／`score`，须给说明和判据）；`await models.generateImages(model, {input: [{type: "text", text: "提示"}]}, {size?, aspectRatio?})` 生图，再对结果里的图片块调用 `image(block)`。复用宿主自带的 Pi AI，不另装，也不继承聊天模型的凭据；密钥放在启动 DSH 的进程环境里，不要写进配置或脚本。调用会把输入发给该供应商并可能计费，仍经过 DSH 工具策略。
 
 ## Pi-IM

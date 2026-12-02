@@ -7,7 +7,8 @@ const namespaceID = name => toCodemodeIdentifier(name.replace(/^mcp__/, '')).toL
 
 export function mcpNamespace(name, servers = []) {
   if (!name.startsWith('mcp__')) return undefined
-  const configured = [...servers].sort((a, b) => b.length - a.length).find(server => name.startsWith('mcp__' + server + '__'))
+  const configured = servers.filter(server => server !== '*').sort((a, b) => b.length - a.length)
+    .find(server => name.startsWith('mcp__' + server + '__'))
   const server = configured ?? /^mcp__(.+?)__.+$/.exec(name)?.[1]
   return server && 'mcp__' + server
 }
@@ -16,23 +17,29 @@ export function isScriptOnly(name, settings) {
   if (!isCallable(name)) return false
   if (name === modelTool || settings.mode === 'only') return true
   if (name.endsWith('__load_tools')) return false
-  const namespace = mcpNamespace(name, settings.deferredMcp)
-  return namespace !== undefined && settings.deferredMcp.includes(namespace.slice('mcp__'.length))
+  const deferred = settings.deferredMcp ?? []
+  const namespace = mcpNamespace(name, deferred)
+  return namespace !== undefined && (deferred.includes('*') || deferred.includes(namespace.slice('mcp__'.length)))
 }
 
-// Compact hints beside common direct-tool declarations. No parsing or reshaping of host values.
-const valueHints = {
+// Compact hints beside common direct-tool declarations. File-edit hints stay inside the script catalog
+// so direct edit tools are not nudged into scripts with nested string escaping.
+const directValueHints = {
   read: '{path, offset, totalLines, lines: [{number, text}]}',
   bash: 'foreground {exitCode, stdout: {text, truncated}, stderr: {text, truncated}}; exitCode can be nonzero',
   pwsh: 'foreground {exitCode, stdout: {text, truncated}, stderr: {text, truncated}}; exitCode can be nonzero',
   plugin_manager: 'a JSON string, not an object; JSON.parse(result) for list actions',
-  write: 'an object including full file text',
-  edit: 'an object including full before/after file text',
-  apply_patch: 'an object including full before/after file text',
 }
 
-export function hintedDescription(definition) {
-  const hint = Object.hasOwn(valueHints, definition.name) && valueHints[definition.name]
+const scriptEditValueHints = {
+  write: 'an object including full file text (avoid returning raw result)',
+  edit: 'an object including full before/after file text (avoid returning raw result)',
+  apply_patch: 'an object including full before/after file text (avoid returning raw result)',
+}
+
+export function hintedDescription(definition, { includeFileEdits = false } = {}) {
+  const hint = (Object.hasOwn(directValueHints, definition.name) && directValueHints[definition.name])
+    || (includeFileEdits && Object.hasOwn(scriptEditValueHints, definition.name) && scriptEditValueHints[definition.name])
   return hint ? definition.description + '\nCodemode result: ' + hint + '.' : definition.description
 }
 
@@ -61,7 +68,7 @@ export function makeCatalog(definitions, project, settings) {
     let name = base
     for (let i = 2; catalog.has(name); i++) name = base + '_' + i
     const schema = project(definition, true)
-    const description = hintedDescription(definition)
+    const description = hintedDescription(definition, { includeFileEdits: true })
     const contract = resultContract(definition, namespace)
     const declaration = () => renderToolSample({ name, description, inputSchema: schema.parameters, outputSchema: contract.schema })
     catalog.set(name, { definition, schema, value: contract.value, declaration, info: { name, originalName, description,
