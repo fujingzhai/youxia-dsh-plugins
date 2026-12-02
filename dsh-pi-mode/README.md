@@ -117,11 +117,13 @@ globalThis[Symbol.for('dsh-pi-mode.web-tools')] = {
 
 提示词这一组的首尾两条：
 
-> DSH 实现位置以 runtime-context 为准；涉及 DSH 自身的功能、配置、插件、预设、工具或升级时，先加载 dsh-doc，按需查阅当前安装版本的文档，不默认遍历、解包或通读源码，信息不足则进行联网搜索。
+> DSH 实现位置以 runtime-context 为准；涉及 DSH 自身的功能、配置、插件、预设、工具或升级时，先加载 dsh-doc，按需查阅当前安装版本的文档，不默认遍历、解包或通读源码，信息不足则进行联网搜索。实现根不一定是 CLI 包根：查安装版文档先确认 $DSH_INSTALL_DIR/package.json 的包名为 @deepseek-ai/dsh，docs/ 在该目录下；dsh-doc 的参考文件直接用技能报告的 Base directory，不要从 $DSH_INSTALL_DIR 或实现根自行拼接（桌面版里 dsh-agent-preset 与 CLI 包同级，CLI 包下没有 node_modules）。
 
 > DSH 插件管理与安装用 plugin_manager；寻找新插件查 npm、项目仓库或可选集市。
 
 中间是桌面 GUI 的指代、构建与刷新、替代服务器三条规则，只在 Pi / Pi+ 中出现。
+
+首条末尾区分实现根、CLI 包根与 dsh-doc 技能目录：桌面版的实现根 `app.asar/dsh/` 是 `@deepseek-ai/dsh-desktop-runtime`，CLI 包在其 `node_modules/@deepseek-ai/dsh/`，而 dsh-doc 参考文件在与之同级的 `dsh-agent-preset` 包内。模型从实现根或 CLI 包根自行拼接文档路径时会报 not found，所以要求先核对包名、直接用技能报告的 Base directory。
 
 ## Pi+模式：Code Mode
 

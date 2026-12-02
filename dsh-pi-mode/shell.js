@@ -27,7 +27,7 @@ export const shellRules = (platform = process.platform, workingDirectoryTool = f
 export const shellTool = (platform = process.platform) => platform === 'win32' ? 'pwsh' : 'bash'
 
 export function dshRules() {
-  return '- DSH 实现位置以 runtime-context 为准；涉及 DSH 自身的功能、配置、插件、预设、工具或升级时，先加载 dsh-doc，按需查阅当前安装版本的文档，不默认遍历、解包或通读源码，信息不足则进行联网搜索。'
+  return '- DSH 实现位置以 runtime-context 为准；涉及 DSH 自身的功能、配置、插件、预设、工具或升级时，先加载 dsh-doc，按需查阅当前安装版本的文档，不默认遍历、解包或通读源码，信息不足则进行联网搜索。实现根不一定是 CLI 包根：查安装版文档先确认 $DSH_INSTALL_DIR/package.json 的包名为 @deepseek-ai/dsh，docs/ 在该目录下；dsh-doc 的参考文件直接用技能报告的 Base directory，不要从 $DSH_INSTALL_DIR 或实现根自行拼接（桌面版里 dsh-agent-preset 与 CLI 包同级，CLI 包下没有 node_modules）。'
 }
 
 export function apply(ctx) {

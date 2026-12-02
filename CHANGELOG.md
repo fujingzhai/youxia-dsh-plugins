@@ -2,6 +2,12 @@
 
 各插件独立版本，Git 标签采用 `<插件名>@<版本>`。未说明的插件不随其他插件升级。
 
+## 未发布
+
+### dsh-pi-mode（未发版，随下次功能更新一起发布）
+
+- 「关于 DSH」首条规则末尾补一句：实现根不一定是 CLI 包根，查安装版文档先确认 `$DSH_INSTALL_DIR/package.json` 的包名为 `@deepseek-ai/dsh`，`docs/` 在该目录下；dsh-doc 的参考文件直接用技能报告的 Base directory，不从 `$DSH_INSTALL_DIR` 或实现根自行拼接。起因是 2026-12-01 与 12-02 两次会话分别把桌面版实现根 `app.asar/dsh/`（实为 `@deepseek-ai/dsh-desktop-runtime`）和 `$DSH_INSTALL_DIR/node_modules/@deepseek-ai/dsh-agent-preset` 当成文档路径而报 not found；两种拼法都不存在，`dsh-agent-preset` 与 CLI 包同级。三个模式共用这一条，最低 DSH 版本与行为不变。
+
 ## 2026-12-02
 
 ### dsh-pi-mode 0.6.2
