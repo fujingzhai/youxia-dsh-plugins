@@ -27,29 +27,32 @@ function fakePiAi(version, providers) {
 const gpt = (input) => ({ id: "gpt-6.1-sol", cost: { input, output: 10, cacheRead: 0.1, cacheWrite: 2.5, tiers: [{ inputTokensAbove: 272000, input: input * 2, output: 15, cacheRead: 0.2, cacheWrite: 5 }] } });
 
 test("earlier sources win, tiers are carried over, and missing sources are reported", () => {
-  const newer = fakePiAi("1.5.0", { "openai-codex": [gpt(2)] });
-  const older = fakePiAi("1.1.0", { "openai-codex": [gpt(3), { id: "gpt-6-sol", cost: { input: 2, output: 10 } }] });
+  const newer = fakePiAi("1.5.0", { "openai": [gpt(2)] });
+  const older = fakePiAi("1.1.0", { "openai": [gpt(3), { id: "gpt-6-sol", cost: { input: 2, output: 10 } }] });
   const catalog = loadCatalog({ sources: [newer, older, "/does/not/exist"], includeHost: false });
   assert.equal(catalog.sources.length, 2);
   assert.equal(catalog.errors.length, 1);
   const hit = catalog.find("codex", "gpt-6.1-sol");
-  assert.equal(hit.rule.name, "pi-ai 1.5.0 · openai-codex/gpt-6.1-sol");
+  assert.equal(hit.rule.name, "pi-ai 1.5.0 · openai/gpt-6.1-sol");
   assert.equal(hit.rule.input, 2);
   assert.deepEqual(hit.rule.tiers, [{ above: 272000, input: 4, output: 15, cacheRead: 0.2, cacheWrite: 5 }]);
-  assert.equal(catalog.find("codex", "gpt-6-sol").rule.name, "pi-ai 1.1.0 · openai-codex/gpt-6-sol");
+  assert.equal(catalog.find("codex", "gpt-6-sol").rule.name, "pi-ai 1.1.0 · openai/gpt-6-sol");
 });
 
-test("provider hints go first, then the general list; all-zero prices and Chinese vendors are skipped", () => {
+test("subscriptions use official model prices; partner, subscription-only and all-zero entries are skipped", () => {
   const root = fakePiAi("1.5.0", {
-    xai: [{ id: "grok-4.7", cost: { input: 2, output: 6, cacheRead: 0.5 } }],
-    "github-copilot": [{ id: "grok-4.7", cost: { input: 9, output: 9 } }, { id: "free-model", cost: { input: 0, output: 0 } }],
+    xai: [{ id: "grok-4.7", cost: { input: 2, output: 6, cacheRead: 0.5 } }, { id: "grok-free", cost: { input: 0, output: 0 } }],
+    "github-copilot": [{ id: "grok-4.7", cost: { input: 9, output: 9 } }, { id: "unpriced", cost: { input: 90, output: 90 } }],
+    mistral: [{ id: "glm-5-2", cost: { input: 9, output: 9 } }],
     deepseek: [{ id: "deepseek-flash", cost: { input: 0.3, output: 1.2 } }]
   });
   const catalog = loadCatalog({ sources: [root], includeHost: false });
   assert.equal(catalog.find("grok", "grok-4.7").provider, "xai");
-  assert.equal(catalog.find("copilot", "grok-4.7").provider, "github-copilot");
+  assert.equal(catalog.find("copilot", "grok-4.7").provider, "xai");
+  assert.equal(catalog.find("copilot", "unpriced"), null);
+  assert.equal(catalog.find("mistral", "glm-5-2"), null);
   assert.equal(catalog.find("some-relay", "GROK-4.7").provider, "xai");
-  assert.equal(catalog.find("copilot", "free-model"), null);
+  assert.equal(catalog.find("copilot", "grok-free"), null);
   assert.equal(catalog.find("dsh-provider-qoder", "deepseek-flash"), null);
 });
 
@@ -63,7 +66,7 @@ test("model id variants cover prefixes, thinking suffixes and Claude version pun
 test("catalog fallback unwraps independent account entries before applying model variants", () => {
   const account = encodeURIComponent(JSON.stringify(["workspace-fixture", "user", "user-fixture"]));
   const wrap = (model) => `~account:${account}:${encodeURIComponent(model)}`;
-  const root = fakePiAi("1.5.0", { "openai-codex": [gpt(2)] });
+  const root = fakePiAi("1.5.0", { "openai": [gpt(2)] });
   const catalog = loadCatalog({ sources: [root], includeHost: false });
   assert.deepEqual(catalog.find("codex", wrap("gpt-6.1-sol")), catalog.find("codex", "gpt-6.1-sol"));
   assert.deepEqual(modelIdVariants(wrap("openai/GPT-6.1-Sol")), [

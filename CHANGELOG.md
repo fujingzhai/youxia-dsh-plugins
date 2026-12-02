@@ -2,6 +2,13 @@
 
 各插件独立版本，Git 标签采用 `<插件名>@<版本>`。未说明的插件不随其他插件升级。
 
+## 2026-12-02
+
+### dsh-session-fee 0.4.14
+
+- 新增 GLM-5.4、GLM-5.3-FlashX、Step-5 正式版及 DeepSeek 两个版本号路由；修正 Step-5-Preview 及 Qoder `jmodel` 的缓存调价边界。
+- Qoder 代号只做模型识别；自动兜底只取模型原厂 API 目录，不用订阅或第三方托管报价。
+
 ## 2026-11-29
 
 ### dsh-subscription-qoder 0.6.6

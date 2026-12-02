@@ -9,24 +9,31 @@ import { pricingModelId } from "./model-id.js";
  * the price book, not from an international USD list.
  */
 export const DEFAULT_CATALOG_PROVIDERS = Object.freeze([
-  "openai-codex",
   "openai",
   "anthropic",
   "google-vertex",
   "google",
   "xai",
-  "mistral",
-  "github-copilot"
+  "mistral"
 ]);
 
 /** DSH provider id → catalog providers searched before the general list. */
 export const DEFAULT_PROVIDER_HINTS = Object.freeze({
-  codex: ["openai-codex", "openai"],
+  codex: ["openai"],
   grok: ["xai"],
   claude: ["anthropic"],
-  antigravity: ["google", "anthropic"],
-  copilot: ["github-copilot"]
+  antigravity: ["google", "anthropic"]
 });
+
+// Some official endpoints also resell partner models. Accept only the maker's own families.
+const firstPartyIds = {
+  openai: /^(?:gpt-|chatgpt-|chat-latest$|o[1-9](?:-|$))/,
+  anthropic: /^claude-/,
+  google: /^(?:gemini-|gemma-|deep-research-)/,
+  "google-vertex": /^(?:gemini-|gemma-)/,
+  xai: /^grok-/,
+  mistral: /^(?:mistral-|ministral-|magistral-|codestral-|devstral-|voxtral-|pixtral-)/
+};
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -152,6 +159,7 @@ export function loadCatalog({
     const table = index.get(provider);
     if (table === void 0 || typeof id !== "string" || !validCost(cost)) return false;
     const key = id.toLowerCase();
+    if (!Object.hasOwn(firstPartyIds, provider) || !firstPartyIds[provider].test(key)) return false;
     if (table.has(key)) return false;
     table.set(key, toRule(`pi-ai ${version} · ${provider}/${id}`, cost));
     return true;

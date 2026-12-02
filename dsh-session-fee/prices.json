@@ -16,7 +16,7 @@
   "models": [
     {
       "name": "DeepSeek-V4.1-Flash",
-      "match": ["dsh-provider-qoder/dfmodel", "*/deepseek-v4.1-flash", "*/deepseek-flash"],
+      "match": ["dsh-provider-qoder/dfmodel", "*/deepseek-v4.1-flash", "*/deepseek-flash", "*/deepseek-v4.1-flash-1017"],
       "rules": [
         {"name": "DeepSeek-V4.1-Flash 高峰", "currency": "CNY", "input": 2, "cacheRead": 0.04, "cacheWrite": 0, "output": 8, "when": {
           "weekdays": [1, 2, 3, 4, 5],
@@ -28,7 +28,7 @@
     },
     {
       "name": "DeepSeek-V4-Pro",
-      "match": ["dsh-provider-qoder/dmodel", "*/deepseek-v4-pro"],
+      "match": ["dsh-provider-qoder/dmodel", "*/deepseek-v4-pro", "*/deepseek-v4-pro-0813"],
       "rules": [
         {"name": "DeepSeek-V4-Pro 高峰", "currency": "CNY", "input": 9, "cacheRead": 0.3, "cacheWrite": 0, "output": 27, "when": {
           "weekdays": [1, 2, 3, 4, 5],
@@ -60,6 +60,13 @@
       ]
     },
     {
+      "name": "GLM-5.4",
+      "match": ["dsh-provider-qoder/gmodel_latest", "*/glm-5.4"],
+      "rules": [
+        {"name": "GLM-5.4", "currency": "CNY", "input": 8, "cacheRead": 2, "cacheWrite": 0, "output": 28}
+      ]
+    },
+    {
       "name": "GLM-5.3",
       "match": ["dsh-provider-qoder/gmodel", "*/glm-5.3"],
       "rules": [
@@ -71,6 +78,13 @@
       "match": ["dsh-provider-qoder/gfmodel", "*/glm-5.3-flash"],
       "rules": [
         {"name": "GLM-5.3-Flash", "currency": "CNY", "input": 0.8, "cacheRead": 0.23, "cacheWrite": 0, "output": 2.8}
+      ]
+    },
+    {
+      "name": "GLM-5.3-FlashX",
+      "match": ["*/glm-5.3-flashx"],
+      "rules": [
+        {"name": "GLM-5.3-FlashX", "currency": "CNY", "input": 2, "cacheRead": 0.57, "cacheWrite": 0, "output": 7}
       ]
     },
     {
@@ -109,10 +123,26 @@
       ]
     },
     {
-      "name": "Step-5-Preview",
-      "match": ["dsh-provider-qoder/jmodel", "*/step-5-preview"],
+      "name": "Step-5",
+      "match": ["*/step-5"],
       "rules": [
-        {"name": "Step-5-Preview", "currency": "CNY", "input": 7, "cacheRead": 0.35, "cacheWrite": 7, "output": 20}
+        {"name": "Step-5", "currency": "CNY", "input": 7, "cacheRead": 0.7, "cacheWrite": 7, "output": 20}
+      ]
+    },
+    {
+      "name": "Step-5-Preview",
+      "match": ["*/step-5-preview"],
+      "rules": [
+        {"name": "Step-5-Preview", "currency": "CNY", "input": 7, "cacheRead": 0.35, "cacheWrite": 7, "output": 20, "when": {"to": "2026-10-14T00:30:00+08:00"}},
+        {"name": "Step-5-Preview", "currency": "CNY", "input": 7, "cacheRead": 0.7, "cacheWrite": 7, "output": 20}
+      ]
+    },
+    {
+      "name": "Step-5 系列（Qoder）",
+      "match": ["dsh-provider-qoder/jmodel"],
+      "rules": [
+        {"name": "Step-5 系列（Qoder）", "currency": "CNY", "input": 7, "cacheRead": 0.35, "cacheWrite": 7, "output": 20, "when": {"to": "2026-10-14T00:30:00+08:00"}},
+        {"name": "Step-5 系列（Qoder）", "currency": "CNY", "input": 7, "cacheRead": 0.7, "cacheWrite": 7, "output": 20}
       ]
     },
     {

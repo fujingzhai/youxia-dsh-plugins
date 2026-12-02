@@ -283,6 +283,37 @@ test("the shipped Qwen4-Max rule prices the formal model without claiming previe
   assert.equal(price(shipped, { provider: "bailian", model: "qwen4-max-preview" }, sample, when), null);
 });
 
+test("December additions price each bucket at the maker's tariff, independent of subscription", () => {
+  const shipped = normalizePriceBook(JSON.parse(readFileSync(new URL("../prices.json", import.meta.url), "utf8")));
+  const pricer = createPricer({ book: shipped });
+  const when = at("2026-12-02T12:30:00+08:00");
+  const buckets = ["uncachedInputTokens", "cacheReadTokens", "cacheWriteTokens", "outputTokens"];
+  const empty = Object.fromEntries([...buckets, "reasoningTokens"].map(k => [k, 0]));
+  for (const [provider, model, rates] of [
+    ["relay", "glm-5.4", [8, 2, 0, 28]],
+    ["dsh-provider-qoder", "gmodel_latest", [8, 2, 0, 28]],
+    ["relay", "glm-5.3-flashx", [2, 0.57, 0, 7]],
+    ["relay", "step-5", [7, 0.7, 7, 20]],
+    ["relay", "DeepSeek-V4.1-Flash-1017", [1, 0.02, 0, 4]],
+    ["relay", "DeepSeek-V4-Pro-0813", [4.5, 0.15, 0, 13.5]]
+  ]) {
+    for (const [i, k] of buckets.entries()) {
+      const cost = pricer.price({ provider, model }, { ...empty, [k]: 1_000_000 }, when);
+      assert.equal(cost?.currency, "CNY");
+      assert.equal(cost.amount, rates[i], `${provider}/${model}: ${k}`);
+    }
+  }
+  const cached = { ...empty, cacheReadTokens: 1_000_000 };
+  const change = at("2026-10-14T00:30:00+08:00");
+  for (const route of [{ provider: "relay", model: "step-5-preview" }, { provider: "dsh-provider-qoder", model: "jmodel" }]) {
+    assert.equal(pricer.price(route, cached, change - 1).amount, 0.35);
+    assert.equal(pricer.price(route, cached, change).amount, 0.70);
+  }
+  for (const route of [{ provider: "relay", model: "gmodel_latest" }, { provider: "dsh-provider-qoder", model: "auto" }]) {
+    assert.equal(pricer.price(route, cached, when), null);
+  }
+});
+
 test("rules inherit the price book's time zone", () => {
   const pricedBook = book([
     rule({ name: "working-hour", when: { intervals: [{ start: "09:00", end: "10:00" }] } }),

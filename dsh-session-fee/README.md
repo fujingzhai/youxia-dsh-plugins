@@ -30,7 +30,7 @@ dsh plugin --profile desktop add dsh-session-fee
 仅需固定 Git 版本时使用下面地址；Git 安装不显示原生 npm 更新入口：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@0.4.13&path:/dsh-session-fee
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@0.4.14&path:/dsh-session-fee
 ```
 
 ### 检查更新
@@ -172,12 +172,12 @@ DSH 0.2.2-rc.1 已支持 npm 插件原生更新：打开「插件」点「刷新
         - /path/to/pi-ai
       # includeHost: false             # 不用 DSH 自带目录兜底
       # enabled: false                 # 只用价格表
-      # providers: [...]               # 查哪些厂商目录，默认 OpenAI/Codex、Anthropic、Google、xAI、Mistral、Copilot
-      # hints: { codex: [openai-codex, openai] }   # DSH 服务商 → 先查哪个目录
+      # providers: [...]               # 查哪些厂商目录，仅 OpenAI、Anthropic、Google/Vertex、xAI、Mistral 的原厂模型
+      # hints: { codex: [openai] }   # DSH 服务商 → 先查哪个目录
     addReasoningToOutput: [antigravity]   # 输出不含推理的服务商，推理按输出计费
 ```
 
-兜底时模型 ID 按小写比对，并兼容 `厂商/模型` 前缀、`-thinking` 后缀和 Claude 版本号的点／横线写法。目录价一律视为 USD；国产厂商的目录不参与（应以人民币价写进价格表）。
+兜底时模型 ID 按小写比对，并兼容 `厂商/模型` 前缀、`-thinking` 后缀和 Claude 版本号的点／横线写法。只认模型原厂 API 目录及其自有模型，不用 Copilot、Codex 订阅或托管第三方的费率；`providers` / `hints` 只调整查询范围或顺序，不放宽原厂限制。目录价一律视为 USD；国产厂商的目录不参与（应以人民币价写进价格表）。
 
 ## 账目与显示口径
 

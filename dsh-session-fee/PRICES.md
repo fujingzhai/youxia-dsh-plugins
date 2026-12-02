@@ -1,6 +1,6 @@
 # 价格维护记录
 
-核对日期：**2026-11-19**。口径：模型的**市面 token 刊例价**，不是订阅或额度的实际扣费。单位：每 100 万 token。
+核对日期：**2026-12-02**。口径：模型的**市面 token 刊例价**，不是订阅或额度的实际扣费。单位：每 100 万 token。
 
 ## 原则
 
@@ -14,24 +14,29 @@
 
 | 模型 | 路由 | 输入 | 缓存读取 | 缓存写入 | 输出 |
 |---|---|---:|---:|---:|---:|
-| DeepSeek-V4.1-Flash 闲时 | Qoder `dfmodel`、任意 `deepseek-flash` / `deepseek-v4.1-flash` | 1 | 0.02 | 0 | 4 |
-| DeepSeek-V4-Pro 闲时 | Qoder `dmodel`、任意 `deepseek-v4-pro` | 4.5 | 0.15 | 0 | 13.5 |
+| DeepSeek-V4.1-Flash 闲时 | Qoder `dfmodel`、任意 `deepseek-flash` / `deepseek-v4.1-flash` / `deepseek-v4.1-flash-1017` | 1 | 0.02 | 0 | 4 |
+| DeepSeek-V4-Pro 闲时 | Qoder `dmodel`、任意 `deepseek-v4-pro` / `deepseek-v4-pro-0813` | 4.5 | 0.15 | 0 | 13.5 |
 | Kimi-K3.1-Pro | Qoder `kmodel_latest`、任意 `kimi-k3.1-pro` | 13 | 1.3 | 13 | 68 |
 | Kimi-K3 | 任意 `kimi-k3`、`kimi-k3-1` | 20 | 2 | 20 | 100 |
 | Kimi-K2.8-Preview | Qoder `kmodel`、任意 `kimi-k2.8-preview` | 6.5 | 1.3 | 0 | 27 |
+| GLM-5.4 | Qoder `gmodel_latest`、任意 `glm-5.4` | 8 | 2 | 0 | 28 |
 | GLM-5.3 | Qoder `gmodel`、任意 `glm-5.3` | 8 | 2 | 0 | 28 |
 | GLM-5.3-Flash | Qoder `gfmodel`、任意 `glm-5.3-flash` | 0.8 | 0.23 | 0 | 2.8 |
+| GLM-5.3-FlashX | 任意 `glm-5.3-flashx` | 2 | 0.57 | 0 | 7 |
 | Qwen4-Max | Qoder `qmodel_latest`、任意 `qwen4-max` | 10 | 0.5 | 0 | 30 |
 | Qwen3.8-Max | Qoder `qmodel_38max`、任意 `qwen3.8-max` | 12 | 1.5 | 0 | 36 |
 | Qwen3.8-Flash | Qoder `qfmodel`、任意 `qwen3.8-flash` | 1 | 0.1 | 0 | 3 |
 | Qwen3.8-27B | 任意 `qwen3.8-27b` | 3 | 0.6 | 0 | 12 |
 | MiniMax-M3.1-Flash | Qoder `mmodel`、任意 `minimax-m3.1-flash` | 1 | 0.1 | 0 | 4 |
-| Step-5-Preview | Qoder `jmodel`、任意 `step-5-preview` | 7 | 0.35 | 7 | 20 |
+| Step-5 | 任意 `step-5` | 7 | 0.70 | 7 | 20 |
+| Step-5-Preview | 任意 `step-5-preview` | 7 | 0.70（调价前 0.35） | 7 | 20 |
 | MiMo-V2.6-Pro | 任意 `mimo-v2.6-pro` | 3 | 0.025 | 0 | 6 |
 | MiMo-V2.6-Flash | 任意 `mimo-v2.6-flash` | 1 | 0.02 | 0 | 2 |
 | Hy4（腾讯混元 4） | 任意 `hy4-preview`、`hy4`、`hy4std` | 6 | 0.3 | 0 | 18 |
 
-Qoder（经 [dsh-provider-qoder](https://www.npmjs.com/package/dsh-provider-qoder) 接入，中国区）内部代号与模型名的对应取自 Qoder 的模型目录接口。Qoder 的 Auto、Fast 是路由，没有市面价，不写。
+Qoder（经 [dsh-provider-qoder](https://www.npmjs.com/package/dsh-provider-qoder) 接入，中国区）内部代号与模型名的对应取自 Qoder 的模型目录接口。Qoder 的代号只用于认模型，不读取套餐倍率。Auto、Fast 无法确定底层模型，不计价。目录兜底也只用原厂 API 价格，不取订阅或转售报价。
+
+Qoder `jmodel` 先后指向 Step-5-Preview 和 Step-5；日志只记代号，两者当前同价，明细统一标作「Step-5 系列（Qoder）」，不倒推实际切换时刻。按[阶跃 API 刊例价](https://platform.stepfun.com/docs/zh/guides/pricing/details)，写入缓存的输入按未命中价计，不另加写入费。[调价公告](https://platform.stepfun.com/docs/zh/announcements/step-5-preview-price-adjustment)生效前（北京时间 2026-10-14 00:30 之前），预览版及当时的 `jmodel` 缓存命中仍计 0.35 元；不模拟老账号保价或 Step Plan 权益。
 
 ## 分时与限时
 
@@ -83,6 +88,8 @@ Qoder（经 [dsh-provider-qoder](https://www.npmjs.com/package/dsh-provider-qode
 - 其他 `cacheWrite: 0` 表示该厂商隐式缓存不单独收写入费。
 
 ## 参考
+
+- [智谱模型 API 价格（GLM-5.4、GLM-5.3-FlashX）](https://bigmodel.cn/pricing)
 
 - [DeepSeek 价格与错峰](https://api-docs.deepseek.com/zh-cn/quick_start/pricing)
 - [xAI Grok 4.7](https://docs.x.ai/developers/models/grok-4.7)、[Grok Build 0.1](https://docs.x.ai/developers/models/grok-build-0.1)

@@ -9,7 +9,7 @@ test("defaults need no configuration: price book first, DSH's own pi-ai as fallb
   assert.deepEqual(config.catalog.sources, []);
   assert.equal(config.catalog.includeHost, true);
   assert.deepEqual(config.addReasoningToOutput, ["antigravity"]);
-  assert.deepEqual(config.catalog.hints.codex, ["openai-codex", "openai"]);
+  assert.deepEqual(config.catalog.hints.codex, ["openai"]);
 });
 
 test("DSH validates config through the Standard Schema interface and reports typos", () => {
