@@ -102,8 +102,8 @@
         "zh": "Session 费用"
       },
       "description": {
-        "en": "Shows what the current session (including subagents) would cost at market token prices, below the composer; per-model runs, per-currency, with a details panel.",
-        "zh": "在输入框下显示当前会话（含子代理）按市面 token 价折算的费用；换模型分段相加，各币种分开，点开看明细。"
+        "en": "Estimate session and subagent costs at manufacturer API rates. View, edit and reorder model prices below.",
+        "zh": "显示当前会话及子代理按原厂 API 价格估算的费用。在下方查看、编辑模型价格并调整顺序。"
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgZmlsbD0ibm9uZSI+CiAgPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMjgiIGZpbGw9IiMyNDdCQkYiLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMiAxMikgc2NhbGUoMi41KSIgc3Ryb2tlPSIjRkZGRkZGIiBzdHJva2Utd2lkdGg9IjEuMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwYXRoIGQ9Ik0zLjUgMS43NUgxMi41VjE0LjI1TDExIDEzLjI1TDkuNSAxNC4yNUw4IDEzLjI1TDYuNSAxNC4yNUw1IDEzLjI1TDMuNSAxNC4yNVoiLz4KICAgIDxwYXRoIGQ9Ik01Ljc1IDVIMTAuMjUiLz4KICAgIDxwYXRoIGQ9Ik01Ljc1IDcuNUgxMC4yNSIvPgogICAgPHBhdGggZD0iTTUuNzUgMTBIOC41Ii8+CiAgPC9nPgo8L3N2Zz4K",
       "author": "youxia",
@@ -122,17 +122,17 @@
         ]
       },
       "dist-tags": {
-        "latest": "0.4.14"
+        "latest": "1.0.0"
       },
       "versions": [
         {
-          "version": "0.4.14",
-          "publishTimestamp": 1796196125,
+          "version": "1.0.0",
+          "publishTimestamp": 1796199159,
           "source": {
             "type": "npm"
           },
           "engines": {
-            "dsh": ">=0.2.1-rc.5"
+            "dsh": ">=0.2.3-alpha.3"
           }
         }
       ]
