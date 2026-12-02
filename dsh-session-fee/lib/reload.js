@@ -57,6 +57,7 @@ export function watchPriceBook({
   watcher.on("error", report);
 
   return {
+    refresh: reload,
     close() {
       if (stopped) return;
       stopped = true;

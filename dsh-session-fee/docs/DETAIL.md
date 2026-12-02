@@ -1,0 +1,1 @@
+![Token rates](pricing.svg)

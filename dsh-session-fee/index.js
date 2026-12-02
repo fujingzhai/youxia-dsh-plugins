@@ -7,6 +7,7 @@ import { Config } from "./lib/config.js";
 import { createPricer, normalizePriceBook } from "./lib/pricing.js";
 import { createSessionCostProjection } from "./lib/projection.js";
 import { watchPriceBook } from "./lib/reload.js";
+import { digest, editorRoute, handler, openEditor } from "./lib/editor.js";
 
 export const name = "session-fee";
 export const inject = ["sessionProjections"];
@@ -35,8 +36,8 @@ export function loadPriceBook(path) {
 }
 
 /** Price book + catalog → one immutable pricing context. */
-export function loadPricing(priceBookPath, config = Config.parse({})) {
-  const book = loadPriceBook(priceBookPath);
+export function loadPricing(priceBookPath, config = Config.parse({}), rawBook) {
+  const book = rawBook ? freeze(normalizePriceBook(rawBook)) : loadPriceBook(priceBookPath);
   const catalog = config.catalog.enabled
     ? loadCatalog({ ...config.catalog, baseDirectory: packageDirectory })
     : null;
@@ -61,12 +62,15 @@ function writeStatus(status) {
 export function apply(ctx, rawConfig) {
   const config = Config.parse(rawConfig ?? {});
   const priceBookPath = isAbsolute(config.priceBook) ? config.priceBook : resolve(packageDirectory, config.priceBook);
+  const source = priceBookPath === join(packageDirectory, 'prices.json') ? 'bundled' : digest(priceBookPath);
+  const overlay = join(process.env.DSH_PROFILE_DIR || dirname(statusPath), 'session-fee-data', `${source}.json`);
+  const editor = openEditor(priceBookPath, overlay);
   let lastGood = null;
   ctx.effect(() => {
     const reloader = watchPriceBook({
       priceBookPath,
       clientArtifact: resolve(packageDirectory, "client.js"),
-      load: (path) => loadPricing(path, config),
+      load: (path) => loadPricing(path, config, editor.read().book),
       fingerprint: (pricing) => pricing.fingerprint,
       register: (pricing) => ctx.sessionProjections.register(createSessionCostProjection(pricing.pricer)),
       onLoad: (pricing) => {
@@ -82,6 +86,9 @@ export function apply(ctx, rawConfig) {
         writeStatus({ ...lastGood, lastError: { at: new Date().toISOString(), message: error.message } });
       }
     });
+    ctx.inject(['webServer'], scoped => scoped.effect(() => scoped.webServer.register({
+      kind: 'exact', path: editorRoute, handler: handler(editor, reloader.refresh)
+    })));
     return () => reloader.close();
   }, "dsh-session-fee: price-book watcher");
 }

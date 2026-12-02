@@ -8,6 +8,7 @@ import { pricingModelId } from "../lib/model-id.js";
 const hook = {};
 const sandbox = {
   globalThis: null,
+  structuredClone,
   window: { __ModuleLoader__: { load: ({ factory }) => factory(() => ({ createElement: () => null, memo: (component) => component })) } },
   __DSH_SESSION_COST_TEST__: hook
 };
@@ -15,6 +16,26 @@ sandbox.globalThis = sandbox;
 vm.runInNewContext(readFileSync(new URL("../client.js", import.meta.url), "utf8"), sandbox);
 const { subagentTree, pillText, dialogRows, grandTotal, displaySegments, pricingModelId: clientModelId, zh } = hook;
 const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test('rate preview observes inclusive/exclusive date boundaries and labels peak conditions', () => {
+  const {previewIndex, whenText, zh} = hook;
+  const rules=[{when:{from:'2026-12-01T00:00:00+08:00'}},{}];
+  const boundary=Date.parse(rules[0].when.from);
+  assert.equal(previewIndex(rules,boundary-1),1);
+  assert.equal(previewIndex(rules,boundary),0);
+  assert.equal(previewIndex([{when:{to:rules[0].when.from}},{}],boundary),1);
+  const peak={weekdays:[1,2,3,4,5],intervals:[{start:'09:00',end:'12:00'}],excludeDates:['@cn-holidays']};
+  assert.equal(previewIndex([{when:peak},{}],boundary),1);
+  assert.equal(whenText(peak,k=>zh['editor.'+k]),'周一至周五 · 09:00–12:00 · 不含 中国法定节假日');
+});
+
+test('ordinary price edits preserve schedules, aliases and tiers; blank inherited rates differ from free', () => {
+  const model={name:'M',match:['*/m','relay/alias'],rules:[{input:'2.5',output:4,cacheWrite:'0',cacheRead:'',currency:'CNY',when:{weekdays:[1]},tiers:[{above:'1000',output:'8',input:''}]},{input:1,output:2,currency:'CNY'}]};
+  const saved=plain(hook.cleanRates(model));
+  assert.deepEqual(saved,{...model,rules:[{input:2.5,output:4,cacheWrite:0,currency:'CNY',when:{weekdays:[1]},tiers:[{above:1000,output:8}]},model.rules[1]]});
+  assert.equal(model.rules[0].input,'2.5');
+  assert.throws(()=>hook.cleanRates({rules:[{input:'',output:1}]}));
+});
 const t = (key, values = {}) => zh[key].replace(/\{(\w+)\}/g, (_, name) => String(values[name]));
 
 const cost = (amounts, calls = 1, unknownCalls = 0) => ({

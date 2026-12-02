@@ -1,7 +1,7 @@
 {
   "name": "dsh-session-fee",
-  "version": "0.4.14",
-  "description": "在 DSH 输入框下显示当前会话（含子代理）按市面 token 价折算的费用：自维护价格表（别名、峰闲时、节假日、限时、长上下文阶梯）＋ pi-ai 模型目录兜底。",
+  "version": "1.0.0",
+  "description": "按模型原厂 API 单价估算 DSH 会话及子代理费用；在插件详情编辑模型价格、分时价与长上下文阶梯，并调整厂商和模型顺序。",
   "author": "youxia",
   "repository": {
     "type": "git",
@@ -29,6 +29,7 @@
     "prices.json",
     "prices.example.json",
     "PRICES.md",
+    "docs",
     "locale/*.json",
     "icon.svg",
     "README.md",
@@ -48,12 +49,12 @@
     }
   },
   "scripts": {
-    "check": "node --check index.js && node --check client.js && node --check lib/pricing.js && node --check lib/catalog.js && node --check lib/model-id.js && node --check lib/config.js && node --check lib/projection.js && node --check lib/reload.js",
+    "check": "node --check index.js && node --check client.js && node --check lib/pricing.js && node --check lib/catalog.js && node --check lib/model-id.js && node --check lib/config.js && node --check lib/projection.js && node --check lib/reload.js && node --check lib/editor.js",
     "test": "node --test"
   },
   "engines": {
     "node": ">=24.9",
-    "dsh": ">=0.2.1-rc.5"
+    "dsh": ">=0.2.3-alpha.3"
   },
   "keywords": [
     "dsh-plugin",

@@ -1,6 +1,6 @@
 # dsh-session-fee
 
-在 DeepSeek Harness（DSH）输入框下方的统计条里，显示当前会话按市面 token 价折算的**等值费用**。
+在 DeepSeek Harness（DSH）输入框下方显示当前会话按模型原厂 API 单价估算的**等值费用**，可在插件详情维护价格表。
 
 - 按每次模型调用实际上报的 token 记账：未缓存输入、缓存读取、缓存写入、输出（含推理）分别计价，长上下文阶梯价按每次调用的提示规模判定。
 - 换模型分段相加：`¥0.39 + $0.04 + ¥0.10`；各币种分开，不做汇率换算。
@@ -11,7 +11,15 @@
 
 > 这是按 token 刊例价算的**等值费用**，不是实际扣款；订阅、免费额度、折扣与真实账单不在范围内。
 
-纯 JavaScript，零 npm 依赖，不改 DSH 本体。已在 macOS 版 DSH 0.2.1-rc.5 实测；其他平台未实测。
+## 在插件详情编辑价格
+
+打开「插件 → Session 费用」，按厂商浏览或搜索模型。默认厂商顺序以 OpenAI、Anthropic、Google、xAI 开头；「调整顺序」可移动厂商或组内模型，不影响计价优先级。
+
+- **编辑**：点模型旁的「编辑」，填写输入、缓存读取、缓存写入、输出单价。有分时价格时选择适用时段，有长上下文价格时展开对应档位。
+- **新增与删除**：顶部「新增模型」可指定厂商；厂商标题旁的「＋ 模型」预填厂商。删除位于编辑表单内，需确认；原厂目录若仍收录该模型，会继续兜底。
+- **保存与恢复**：个人价格和顺序保存在当前 profile 的 `session-fee-data` 目录，不改安装包。升级插件时保留覆盖，未编辑的条目继续跟随基础价目表。「其他设置 → 恢复默认」只清除当前基础表的个人覆盖。
+
+需要 DSH **0.2.3-alpha.3 或更新版本**。零 npm 运行时依赖。已在 macOS 使用 DSH 宿主验证；Windows／Linux 桌面界面未实测。
 
 ## 安装
 
@@ -30,12 +38,12 @@ dsh plugin --profile desktop add dsh-session-fee
 仅需固定 Git 版本时使用下面地址；Git 安装不显示原生 npm 更新入口：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@0.4.14&path:/dsh-session-fee
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@1.0.0&path:/dsh-session-fee
 ```
 
 ### 检查更新
 
-DSH 0.2.2-rc.1 已支持 npm 插件原生更新：打开「插件」点「刷新」，或进本插件详情的「版本 → 重新检查」；发现兼容新版后点击「更新到 <版本>」并确认，无需手动卸载重装。只在打开详情／刷新列表时检查，不是全局推送，不自动升级。新价格表随插件更新；自定义价格表放在包外，通过 profile 的 `priceBook` 指定，更新不会覆盖它。按结果提示刷新／重启。Git、压缩包和 `link:` 不适用，先保留定制与数据，勿贸然卸载；详见[仓库更新说明](../README.md#检查更新与原地升级)。
+npm 安装支持原生更新：打开「插件」点「刷新」，或进本插件详情的「版本 → 重新检查」；发现兼容新版后点击「更新到 <版本>」并确认，无需手动卸载重装。只在打开详情／刷新列表时检查，不是全局推送，不自动升级。新价格表随插件更新；自定义价格表放在包外，通过 profile 的 `priceBook` 指定，更新不会覆盖它。按结果提示刷新／重启。Git、压缩包和 `link:` 不适用，先保留定制与数据，勿贸然卸载；详见[仓库更新说明](../README.md#检查更新与原地升级)。
 
 若终端找不到 `dsh`，macOS 官方桌面版可用 `"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"` 替代命令名。也可参照[仓库首页](../README.md)克隆后安装本子目录。
 
@@ -46,8 +54,8 @@ DSH 0.2.2-rc.1 已支持 npm 插件原生更新：打开「插件」点「刷新
 ## 价格放在哪里
 
 - 自带的 [prices.json](prices.json) 只收当前主流在线模型，随插件更新；来源与口径见 [PRICES.md](PRICES.md)。
-- **出了新模型、或看到某段显示 `--`**：在价格表里加一条即可（写法见下文）。`--` 表示这个模型既不在价格表里，DSH 自带目录也没有它的价格。
-- **要自己改价或加模型**：把 `prices.json` 复制到自己的目录，在 DSH profile 的 `cordis.patch.yml` 里指过去（文件里若只有一行 `[]`，先删掉它）；这份文件不会被插件更新覆盖，保存即生效：
+- **出了新模型、或看到某段显示 `--`**：在插件详情用「新增模型」补入原厂 API 单价。`--` 表示这个模型既不在价格表里，DSH 自带目录也没有它的价格。
+- **需要维护独立的基础价格表时**：把 `prices.json` 复制到自己的目录，在 DSH profile 的 `cordis.patch.yml` 里指过去（文件里若只有一行 `[]`，先删掉它）；这份文件不会被插件更新覆盖，保存即生效：
 
   ```yaml
   - id: session-fee
@@ -155,7 +163,7 @@ DSH 0.2.2-rc.1 已支持 npm 插件原生更新：打开「插件」点「刷新
 
 价格按以下顺序查找，先找到的为准：
 
-1. 价格表 `prices.json`（或 `priceBook` 指定的文件）；
+1. 基础价格表与当前 profile 个人覆盖合并后的结果（基础表默认 `prices.json`，可用 `priceBook` 指定）；
 2. `catalog.sources` 里指定的 pi-ai 安装（可选，比如本机 pi 自带的更新版目录）；
 3. DSH 自带的 pi-ai 模型目录（美元刊例价；DSH 附带的版本通常较旧，缺新模型）；
 4. 都没有：显示 `--`。
@@ -216,7 +224,7 @@ lib/reload.js       价格表监听与热更新
 
 Host 用 `sessionProjections` 注册 `sessionCost` 投影；Client 注册 `conversation.composer.dock` 的 `cost` 项，沿 DSH 自带的 `subagentCatalog` 投影遍历后代会话，经 `sessions.refreshProjections()` 读取未加载的子会话。
 
-0.4.7 的独立账号查价修复通过 54 项单元测试及 macOS／DSH 0.2.2-rc.2 的独立内存投影服务测试，验证旧检查点可直接重新计价，不触碰个人 profile 或请求供应商。宿主集成测试需在待验证 DSH 环境中设 `DSH_FEE_RUNTIME_TEST=1`，用其 Node 运行 `--test test/runtime.test.js`；本版 GUI 与 Windows／Linux 完整运行未实测。
+宿主集成测试：在待验证的 DSH 环境中设 `DSH_FEE_RUNTIME_TEST=1`，用其 Node 运行 `--test test/runtime.test.js`。测试在内存中重算旧检查点，不读取个人会话，也不请求模型供应商。
 
 ## 许可
 

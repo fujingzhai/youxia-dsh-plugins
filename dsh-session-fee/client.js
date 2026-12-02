@@ -389,8 +389,97 @@ window.__ModuleLoader__.load({
         : null);
     });
 
+    const words = {
+      title:['模型价格','Model prices'], lead:['按原厂 API 刊例价估算，不使用套餐倍率。价格列依次为输入、缓存读取、缓存写入、输出；默认每百万 token。','Estimates use manufacturer API prices, not subscription rates. Columns: input, cache read, cache write and output; per million tokens unless noted.'], add:['新增模型','Add model'], edit:['编辑','Edit'], del:['删除','Delete'], save:['保存','Save'], cancel:['取消','Cancel'], vendor:['厂商','Vendor'], model:['模型','Model'], routes:['匹配路由（每行一个 provider/model）','Routes (one provider/model per line)'], input:['输入','Input'], cacheRead:['缓存读','Read'], cacheWrite:['缓存写','Write'], output:['输出','Output'], currency:['币种','Currency'], up:['上移','Move up'], down:['下移','Move down'], advanced:['高级：完整模型 JSON（条件、阶梯、别名）','Advanced: full model JSON (conditions, tiers, aliases)'], reload:['重新载入','Reload'], reset:['恢复默认','Reset changes'], askReset:['清除本页全部自定义价格和排序，恢复基础价格表？','Discard all page edits and ordering and revert to the base book?'], askDel:['从本表移除此模型？原厂目录若有同名模型仍会兜底。','Remove this entry? The official catalog may still provide a fallback price.'], saved:['已保存','Saved'], loading:['正在读取价格表…','Loading prices…'], filter:['筛选厂商或模型','Filter vendors or models'], none:['没有匹配的模型','No matching models'], details:['规则明细','Rule details'], tier:['提示 token 超过','Prompt tokens above'], missing:['请填写厂商、模型、路由及有效单价。','Enter vendor, model, route and valid prices.'], conflict:['价格表已在别处更新。请保留草稿，再重新载入。','Prices changed elsewhere. Copy your draft before reloading.'], unit:['计价单位（token）','Unit (tokens)'], confirm:['确认','Confirm'], custom:['个人价格表','Personal price book']
+    };
+    Object.assign(words, {
+      lead:['原厂 API 单价 · 默认每百万 token','Manufacturer API rates · per million tokens by default'],
+      base:['基础价','Base price'], other:['其他时段','Other times'], more:['其他价格','Other prices'],
+      tiers:['长上下文价格','Long-context prices'], schedule:['分时价格','Scheduled prices'], after:['起','onward'], before:['之前','before'], week:['周一至周五','Monday–Friday'], days:['星期','Weekdays'], except:['不含','Except'], dates:['仅限','Only'], holidays:['中国法定节假日','Chinese public holidays'],
+      fallback:['其余情况','Otherwise'], long:['单次提示 token 超过','Prompt tokens above'], inherit:['沿用上档','Use base rate'],
+      identity:['模型信息与路由','Model identity and routes'], modelId:['模型 ID（例如 glm-5.4）','Model ID (e.g. glm-5.4)'], optional:['可留空','Optional'],
+      sort:['调整顺序','Reorder'], done:['完成排序','Finish ordering'], unitInfo:['计价设置','Currency and unit'], addHere:['＋ 模型','+ Model'],
+      ruleHint:['特殊价格只在下列条件成立时使用。','These rates apply only under the conditions shown.'], tierHint:['整次请求均用该档价格；留空的单价沿用基础价。','Applies to the entire request; blank rates inherit the base price.'],
+      advanced:['高级：编辑配置文本','Advanced: edit configuration text'], blank:['留空表示未定价，0 表示免费。','Blank means unknown; zero means free.'], choose:['选择要修改的价格','Choose a rate to edit'], standard:['常规长度','Standard length'], catalogue:['按原厂目录查价','Manufacturer catalog'], all:['其他设置','Other settings']
+    });
+    for (const [k,[z,e]] of Object.entries(words)){zh['editor.'+k]=z;en['editor.'+k]=e;}
+    const buckets=['input','cacheRead','cacheWrite','output'];
+    const ec =       '.scbook{color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.5;min-width:0}.scbook *{box-sizing:border-box}.scbook h3,.scbook h4,.scbook p{margin:0}.scbook .muted{color:var(--dsw-alias-label-secondary);font-size:12px}.scbook .bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}.scbook .grow{flex:1;min-width:0;overflow-wrap:anywhere}.scbook button,.scbook input,.scbook textarea{font:inherit;color:inherit;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-3);padding:4px 8px}.scbook input,.scbook textarea{max-width:100%;width:100%}.scbook button{cursor:pointer}.scbook button:hover{background:var(--dsw-alias-interactive-bg-hover)}.scbook button:disabled{opacity:.35;cursor:default}.scbook .group{margin-top:16px;border-top:1px solid var(--dsw-alias-border-l2);padding-top:6px}.scbook .item{padding:6px 0;border-top:1px solid var(--dsw-alias-border-l2)}.scbook .rates{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;font-variant-numeric:tabular-nums}.scbook .rates span,.scbook .rates label{min-width:0;overflow-wrap:anywhere}.scbook .form{border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:10px;margin:6px 0}.scbook label{display:block}.scbook textarea{resize:vertical}.scbook summary{cursor:pointer}.scbook pre{white-space:pre-wrap;overflow-wrap:anywhere}.scbook .err{color:var(--dsw-alias-label-error)}.scbook [role=status]{min-height:1em}.scbook [aria-busy=true]{opacity:.7}';
+    // Select the currently applicable date-only tariff. Do not guess weekday/holiday conditions.
+    function previewIndex(rules, now = Date.now()) {
+      const idx = rules.findIndex(r => !r.when || (Object.keys(r.when).every(k=>['from','to','timeZone'].includes(k)) &&
+        (!r.when.from || now>=Date.parse(r.when.from)) && (!r.when.to || now<Date.parse(r.when.to))));
+      return idx>=0 ? idx : 0;
+    }
+    function whenText(w, tr) {
+      if (!w) return tr('fallback');
+      const date = s => s.replace('T',' ').replace(/:00(?=[+-]|Z$)/, '').replace(/([+-]\d\d:\d\d|Z)$/, ' UTC$1').replace('UTCZ','UTC');
+      const labels = a => a.map(x=>x==='@cn-holidays'?tr('holidays'):x).join(', ');
+      return [w.from && date(w.from)+' '+tr('after'), w.to && date(w.to)+' '+tr('before'),
+        w.weekdays && (w.weekdays.join(',')==='1,2,3,4,5'?tr('week'):tr('days')+' '+w.weekdays.join(', ')),
+        w.intervals?.map(i=>i.start+'–'+i.end).join(' / '), w.dates && tr('dates')+' '+labels(w.dates), w.excludeDates && tr('except')+' '+labels(w.excludeDates), w.timeZone].filter(Boolean).join(' · ');
+    }
+    function cleanRates(model) {
+      const result=structuredClone(model);
+      const numeric=(row,k,optional)=>{if(row[k]===undefined)return;if(row[k]===''&&optional){delete row[k];return;}
+        const n=Number(row[k]);if(row[k]===''||!Number.isFinite(n)||n<0)throw Error('invalid');row[k]=n;};
+      for(const r of result.rules||[]){for(const k of buckets)numeric(r,k,k.startsWith('cache'));numeric(r,'unit',false);
+        for(const t of r.tiers||[]){for(const k of buckets)numeric(t,k,true);numeric(t,'above',false);}}
+      return result;
+    }
+    const editorLayout =       '.scbook .group{margin:20px 0;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;padding:0;overflow:hidden}.scbook .vendorHead{padding:10px 14px;background:var(--dsw-alias-bg-layer-3);margin:0}.scbook .vendorHead h4{font-size:15px;font-weight:650}.scbook .vendorHead small{font-size:12px;font-weight:400;margin-inline-start:8px}.scbook .children{margin:8px 14px 12px 24px;border-inline-start:2px solid var(--dsw-alias-border-l2);padding-inline-start:14px}.scbook .item{padding:9px 0}.scbook .item:first-child{border-top:none}.scbook .rateGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;font-variant-numeric:tabular-nums}.scbook .rateGrid small{display:block;color:var(--dsw-alias-label-secondary)}.scbook .form{margin:8px 0;padding:14px;background:var(--dsw-alias-bg-layer-3)}.scbook .form label{margin:6px 0}.scbook .form details,.scbook .special{margin-top:8px}.scbook .form select{max-width:100%;font:inherit;color:inherit;background:var(--dsw-alias-bg-layer-3);border:1px solid var(--dsw-alias-border-l2);border-radius:6px;padding:5px}.scbook .primary{font-weight:600;color:var(--dsw-alias-label-primary);border:1px solid currentColor}.scbook .special summary{width:fit-content;color:var(--dsw-alias-label-secondary)}.scbook .band{padding:8px 0}.scbook .tools{margin-top:12px}.scbook button:focus-visible,.scbook summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}@media(max-width:600px){.scbook .children{margin-inline:12px;padding-inline-start:10px}.scbook .form .rates{grid-template-columns:repeat(2,minmax(0,1fr))}}';
+    const pretty=m=>JSON.stringify(m,null,2);
+    function PriceEditor({t}) {
+      const tr=k=>t('editor.'+k);
+      const [data,setData]=React.useState(null),[err,error]=React.useState(''),[busy,working]=React.useState(false),[msg,notice]=React.useState(''),[filter,search]=React.useState(''),[draft,edit]=React.useState(null),[confirm,ask]=React.useState(null);
+      const lock=React.useRef(false);
+      async function request(cmd){if(lock.current)return;lock.current=true;working(true);error('');notice('');try{
+        const res=await fetch('./session-fee/price-editor',{credentials:'same-origin',cache:'no-store',...(cmd?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...cmd,revision:data.revision})}:{})});
+        const json=await res.json();if(!res.ok)throw Error(res.status===409?tr('conflict'):json.error||String(res.status));setData(json);edit(null);ask(null);if(cmd)notice(tr('saved'));
+      }catch(e){error(e.message);}finally{lock.current=false;working(false);}}
+      React.useEffect(()=>{void request();},[]);
+      const [sorting,sort]=React.useState(false),[rateIndex,setRateIndex]=React.useState(0);
+      const btn=(label,fn,disabled=false,aria=label,cls)=>h('button',{type:'button',className:cls,onClick:fn,disabled:busy||disabled,'aria-label':aria,title:aria},label);
+      function start(row,vendor){
+        ask(null);error('');notice('');sort(false);
+        const model=structuredClone(row?.model||{name:'',match:[''],rules:[{currency:'CNY',input:'',output:''}]});
+        setRateIndex(previewIndex(model.rules||[]));edit({id:row?.id??null,vendor:vendor||'',anchor:row?null:(vendor||null),model,raw:null});
+      }
+      function fld(label,value,change,type='text',opts={}){return h('label',{key:label},label,h('input',{type,value:value??'',disabled:busy,onChange:e=>change(e.target.value),...opts}));}
+      const nameOf=m=>m.name||m.match[0];
+      const rateName=(m,r)=>r.name&&r.name!==m.name?r.name:(r.when?whenText(r.when,tr):tr('base'));
+      const unit=r=>r.currency+' / '+Number(r.unit||1000000).toLocaleString()+' token';
+      function rates(row,base){return h('div',{className:'rateGrid'},buckets.map(k=>h('span',{key:k},h('small',null,tr(k)),row[k]??base?.[k]??'—')));}
+      const threshold=n=>tr('long')+' '+Number(n).toLocaleString();
+      function cardPrice(m){
+        if(m.catalog)return h('span',{className:'muted'},tr('catalogue')+' · '+m.catalog);
+        const idx=previewIndex(m.rules),base=m.rules[idx];if(!base)return null;
+        const special=m.rules.length>1||m.rules.some(r=>r.when||r.tiers?.length);
+        return h(React.Fragment,null,h('small',{className:'muted'},unit(base)+(m.rules.length>1?' · '+rateName(m,base):'')),rates(base),special&&h('details',{className:'special'},h('summary',null,tr(m.rules.length>1||base.when?'schedule':'tiers')),m.rules.map((r,i)=>h('div',{className:'band',key:i},(m.rules.length>1||r.when)&&h(React.Fragment,null,h('strong',null,rateName(m,r)),h('p',{className:'muted'},whenText(r.when,tr)+' · '+unit(r)),rates(r)),r.tiers?.map(tier=>h('div',{key:tier.above,className:'band'},h('strong',null,threshold(tier.above)),rates(tier,r)))))));
+      }
+      const form=d=>{
+        const m=d.model,r=m.rules?.[rateIndex];const change=(k,v)=>edit({...d,model:{...m,[k]:v}});
+        const update=patch=>change('rules',m.rules.map((a,i)=>i===rateIndex?{...a,...patch}:a));
+        const setTier=(i,k,v)=>update({tiers:r.tiers.map((tier,j)=>j===i?{...tier,[k]:v}:tier)});
+        const submit=()=>{try{let model=d.raw===null?cleanRates(m):JSON.parse(d.raw);
+          model.match=model.match.map(s=>s.trim()).filter(Boolean).map(id=>id.includes('/')?id:'*/'+id);
+          if(!model.name?.trim()||!d.vendor.trim()||!model.match.length)throw Error('invalid');
+          void request({action:'save',id:d.id,vendor:d.vendor,model});}catch(e){error(e.message==='invalid'?tr('missing'):e.message);}};
+        const identity=h(React.Fragment,null,fld(tr('model'),m.name,v=>change('name',v)),fld(tr('vendor'),d.vendor,v=>edit({...d,vendor:v}),'text',{list:'scbook-vendors'}),h('datalist',{id:'scbook-vendors'},data.groups.map(g=>h('option',{key:g.vendor,value:g.vendor}))),h('label',null,tr(d.id?'routes':'modelId'),h('textarea',{rows:d.id?2:1,value:m.match.join('\n'),onChange:e=>change('match',e.target.value.split('\n'))})));
+        const inputs=(row,onChange,inherit)=>h('div',{className:'rates'},buckets.map(k=>fld(tr(k),row[k],v=>onChange(k,v),'number',{min:0,step:'any',placeholder:inherit?String(r[k]??'—'):k.startsWith('cache')?'—':''})));
+        const controls=h('div',{className:'bar tools'},btn(tr('save'),submit,false,tr('save'),'primary'),btn(tr('cancel'),()=>{edit(null);error('');}),d.id&&btn(tr('del'),()=>{edit(null);ask({action:'delete',id:d.id});},false,tr('del')+' · '+nameOf(m)));
+        return h('div',{className:'form'},h('strong',null,d.id?tr('edit')+' · '+nameOf(m):tr('add')),d.raw!==null?h('label',null,tr('advanced'),h('textarea',{rows:12,value:d.raw,onChange:e=>edit({...d,raw:e.target.value})})):h(React.Fragment,null,!d.id&&identity,m.rules?.length>1&&h('label',null,tr('choose'),h('select',{value:rateIndex,onChange:e=>setRateIndex(Number(e.target.value))},m.rules.map((item,i)=>h('option',{key:i,value:i},rateName(m,item)+' · '+whenText(item.when,tr))))),r&&h(React.Fragment,null,h('p',{className:'muted'},unit(r)),inputs(r,(k,v)=>update({[k]:v}),false),h('p',{className:'muted'},tr('blank')),r.tiers?.length>0&&h('details',null,h('summary',null,tr('tiers')),h('p',{className:'muted'},tr('tierHint')),r.tiers.map((tier,i)=>h('div',{className:'band',key:i},fld(tr('long'),tier.above,v=>setTier(i,'above',v),'number',{min:1,step:1}),inputs(tier,(k,v)=>setTier(i,k,v),true)))),h('details',{open:!d.id||undefined},h('summary',null,tr('unitInfo')),fld(tr('currency'),r.currency,v=>update({currency:v.toUpperCase()})),fld(tr('unit'),r.unit??1000000,v=>update({unit:v}),'number',{min:1}))),d.id&&h('details',null,h('summary',null,tr('identity')),identity),h('details',null,h('summary',null,tr('all')),btn(tr('advanced'),()=>{try{edit({...d,raw:pretty(cleanRates(m))});}catch{error(tr('missing'));}}))),err&&h('p',{className:'err',role:'alert'},err),controls);
+      };
+      const arrow=(v,i,n,props)=>sorting&&[-1,1].map(delta=>h(React.Fragment,{key:delta},btn(delta===-1?'↑':'↓',()=>request({action:'move',...props,delta}),!!filter||(delta===-1?i===0:i===n-1),tr(delta===-1?'up':'down')+' · '+v)));
+      const prompt=()=>h('div',{className:'bar'},h('span',null,tr(confirm.action==='reset'?'askReset':'askDel')),btn(tr('confirm'),()=>request(confirm)),btn(tr('cancel'),()=>ask(null)));
+      const q=filter.trim().toLowerCase();let count=0;const locked=!!draft||!!confirm;
+      return h('section',{className:'scbook','aria-label':tr('title')},h('style',null,ec+editorLayout),h('h3',null,tr('title')),h('p',{className:'muted'},tr('lead')),h('div',{className:'bar tools'},h('div',{className:'grow'},h('input',{value:filter,placeholder:tr('filter'),'aria-label':tr('filter'),disabled:locked||sorting,onChange:e=>search(e.target.value)})),btn(tr('add'),()=>start(null,''),!data||locked||sorting),btn(tr(sorting?'done':'sort'),()=>sort(!sorting),!data||locked||!!filter)),draft?.id===null&&!draft.anchor&&form(draft),err&&!draft&&h('p',{className:'err',role:'alert'},err),err&&btn(tr('reload'),()=>request()),h('p',{role:'status',className:'muted'},!data&&!err?tr('loading'):msg),
+        data?.groups.map((g,gi)=>{const rows=g.rows.filter(r=>(g.vendor+' '+nameOf(r.model)+' '+r.model.match.join(' ')).toLowerCase().includes(q));if(!rows.length)return null;count+=rows.length;
+          return h('section',{className:'group',key:g.vendor},h('div',{className:'bar vendorHead'},h('h4',{className:'grow'},g.vendor,h('small',{className:'muted'},g.rows.length)),arrow(g.vendor,gi,data.groups.length,{level:'vendor',vendor:g.vendor}),!sorting&&btn(tr('addHere'),()=>start(null,g.vendor),locked,tr('add')+' · '+g.vendor)),h('div',{className:'children'},draft?.id===null&&draft.anchor===g.vendor&&form(draft),rows.map((r,i)=>{const m=r.model,n=nameOf(m);return h('div',{className:'item',key:r.id},h('div',{className:'bar'},h('strong',{className:'grow'},n),arrow(n,i,rows.length,{level:'model',id:r.id}),!sorting&&draft?.id!==r.id&&btn(tr('edit'),()=>start(r,g.vendor),locked,tr('edit')+' · '+n)),draft?.id===r.id?form(draft):cardPrice(m),confirm?.id===r.id&&prompt());})));}),data&&!count&&h('p',null,tr('none')),data&&h('details',{className:'tools'},h('summary',null,tr('all')),btn(tr('reset'),()=>ask({action:'reset'}),locked||sorting),confirm?.action==='reset'&&prompt()));
+    }
+
     const testHook = globalThis.__DSH_SESSION_COST_TEST__;
-    if (testHook !== void 0) Object.assign(testHook, { subagentTree, pillText, dialogRows, grandTotal, ownLabel, displaySegments, pricingModelId, zh, en });
+    if (testHook !== void 0) Object.assign(testHook, { subagentTree, pillText, dialogRows, grandTotal, ownLabel, displaySegments, pricingModelId, previewIndex, whenText, cleanRates, zh, en });
 
     return {
       inject: ["slots", "locale", "sessions"],
@@ -409,6 +498,7 @@ window.__ModuleLoader__.load({
             return ctx.sessions.refreshProjections(sessionId);
           }
         });
+        ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register({name:"plugins.bundle.config", key:"dsh-session-fee", locale:NS}, PriceEditor));
         ctx.slots.inject("conversation.composer.dock", () => ctx.slots.register({
           name: "conversation.composer.dock",
           id: "cost",

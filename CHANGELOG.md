@@ -4,6 +4,11 @@
 
 ## 2026-12-02
 
+### dsh-session-fee 1.0.0
+
+- 插件详情支持模型价格的查阅、编辑、新增、删除及厂商／模型排序。默认 Google 后紧接 xAI；个人排序不受影响。四项单价直接编辑，分时与长上下文价格按需展开。
+- 个人设置保存在 profile，不随 npm 升级覆盖，不改变价格的匹配优先级。最低 DSH 版本提高至 0.2.3-alpha.3。
+
 ### dsh-session-fee 0.4.14
 
 - 新增 GLM-5.4、GLM-5.3-FlashX、Step-5 正式版及 DeepSeek 两个版本号路由；修正 Step-5-Preview 及 Qoder `jmodel` 的缓存调价边界。

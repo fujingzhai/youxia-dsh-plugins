@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Session Cost",
-    "description": "Shows what the current session (including subagents) would cost at market token prices, below the composer; per-model runs, per-currency, with a details panel."
+    "description": "Estimate session and subagent costs at manufacturer API rates. View, edit and reorder model prices below.",
+    "detail": "docs/DETAIL.md"
   }
 }

@@ -96,4 +96,4 @@ Qoder `jmodel` 先后指向 Step-5-Preview 和 Step-5；日志只记代号，两
 - [Gemini 4 Neon / Hydrogen / Carbon / Argon 与 Gemini 3.8 Flash on Google Cloud](https://cloud.google.com/model-garden/pricing?hl=en)
 - [Moonshot 模型推理价格](https://platform.kimi.com/docs/pricing/chat)、[阿里云 Qwen4-Max](https://help.aliyun.com/zh/model-studio/qwen4-max)、[阿里云 Qwen3.8-Max](https://help.aliyun.com/zh/model-studio/qwen3-8-max)
 
-修改 `prices.json` 并保存即可，立即生效；校验失败的文件不会替换上一份有效价格（错误写进 DSH 数据目录下的 `plugins/session-fee/status.json`）。
+个人使用请在「插件 → Session 费用」点「编辑」或「新增模型」；保存后用新价格估算。随包分发的原厂定价仍在 `prices.json` 中维护，校验失败不会替换上一份有效价格。
