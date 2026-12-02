@@ -76,16 +76,17 @@
           "memory",
           "session",
           "claude-code",
-          "codex"
+          "codex",
+          "lobsterai"
         ]
       },
       "dist-tags": {
-        "latest": "0.3.2"
+        "latest": "0.4.0"
       },
       "versions": [
         {
-          "version": "0.3.2",
-          "publishTimestamp": 1795619999,
+          "version": "0.4.0",
+          "publishTimestamp": 1796202630,
           "source": {
             "type": "npm"
           },
