@@ -142,6 +142,48 @@
       ]
     },
     {
+      "name": "dsh-default-reasoning",
+      "title": {
+        "en": "Global default reasoning",
+        "zh": "全局默认推理档位"
+      },
+      "description": {
+        "en": "Choose a global default reasoning level at the bottom of Settings → Models. Five-tier models map one-to-one; three-tier models map to low, low, medium, medium, high. Saved session choices take priority, and models without tiers are unchanged. Select Follow model to restore existing defaults. No provider settings are changed and no extra model requests are made.",
+        "zh": "在「设置 → 模型」底部统一选择默认推理档位。五档模型按 1–5 档对应；三档模型按低、低、中、中、高映射。会话已选档位优先；未声明档位的模型不变。选「跟随模型」恢复原有默认，不改写提供商配置，也不发起额外模型请求。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgdmlld0JveD0iMCAwIDM2IDM2Ij4KICA8cGF0aCBkPSJNOCAyM3Y0bTUtN3Y3bTUtMTB2MTBtNS0xM3YxM201LTE4djE4IiBmaWxsPSJub25lIiBzdHJva2U9IiM1OTgyYmQiIHN0cm9rZS13aWR0aD0iMi43IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICA8Y2lyY2xlIGN4PSIyMyIgY3k9IjE0IiByPSIyLjIiIGZpbGw9IiM1OTgyYmQiLz4KPC9zdmc+Cg==",
+      "author": "youxia",
+      "homepage": "https://github.com/fujingzhai/youxia-dsh-plugins/tree/main/dsh-default-reasoning#readme",
+      "repository": {
+        "url": "https://github.com/fujingzhai/youxia-dsh-plugins",
+        "directory": "dsh-default-reasoning"
+      },
+      "metadata": {
+        "keywords": [
+          "dsh-plugin",
+          "deepseek-harness",
+          "reasoning",
+          "reasoning-effort",
+          "models"
+        ]
+      },
+      "dist-tags": {
+        "latest": "0.1.2"
+      },
+      "versions": [
+        {
+          "version": "0.1.2",
+          "publishTimestamp": 1796247873,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.3-alpha.3 <0.2.4-0"
+          }
+        }
+      ]
+    },
+    {
       "name": "dsh-session-labels",
       "description": "Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选。",
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMEE4NEZGIiBzdHJva2Utd2lkdGg9IjEuNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNMyAzaDhsMTAgMTAtOCA4TDMgMTFaIi8+PGNpcmNsZSBjeD0iNy41IiBjeT0iNy41IiByPSIxLjIiLz48L3N2Zz4K",
