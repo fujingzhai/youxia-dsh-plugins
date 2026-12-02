@@ -1,31 +1,34 @@
-// LobsterAI（基于 OpenClaw）：<应用数据>/LobsterAI/openclaw/state/agents/*/sessions/*.jsonl*。
+// LobsterAI 有两代存储，同在 LobsterAI 一个日志文件夹里：
+// - 新版内嵌 DSH 引擎：<应用数据>/LobsterAI/dsh-profile/sessions/…/session.vN.jsonl.zstd，格式与 DSH 相同，借用 DSH 的解析；
+// - 旧版基于 OpenClaw：<应用数据>/LobsterAI/openclaw/state/agents/*/sessions/*.jsonl*。
 import { basename, join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { home, expand, entries, isDir, isFile } from '../files.js';
+import { entries, isDir, isFile } from '../files.js';
 import { jsonLines, parseJson, sortPaths, strip, isObject } from '../py.js';
 import { demote } from '../markdown.js';
-import { excluded, str } from './common.js';
+import { excluded, str, mergeConsecutive as mergeTurns } from './common.js';
 import { toMs } from '../clock.js';
+import dsh from './dsh.js';
+import { lobsterBase, lobsterDshHome } from './lobster-home.js';
 
 const MACHINERY = ['[LobsterAI system instructions]', '[cron:', '[OpenClaw heartbeat poll]', '<<<BEGIN_OPENCLAW_INTERNAL_CONTEXT>>>',
   '[Subagent Context]', '[Subagent Task]', '[Session info]', 'Sender (untrusted metadata)'];
 const REQUEST_MARKER = /^\[(?:Current|Scheduled) user request\]\s*$/;
-
-/** Electron 应用数据目录：macOS ~/Library/Application Support，Windows %APPDATA%，Linux ~/.config。 */
-function appData(env) {
-  if (process.platform === 'darwin') return join(home(), 'Library/Application Support');
-  if (process.platform === 'win32') return env.APPDATA || join(home(), 'AppData/Roaming');
-  return env.XDG_CONFIG_HOME ? expand(env.XDG_CONFIG_HOME) : join(home(), '.config');
-}
+const DSH_FILE = /\.jsonl\.zstd$/;
 
 export function locate(env = process.env) {
-  const base = join(appData(env), 'LobsterAI');
+  const base = lobsterBase(env);
   const agentsRoot = join(base, 'openclaw/state/agents');
-  return { base, agentsRoot, roots: [agentsRoot], marks: [base], skills: [join(base, 'SKILLs')],
-    skillNote: 'LobsterAI 可能还要在自己的技能设置里启用新技能' };
+  const sessions = join(lobsterDshHome(env), 'sessions');
+  return { base, sessions, agentsRoot, roots: [sessions, agentsRoot], marks: [base], skills: [join(base, 'SKILLs')] };
 }
 
+/** 新版会话（DSH 格式）在前，旧版 OpenClaw 会话在后。 */
 export function files(paths) {
+  return [...(paths.sessions ? dsh.files(paths) : []), ...openclawFiles(paths)];
+}
+
+function openclawFiles(paths) {
   const out = [];
   for (const sessDir of sortPaths(entries(paths.agentsRoot).map(d => join(paths.agentsRoot, d.name, 'sessions')).filter(isDir))) {
     for (const path of sortPaths(entries(sessDir).map(d => join(sessDir, d.name)))) {
@@ -54,6 +57,7 @@ function cleanUserText(text) {
 }
 
 export function parse(path) {
+  if (DSH_FILE.test(path)) return { ...dsh.parse(path), kind: 'dsh' };
   const turns = [];
   for (const line of jsonLines(readFileSync(path, 'utf8'))) {
     if (!strip(line)) continue;
@@ -80,16 +84,22 @@ export function parse(path) {
     }
   }
   // Path.stem 只去最后一个后缀（x.jsonl.reset.N → x.jsonl.reset），取前 8 位即会话 ID 前缀。
-  return { sid: basename(path).replace(/\.[^.]*$/, '').slice(0, 8), turns };
+  return { sid: basename(path).replace(/\.[^.]*$/, '').slice(0, 8), turns, kind: 'openclaw' };
 }
 
 export function build(entriesList, options = {}) {
-  const all = [];
+  const all = [], titles = {};
+  const fresh = entriesList.filter(e => e.data.kind === 'dsh');
+  if (fresh.length) {
+    const built = dsh.build(fresh, options);
+    Object.assign(titles, built.titles);
+    for (const [ts, role, text, sid] of built.turns) all.push([ts, role, text, sid, 'dsh']);
+  }
   for (const { data } of entriesList) {
-    if (!data.turns.some(t => t[1] === 'user')) continue;
+    if (data.kind === 'dsh' || !data.turns.some(t => t[1] === 'user')) continue;
     for (const [ts, role, text] of data.turns) if (ts) all.push([ts, role, text, data.sid]);
   }
-  return { turns: all, titles: {}, count: all.length };
+  return { turns: all, titles, count: all.length };
 }
 
 // 同一最终回复的两个版本（带／不带 MEDIA 行、图片标记）在合并时去重。
@@ -111,8 +121,9 @@ function mergeConsecutive(turns) {
 }
 
 export function render(all, clock, userLabel, name = 'LobsterAI') {
-  const days = new Map();
-  for (const [ts, role, text, sid] of all) {
+  const days = new Map(), fresh = new Set();
+  for (const [ts, role, text, sid, kind] of all) {
+    if (kind === 'dsh') fresh.add(sid);
     const day = clock.day(ts);
     if (!days.has(day)) days.set(day, new Map());
     const sessions = days.get(day);
@@ -122,9 +133,11 @@ export function render(all, clock, userLabel, name = 'LobsterAI') {
   const bodies = new Map();
   for (const [day, sessions] of days) {
     const out = [];
-    for (const [sid, turns] of [...sessions].sort((a, b) => (a[1][0][0] < b[1][0][0] ? -1 : a[1][0][0] > b[1][0][0] ? 1 : 0))) {
+    // 旧版时间是 ISO 字符串、新版是毫秒数，统一成毫秒再排。
+    for (const [sid, turns] of [...sessions].sort((a, b) => toMs(a[1][0][0]) - toMs(b[1][0][0]))) {
       out.push(`# ${sid}\n`);
-      for (const [ts, role, text] of mergeConsecutive(turns)) {
+      // 新版照 DSH 的写法只拼接；旧版的去重合并专为 OpenClaw 流式重复的回复而设。
+      for (const [ts, role, text] of (fresh.has(sid) ? mergeTurns : mergeConsecutive)(turns)) {
         out.push(`## ${clock.hm(ts)}  ${role === 'user' ? `🧑 ${userLabel}` : `🤖 ${name}`}\n`);
         out.push(demote(text) + '\n');
       }
@@ -135,8 +148,8 @@ export function render(all, clock, userLabel, name = 'LobsterAI') {
 }
 
 export function rawFiles(paths, key) {
-  return files(paths).filter(p => basename(p).startsWith(key));
+  return [...(paths.sessions ? dsh.rawFiles(paths, key) : []), ...openclawFiles(paths).filter(p => basename(p).startsWith(key))];
 }
 
 export const _ms = toMs;
-export default { id: 'lobsterai', folder: 'LobsterAI', name: 'LobsterAI', version: 1, locate, files, parse, build, render, rawFiles };
+export default { id: 'lobsterai', folder: 'LobsterAI', name: 'LobsterAI', version: 2, locate, files, parse, build, render, rawFiles };

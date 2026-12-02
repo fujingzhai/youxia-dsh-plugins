@@ -4,6 +4,13 @@
 
 ## 2026-12-02
 
+### dsh-session-history 0.4.0
+
+- **装在哪个宿主里就直接给哪个宿主用**：插件启动时把技能登记进宿主的技能注册表（`ctx.skills`），DSH 与内嵌 DSH 引擎的新版 LobsterAI 装好即可用，不必建软链，面板显示「已接入：本插件直接提供」。此前装在新版 LobsterAI 里时，插件只会在 DSH 的技能目录建软链，而 LobsterAI 的引擎不读那里，模型看不到技能。宿主自己的技能目录里已有同名项时让给它，不重复提供。
+- **新版 LobsterAI 的会话归入 LobsterAI**：新版把会话存成 DSH 格式（应用数据下的 `LobsterAI/dsh-profile/sessions`），现与旧版 OpenClaw 会话一起收进 LobsterAI 日志；LobsterAI 压缩或迁移旧会话时补进来的续接摘要不收。此前在 LobsterAI 里运行时，DSH 来源跟着它改过的 `DSH_HOME` 把这些会话记成了 DSH，从别的 agent 调用时又看不到；现在 DSH 来源认出 LobsterAI 的目录后照旧读 `~/.dsh`。升级后第一次整理会去掉 DSH 日志里误记的同一段，内容从原始会话重新整理进 LobsterAI 日志。
+- 旧日志 8 位会话 ID 按前缀认作同一会话的规则只用于 Codex（OpenCode 的旧写法同理），免得 LobsterAI 迁移后同一 UUID 的新会话顶掉旧段。
+- `raw` 对 LobsterAI 按文件格式读原始记录。新增 1 个测试文件（6 项）；插件直接提供技能在 macOS 隔离 profile 实测 DSH 0.2.3-alpha.3 与 LobsterAI 2026.11.30 自带的 DSH 0.2.2-rc.5，LobsterAI 界面未实测。
+
 ### dsh-session-fee 1.0.1
 
 - 恢复插件详情页的 README 正文，移除代替说明的线条示意图。价格编辑器仍位于正文下方，计费与个人设置不变。

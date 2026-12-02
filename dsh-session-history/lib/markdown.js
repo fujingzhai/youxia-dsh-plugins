@@ -87,24 +87,44 @@ export function sections(text) {
 }
 
 
+/** 去掉指定会话 ID 的段，其余原样保留；返回 [正文, 去掉的段数]。 */
+export function dropSections(text, keys) {
+  const open = fenceTracker();
+  const kept = [];
+  let skipping = false, removed = 0;
+  for (const line of splitlines(text, true)) {
+    if (open(line) && line.startsWith('# ')) {
+      skipping = keys.has(headId(line));
+      if (skipping) removed++;
+    }
+    if (!skipping) kept.push(line);
+  }
+  if (!removed) return [text, 0];
+  const body = rstrip(kept.join(''));
+  return [body ? body + '\n' : '', removed];
+}
+
 // 旧版写的短会话 ID：Codex 只取前 8 位；OpenCode 写成「标题（ses_ 加 4 位）」。新 ID 以它开头即视为同一会话。
 const LEGACY_CODEX = /^[0-9a-f]{8}$/;
 const LEGACY_OPENCODE = /（(ses_[0-9A-Za-z]{4})）$/;
 
-/** 旧日志里的会话 ID 在新渲染中是否还在（含上述两种旧写法）。 */
-export function stillPresent(key, current) {
+/**
+ * 旧日志里的会话 ID 在新渲染中是否还在。format 指明来源格式时只认该格式的旧写法
+ * （LobsterAI 旧版也是 8 位 ID，迁移到新版后同一 UUID 的新会话不能顶掉旧段）；不指明则两种都认。
+ */
+export function stillPresent(key, current, format) {
   if (current.has(key)) return true;
-  const m = LEGACY_OPENCODE.exec(key);
-  const prefix = m ? m[1] : LEGACY_CODEX.test(key) ? key + '-' : null;
+  const m = (!format || format === 'opencode') && LEGACY_OPENCODE.exec(key);
+  const prefix = m ? m[1] : (!format || format === 'codex') && LEGACY_CODEX.test(key) ? key + '-' : null;
   if (!prefix) return false;
   for (const k of current.keys()) if (k.startsWith(prefix) && k.length > prefix.length) return true;
   return false;
 }
 
 /** 来源里已没有的旧会话段原样保留（应用清理了历史也不丢日志）；返回 [正文, 保留段数]。 */
-export function preserveMissing(old, next) {
+export function preserveMissing(old, next, format) {
   const current = sections(next);
-  const missing = [...sections(old)].filter(([key]) => !stillPresent(key, current)).map(([, body]) => body);
+  const missing = [...sections(old)].filter(([key]) => !stillPresent(key, current, format)).map(([, body]) => body);
   if (!missing.length) return [next, 0];
   // 段间只留一个空行。
   return [rstrip(next) + '\n\n' + missing.map(m => rstrip(m, '\n')).join('\n\n') + '\n', missing.length];

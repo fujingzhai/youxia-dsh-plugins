@@ -96,12 +96,13 @@ export function raw(db, args, ctx) {
   const hits = [];
   for (const path of files) {
     const lines = readText(path).split('\n');
+    const format = /\.jsonl\.zstd$/.test(path) ? 'dsh' : kind; // 新版 LobsterAI 的会话是 DSH 格式
     lines.forEach((line, i) => {
       const low = line.toLowerCase();
       if (!probes.some(p => low.includes(p))) return;
       const e = parseJson(line);
       if (e === undefined) return;
-      for (const [label, value] of rawItems(kind, e)) {
+      for (const [label, value] of rawItems(format, e)) {
         const text = value.replaceAll('\\n', '\n'); // 工具返回常是二次编码的 JSON 字符串
         const normalized = norm(text);
         const found = groups.filter(([, alts]) => alts.some(a => occurrences(normalized, a))).length;

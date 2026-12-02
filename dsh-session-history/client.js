@@ -67,7 +67,7 @@ window.__ModuleLoader__.load({
     const num = n => Number(n || 0).toLocaleString('zh-CN');
 
     const STATE = {
-      ready: ['已接入', a => `经 ${a.via} 读到本技能`],
+      ready: ['已接入', a => a.provided ? '本插件直接提供，无需软链' : `经 ${a.via} 读到本技能`],
       missing: ['待接入', () => '它的技能目录里还没有 session-history，见下方「技能接入」'],
       conflict: ['冲突', a => `${a.conflict?.path} 已有同名的其他内容`],
       nodir: ['不接入', () => '没有设置技能目录，只收录会话'],
@@ -167,7 +167,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'yxsh-row' }, h('h4', { className: 'yxsh-grow' }, '技能接入'),
               targets.length > 1 ? h('button', { className: 'yxsh-btn primary', disabled: !!pending, onClick: () => run({ op: 'linkAll' }, 'link') }, '全部接入') : null),
             items.length ? items : h('div', { className: 'yxsh-muted' }, '检测到的 agent 都已接入本技能。'),
-            h('div', { className: 'yxsh-muted' }, '数据目录本身就是技能文件夹，不拷副本：在 agent 读取的技能目录里放一条指向它的软链即可。几家实际读同一个文件夹（比如都软链到你统一管理的技能目录）时，只需一条。'),
+            h('div', { className: 'yxsh-muted' }, '装着本插件的 DSH（或新版 LobsterAI）由插件直接提供技能，不用建软链。其他 agent 读的是自己的技能目录；数据目录本身就是技能文件夹，不拷副本，在那里放一条指向它的软链即可。几家实际读同一个文件夹（比如都软链到你统一管理的技能目录）时，只需一条。'),
             h('div', { className: 'yxsh-muted' }, '是否已接入，是从每个 agent 自己的技能目录出发、顺着软链去读 session-history/SKILL.md 来判断的，与 agent 加载技能走同一条路。'));
         }
 

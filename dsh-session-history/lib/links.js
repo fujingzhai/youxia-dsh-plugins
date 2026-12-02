@@ -3,7 +3,7 @@
 // 同一个真实目录只需一条软链，读它的 agent 都会生效。
 //
 // 每个 agent 的技能状态：
-//   ready    已生效：它读取的某个技能目录里已有指向数据目录的 session-history
+//   ready    已生效：它读取的某个技能目录里已有指向数据目录的 session-history，或它就是插件的宿主（插件直接提供，provided）
 //   missing  未生效：需要在它的技能目录里建软链（按目标目录归组，一组一个操作）
 //   conflict 有冲突：技能目录里已有同名的其他东西（旧版副本、失效软链……），不覆盖
 //   nodir    不接入：没有可用的技能目录（自定义 agent 未填技能目录）
@@ -42,7 +42,7 @@ export function entryState(dir, home) {
   return { state: st.isDirectory() && skillName(entry) === SKILL_NAME ? 'copy' : 'other', entry, target };
 }
 
-function agentStatus(source, home, config) {
+function agentStatus(source, home, config, provided) {
   const paths = pathsOf(source, config);
   const dirs = (paths.skills || []).map(path => {
     const exists = existsSync(path);
@@ -50,21 +50,26 @@ function agentStatus(source, home, config) {
   });
   const via = dirs.find(d => d.state === 'link' || d.state === 'shared');
   const blocked = dirs.find(d => ['copy', 'other', 'broken'].includes(d.state));
-  const state = !dirs.length ? 'nodir' : via ? 'ready' : blocked ? 'conflict' : 'missing';
+  // 宿主经插件直接拿到本技能；但它自己的技能目录里有同名的其他东西时，宿主优先用那个，仍算冲突。
+  const hosted = provided === source.id;
+  const state = via ? 'ready' : blocked ? 'conflict' : hosted ? 'ready' : !dirs.length ? 'nodir' : 'missing';
   // 建软链的位置：第一个已存在的技能目录；都不存在就用首选目录（届时新建）。
   const first = dirs.find(d => d.exists) || dirs[0];
   return {
     id: source.id, name: source.name, folder: source.folder, custom: !!source.custom, experimental: !!source.experimental,
     format: source.format, installed: detected(source, config), state, dirs, note: paths.skillNote || null,
-    via: via ? via.display : null,
+    via: via ? via.display : null, provided: state === 'ready' && hosted && !via,
     conflict: state === 'conflict' ? { path: tilde(blocked.entry), state: blocked.state } : null,
     target: state === 'missing' && first ? { path: first.path, display: first.display, key: first.real || key(first.path), create: !first.exists } : null,
   };
 }
 
-/** 全部状态：各 agent、待建的软链（按目标目录归组）、已建的软链、冲突。 */
-export function skillStatus(home, config = {}) {
-  const agents = allSources(config).map(source => agentStatus(source, home, config));
+/**
+ * 全部状态：各 agent、待建的软链（按目标目录归组）、已建的软链、冲突。
+ * provided：插件所在宿主的 agent id（DSH 或 LobsterAI），它经插件直接拿到技能，不需要软链。命令行不传。
+ */
+export function skillStatus(home, config = {}, { provided = null } = {}) {
+  const agents = allSources(config).map(source => agentStatus(source, home, config, provided));
   const live = agents.filter(a => a.installed || a.custom);
   const reads = dir => live.filter(a => a.dirs.some(d => d.real === dir)).map(a => a.name);
   const groups = new Map();
@@ -108,19 +113,19 @@ function makeLink(home, dirPath) {
 }
 
 /** 按归组的目标目录建软链；只接受当前算出来的目标，防止被指向任意位置。 */
-export function linkTarget(home, targetKey, config = {}) {
-  const group = skillStatus(home, config).targets.find(g => g.key === targetKey);
+export function linkTarget(home, targetKey, config = {}, options = {}) {
+  const group = skillStatus(home, config, options).targets.find(g => g.key === targetKey);
   if (!group) throw new Error('该目录已无需建软链，或不是任何 agent 的技能目录。');
   return { changed: true, entry: makeLink(home, group.path), agents: group.agents };
 }
 
 /** 一键接入：逐组建，前一组建好后若别的组已被覆盖就跳过。 */
-export function linkAll(home, config = {}) {
+export function linkAll(home, config = {}, options = {}) {
   const results = [];
   for (let guard = 0; guard < 20; guard++) {
-    const next = skillStatus(home, config).targets[0];
+    const next = skillStatus(home, config, options).targets[0];
     if (!next) break;
-    try { results.push(linkTarget(home, next.key, config)); } catch (error) { results.push({ error: error.message }); break; }
+    try { results.push(linkTarget(home, next.key, config, options)); } catch (error) { results.push({ error: error.message }); break; }
   }
   return results;
 }

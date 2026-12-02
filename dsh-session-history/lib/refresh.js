@@ -1,14 +1,14 @@
 // 整理：各 agent 会话 → 每天一份清洗日志，再增量更新索引。全程不调用模型。
 // 只重解析变过的会话文件（按 mtime＋大小），其余用缓存；每次仍按全部会话重新渲染并与既有日志逐日比对，
 // 内容有变化才原子替换——旧会话补写、迟到的历史消息都能发现。来源里已没有的旧会话段原样保留。
-import { mkdirSync, openSync, closeSync, writeSync, readFileSync, unlinkSync, existsSync, statSync } from 'node:fs';
+import { mkdirSync, openSync, closeSync, writeSync, readFileSync, unlinkSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { allSources, pathsOf, enabled } from './agents.js';
 import { layout, loadConfig, readJson } from './config.js';
 import { createClock } from './clock.js';
-import { retitle, preserveMissing, atomicWrite } from './markdown.js';
+import { retitle, preserveMissing, atomicWrite, dropSections } from './markdown.js';
 import { signature } from './files.js';
 import { strip } from './py.js';
 import { updateIndex } from './store.js';
@@ -101,7 +101,7 @@ export function cleanSource(source, { home, config, cache, clock, log = () => {}
     const path = logPath(dirs, source, day);
     const old = existsSync(path) ? readFileSync(path, 'utf8') : '';
     if (old) {
-      const [merged, missing] = preserveMissing(old, body);
+      const [merged, missing] = preserveMissing(old, body, source.format || source.id);
       if (missing) { warnings.push(`${day}：来源缺失 ${missing} 个既有会话，保留其旧日志。`); kept += missing; }
       body = merged;
     }
@@ -112,7 +112,27 @@ export function cleanSource(source, { home, config, cache, clock, log = () => {}
     }
   }
   if (!bodies.size) warnings.push('无可提取内容；既有日志保持原样，请核查来源是否仍可用。');
-  return { files: list.length, parsed, records: count, days: bodies.size, changed, preserved: kept, warnings };
+  const sids = new Set(turns.map(t => t[3]));
+  return { files: list.length, parsed, records: count, days: bodies.size, changed, preserved: kept, warnings, sids };
+}
+
+/**
+ * 0.4.0 以前插件装在新版 LobsterAI 里时，DSH 来源跟着 LobsterAI 改过的 DSH_HOME 读到了 LobsterAI 的会话，写进了 DSH 日志。
+ * 这些会话现在由 LobsterAI 来源从同一批原始文件整理进 LobsterAI 日志，DSH 日志里的同 ID 段去掉，免得检索出两份。
+ * 只认这次刚整理进 LobsterAI 日志的会话 ID；段删光的日志文件一并移除。
+ */
+function unfileFromDsh(dirs, sids) {
+  const folder = join(dirs.logs, 'DSH');
+  if (!sids?.size || !existsSync(folder)) return 0;
+  let removed = 0;
+  for (const name of readdirSync(folder).filter(f => f.endsWith('-log.md')).sort()) {
+    const path = join(folder, name);
+    const [body, n] = dropSections(readFileSync(path, 'utf8'), sids);
+    if (!n) continue;
+    removed += n;
+    if (strip(body)) atomicWrite(path, body); else unlinkSync(path);
+  }
+  return removed;
 }
 
 function snapshot(home, clock) {
@@ -144,8 +164,14 @@ export function refresh({ home, only = null, log = () => {}, engine = null } = {
         if (only && !only.includes(source.id)) continue;
         if (!enabled(source, config)) continue;
         const t = Date.now();
-        try { agents[source.folder] = { ok: true, ...cleanSource(source, { home, config, cache, clock, log }), ms: Date.now() - t }; }
-        catch (error) { agents[source.folder] = { ok: false, error: error.message, ms: Date.now() - t }; }
+        try {
+          const { sids, ...stats } = cleanSource(source, { home, config, cache, clock, log });
+          agents[source.folder] = { ok: true, ...stats, ms: Date.now() - t };
+          if (source.id === 'lobsterai') {
+            const moved = unfileFromDsh(dirs, sids);
+            if (moved) { agents[source.folder].unfiled = moved; log(`DSH 日志里去掉 ${moved} 段归属 LobsterAI 的会话。`); }
+          }
+        } catch (error) { agents[source.folder] = { ok: false, error: error.message, ms: Date.now() - t }; }
         log(`${source.folder}: ${agents[source.folder].ok ? 'OK' : 'ERROR ' + agents[source.folder].error}`);
       }
     } finally { cache.close(); }

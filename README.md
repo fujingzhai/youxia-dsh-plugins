@@ -7,7 +7,7 @@
 | 插件 | 当前版本 | 作用 |
 |---|---|---|
 | [dsh-pi-mode](dsh-pi-mode) | 0.6.1 | DSH-Pi 提供 Pi / Pi+ / Pi-IM，均支持补丁编辑，Pi+ 额外支持 Code Mode |
-| [dsh-session-history](dsh-session-history) | 0.3.2 | 各 agent（Claude Code、Codex 等）的对话历史：原文日志、离线检索，以一个共用技能提供给所有 agent |
+| [dsh-session-history](dsh-session-history) | 0.4.0 | 各 agent（Claude Code、Codex 等）的对话历史：原文日志、离线检索，以一个共用技能提供给所有 agent |
 | [dsh-session-fee](dsh-session-fee) | 1.0.1 | 按原厂 API 价格估算会话及子代理费用，在详情页编辑模型价格与排序 |
 | [dsh-session-labels](dsh-session-labels) | 0.1.5 | Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选 |
 | [dsh-settings-customizer](dsh-settings-customizer) | 0.3.2 | 用个人配置覆盖设置导航的顺序、名称、图标；公共默认为空 |
@@ -59,7 +59,7 @@ dsh plugin --profile desktop add dsh-subscription-qoder
 
 安装后按界面提示启用，必要时重启 DSH。Pi 模式需重启并新建会话；其他插件的用法见各自说明。
 
-- **会话历史**会自动做首次整理，也可在插件详情点「立即整理」；在「技能接入」里建软链后，各 agent 通常需新开对话才能看到技能。数据在 `~/.session-history`，与插件分开，卸载不丢。
+- **会话历史**会自动做首次整理，也可在插件详情点「立即整理」；装着它的 DSH（或新版 LobsterAI）直接可用，其他 agent 在「技能接入」里建软链后，通常需新开对话才能看到技能。数据在 `~/.session-history`，与插件分开，卸载不丢。
 - **DeepSeek 网页**在左侧增加「DeepSeek」，首次需登录。
 - **CLI Agents** 增加「Agents」面板；首次进入会启动首个可用入口，其余入口点到才启动。
 - **Qoder** 在「设置 → 模型」登录；从上游 `dsh-provider-qoder` 迁移时先禁用旧包。需要 DSH 0.2.3-alpha.3 或更新版本。
@@ -99,7 +99,7 @@ https://cdn.jsdelivr.net/gh/fujingzhai/youxia-dsh-plugins@main/index.json
 
 ```text
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@0.6.1&path:/dsh-pi-mode
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.3.2&path:/dsh-session-history
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.4.0&path:/dsh-session-history
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@1.0.1&path:/dsh-session-fee
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-labels@0.1.5&path:/dsh-session-labels
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@0.3.2&path:/dsh-settings-customizer

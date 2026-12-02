@@ -4,16 +4,20 @@ import { home, expand, entries, isDir, isFile, readText } from '../files.js';
 import { jsonLines, parseJson, sortPaths, strip, isObject } from '../py.js';
 import { tidy } from '../markdown.js';
 import { renderDays, excluded, str } from './common.js';
+import { isLobsterDshHome } from './lobster-home.js';
 
 // v4 之前没有 source.kind，靠前缀过滤系统注入。
+// <previous_conversation_summary> 是 LobsterAI 压缩上下文或迁移旧会话时以用户身份补进来的续接摘要。
 const INJECT = ['<system-reminder', '<goal_round', '<goal_blocked', 'Current runtime context', 'Current DSH file policy',
-  'Approval prompts are disabled', 'Its closing message:'];
+  'Approval prompts are disabled', 'Its closing message:', '<previous_conversation_summary>'];
 const machinery = text => !text || INJECT.some(p => text.startsWith(p));
 const NAME = /^session(?:\.v(\d+))?\.jsonl\.zstd$/;
 
 export function locate(env = process.env) {
-  const base = env.DSH_HOME ? expand(env.DSH_HOME) : join(home(), '.dsh');
-  const agents = env.DSH_AGENTS_HOME ? expand(env.DSH_AGENTS_HOME) : join(home(), '.agents');
+  // 在 LobsterAI 里运行时这两个变量指向 LobsterAI 的引擎目录，那边的会话归 LobsterAI 来源，这里照旧找 DSH 本身。
+  const own = env.DSH_HOME && !isLobsterDshHome(env.DSH_HOME, env);
+  const base = own ? expand(env.DSH_HOME) : join(home(), '.dsh');
+  const agents = env.DSH_AGENTS_HOME && (own || !env.DSH_HOME) ? expand(env.DSH_AGENTS_HOME) : join(home(), '.agents');
   return { base, sessions: join(base, 'sessions'), roots: [join(base, 'sessions')], skills: [join(base, 'skills'), join(agents, 'skills')] };
 }
 
