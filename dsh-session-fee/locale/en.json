@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Session Cost",
-    "description": "Estimate session and subagent costs at manufacturer API rates. View, edit and reorder model prices below.",
-    "detail": "docs/DETAIL.md"
+    "description": "Estimate session and subagent costs at manufacturer API rates. View, edit and reorder model prices below."
   }
 }

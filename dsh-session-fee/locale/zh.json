@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Session 费用",
-    "description": "显示当前会话及子代理按原厂 API 价格估算的费用。在下方查看、编辑模型价格并调整顺序。",
-    "detail": "docs/DETAIL.zh.md"
+    "description": "显示当前会话及子代理按原厂 API 价格估算的费用。在下方查看、编辑模型价格并调整顺序。"
   }
 }
