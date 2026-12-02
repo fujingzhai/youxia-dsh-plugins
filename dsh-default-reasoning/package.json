@@ -1,0 +1,36 @@
+{
+  "name": "dsh-default-reasoning",
+  "version": "0.1.1",
+  "description": "在 DSH 模型设置页统一设定默认推理档位，按模型支持的档位映射。",
+  "author": "youxia",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fujingzhai/youxia-dsh-plugins.git",
+    "directory": "dsh-default-reasoning"
+  },
+  "homepage": "https://github.com/fujingzhai/youxia-dsh-plugins/tree/main/dsh-default-reasoning#readme",
+  "bugs": { "url": "https://github.com/fujingzhai/youxia-dsh-plugins/issues" },
+  "type": "module",
+  "main": "./index.js",
+  "engines": { "node": ">=24.9", "dsh": ">=0.2.3-alpha.3 <0.2.4-0" },
+  "peerDependencies": { "@deepseek-ai/schemastery": ">=3.20.0-alpha.2 <4.0.0-0" },
+  "peerDependenciesMeta": { "@deepseek-ai/schemastery": { "optional": true } },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js", "client.js", "policy.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md", "LICENSE"],
+  "scripts": { "test": "node --test test/policy.test.js" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "inject": ["@deepseek-ai/dsh-client-ui-settings-models", "@deepseek-ai/dsh-client-ui-settings", "@deepseek-ai/dsh-client-locale", "@deepseek-ai/dsh-api-remotes"]
+    }
+  },
+  "keywords": ["dsh-plugin", "deepseek-harness", "reasoning", "reasoning-effort", "models"],
+  "license": "MIT"
+}
