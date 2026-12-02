@@ -77,16 +77,19 @@
           "session",
           "claude-code",
           "codex",
-          "lobsterai"
+          "kimi-code",
+          "minimax-code",
+          "zcode",
+          "qoder"
         ]
       },
       "dist-tags": {
-        "latest": "0.4.0"
+        "latest": "0.5.0"
       },
       "versions": [
         {
-          "version": "0.4.0",
-          "publishTimestamp": 1796202630,
+          "version": "0.5.0",
+          "publishTimestamp": 1796245392,
           "source": {
             "type": "npm"
           },
