@@ -9,7 +9,7 @@
 | [dsh-pi-mode](dsh-pi-mode) | 0.6.3 | DSH-Pi 提供 Pi / Pi+ / Pi-IM，均支持补丁编辑，Pi+ 额外支持 Code Mode |
 | [dsh-session-history](dsh-session-history) | 0.5.0 | 各 agent（Claude Code、Codex 等）的对话历史：原文日志、离线检索，以一个共用技能提供给所有 agent |
 | [dsh-session-fee](dsh-session-fee) | 1.0.1 | 按原厂 API 价格估算会话及子代理费用，在详情页编辑模型价格与排序 |
-| [dsh-default-reasoning](dsh-default-reasoning) | 0.1.1 | 在「设置 → 模型」统一选择默认推理档位，并按各模型的可用档位映射 |
+| [dsh-default-reasoning](dsh-default-reasoning) | 0.1.2 | 在「设置 → 模型」统一选择默认推理档位，并按各模型的可用档位映射 |
 | [dsh-session-labels](dsh-session-labels) | 0.1.5 | Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选 |
 | [dsh-settings-customizer](dsh-settings-customizer) | 0.3.2 | 用个人配置覆盖设置导航的顺序、名称、图标；公共默认为空 |
 | [dsh-speed-pair](dsh-speed-pair) | 0.1.0 | 输出速度改双口径 `X(Y) tok/s`：括号外是首字后的解码速度，括号内是含首字延迟的整段速度 |
@@ -105,7 +105,7 @@ https://cdn.jsdelivr.net/gh/fujingzhai/youxia-dsh-plugins@main/index.json
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@0.6.3&path:/dsh-pi-mode
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.5.0&path:/dsh-session-history
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@1.0.1&path:/dsh-session-fee
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.1&path:/dsh-default-reasoning
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.2&path:/dsh-default-reasoning
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-labels@0.1.5&path:/dsh-session-labels
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@0.3.2&path:/dsh-settings-customizer
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-speed-pair@0.1.0&path:/dsh-speed-pair

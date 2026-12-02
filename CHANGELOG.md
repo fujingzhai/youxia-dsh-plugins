@@ -11,9 +11,9 @@
 - **重排默认 agent 顺序并同步 README 与面板文案**：统一为 Claude Code、Codex、Antigravity、OpenCode、Pi、DSH、Kimi Code、MiniMax Code、ZCode、Qoder、WorkBuddy、LobsterAI；移除界面与文档中的实验性标签，不再在文档中突出特定桌面客户端；自动查找移除已内置的 Qoder 预设并补充新增家族的多开变体扫描。
 - 新增 `test/sources.test.js`（3 项），Qoder 另在本机真实 `~/.qoder-cn` 会话完成只读验证，全套测试与打包检查在 macOS 通过；未做 Windows／Linux 与 GUI 实测。
 
-### dsh-default-reasoning 0.1.1
+### dsh-default-reasoning 0.1.2
 
-- 首次公开发布。在「设置 → 模型」底部用等宽的五档分段按钮选默认值，也可选「跟随模型」；不新增设置侧栏。
+- 首次公开发布。在「设置 → 模型」底部用等宽的五档分段按钮选默认值，也可选「跟随模型」。卡片内固定纵向布局，控件下面对齐说明五档与三档映射，不新增设置侧栏。
 - 按模型声明的真实档位映射，三档模型的第 4 档取中档。会话显式选择优先，无档位模型保持原样。不改写提供商配置，不额外调用模型。
 - 支持 DSH `>=0.2.3-alpha.3 <0.2.4-0`，复用宿主的 `@deepseek-ai/schemastery` 配置 schema。macOS 上用该版 DSH 运行时离线验证了映射、实际请求与手动优先级；未做 Windows／Linux GUI 实测。
 

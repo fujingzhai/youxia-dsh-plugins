@@ -19,7 +19,7 @@ dsh plugin --profile desktop add dsh-default-reasoning
 仅在需要固定 Git 版本时使用：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.1&path:/dsh-default-reasoning
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.2&path:/dsh-default-reasoning
 ```
 
 本版要求 Node ≥24.9、DSH `>=0.2.3-alpha.3 <0.2.4-0`。复用宿主的 `@deepseek-ai/schemastery` 配置 schema，无需另行安装。
@@ -30,7 +30,7 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0
 
 ## 使用与映射
 
-在「设置 → 模型」底部点数字 **1–5**，数字越大代表越高的档位；点「跟随模型」则恢复各模型原有默认。右侧当前档位会高亮。
+在「设置 → 模型」底部的分段控件点数字 **1–5**，数字越大代表越高的档位。点「跟随模型」则恢复各模型原有默认。当前选项会高亮，控件下方分别说明五档和三档模型的映射。
 
 | 模型的可选档位数 | 全局 1 | 全局 2 | 全局 3 | 全局 4 | 全局 5 |
 | --- | ---: | ---: | ---: | ---: | ---: |

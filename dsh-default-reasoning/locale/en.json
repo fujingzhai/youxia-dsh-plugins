@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Global default reasoning",
-    "description": "Choose level 1–5 at the bottom of Settings → Models. Level 4 maps to the middle tier on a three-tier model. Saved session choices take priority, and models without tiers are unchanged. Select Follow model to restore existing defaults. Does not change provider settings or make extra model requests."
+    "description": "Choose a global default reasoning level at the bottom of Settings → Models. Five-tier models map one-to-one; three-tier models map to low, low, medium, medium, high. Saved session choices take priority, and models without tiers are unchanged. Select Follow model to restore existing defaults. No provider settings are changed and no extra model requests are made."
   }
 }
