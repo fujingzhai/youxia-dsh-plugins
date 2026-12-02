@@ -9,7 +9,9 @@ const HOME = realpathSync(mkdtempSync(join(tmpdir(), 'shist-plugin-')));
 process.env.HOME = HOME;
 process.env.USERPROFILE = HOME;
 after(() => rmSync(HOME, { recursive: true, force: true })); // 只删本测试自建的临时目录
-for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'DSH_HOME', 'DSH_AGENTS_HOME', 'SESSION_HISTORY_HOME']) delete process.env[k];
+for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'DSH_HOME', 'DSH_AGENTS_HOME', 'AGENTS_HOME', 'SESSION_HISTORY_HOME',
+  'KIMI_CODE_HOME', 'KIMI_SHARE_DIR', 'MINIMAX_DATA_DIR', 'MAVIS_DATA_DIR', 'ZCODE_HOME', 'QODER_CONFIG_DIR', 'QODERCN_CONFIG_DIR',
+  'WORKBUDDY_CONFIG_DIR', 'WORKBUDDY_HOME', 'WORKBUDDY_INTERNATIONAL_CONFIG_DIR']) delete process.env[k];
 mkdirSync(join(HOME, '.pi/agent/sessions'), { recursive: true });
 
 test('插件页面板：注册到本包的 bundle 配置槽，读接口并渲染', async () => {

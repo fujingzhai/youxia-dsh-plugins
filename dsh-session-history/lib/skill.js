@@ -59,6 +59,11 @@ export function skillMarkdown(home, { config = loadConfig(home), platform = proc
     ? `${list(names)}${legacy.length ? `，以及已停用的 ${list(legacy)}（旧日志照常检索）` : ''}`
     : legacy.length ? `已停用的 ${list(legacy)}（只剩旧日志）` : '各 agent（尚未检测到会话来源）';
   const cmd = 'session-history';
+  const rawNames = active.filter(s => s.raw !== false).map(s => s.name);
+  const noRawNames = active.filter(s => s.raw === false).map(s => s.name);
+  const rawScope = rawNames.length
+    ? `只有在用的 ${list(rawNames)} 有原始记录${noRawNames.length || legacy.length ? `（${[noRawNames.length ? `${list(noRawNames)} 存在数据库里暂不支持` : '', legacy.length ? '已停用的没有' : ''].filter(Boolean).join('；')}）` : ''}`
+    : noRawNames.length ? `当前在用的 ${list(noRawNames)} 存在数据库里，暂不支持原始记录回查` : `只有在用的来源有原始记录${legacy.length ? '，已停用的没有' : ''}`;
   const lines = [
     '---',
     `name: ${SKILL_NAME}`,
@@ -84,7 +89,7 @@ export function skillMarkdown(home, { config = loadConfig(home), platform = proc
     '',
     `**3. 读原文**：\`${cmd} get 2ddbae3eed --context 1 --budget 2000\`，块 ID 至少 6 位；按剩余预算调整 \`--budget\`（命令默认 4000 字符）。仍不够就按首行路径和行号局部读日志文件。`,
     '',
-    `**4. 查原始记录**：接口名、参数、命令、报错原文多只在工具调用与返回里，日志搜不到。在日志里搜两次仍无，就对候选会话 \`${cmd} raw 5f3c92de "base_url|api.example"\`（含思考与工具往来，默认 2000 字符），别再换词连搜。只有${names.length ? `在用的 ${list(names)} ` : '在用的来源'}有原始记录${legacy.length ? '，已停用的没有' : ''}。`,
+    `**4. 查原始记录**：接口名、参数、命令、报错原文多只在工具调用与返回里，日志搜不到。在日志里搜两次仍无，就对候选会话 \`${cmd} raw 5f3c92de "base_url|api.example"\`（含思考与工具往来，默认 2000 字符），别再换词连搜。${rawScope}。`,
     '',
     `按日期浏览：\`${cmd} timeline\` 列最近有记录那天的会话；\`--since 09-10 --agent ${first}\` 看一段时间；\`--all\` 含不足 300 字的会话。`,
     '',

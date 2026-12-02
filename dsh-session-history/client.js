@@ -125,8 +125,7 @@ window.__ModuleLoader__.load({
           const [label, hint] = STATE[a.state];
           const run_ = a.run;
           return h('div', { className: 'yxsh-agent' },
-            h('div', null, h('b', null, a.name), a.custom ? h('span', { className: 'yxsh-badge' }, '自定义') : null,
-              a.experimental && !a.custom ? h('span', { className: 'yxsh-badge', title: '会话格式按其公开代码推断，尚未用真实会话验证' }, '实验性') : null),
+            h('div', null, h('b', null, a.name), a.custom ? h('span', { className: 'yxsh-badge' }, '自定义') : null),
             h('div', { className: 'yxsh-src' },
               !a.enabled ? h('div', null, '未收录') : !run_ ? h('div', null, '待整理')
                 : run_.ok ? h('div', { title: run_.days < a.logDays ? `其中 ${num(a.logDays - run_.days)} 天的原始会话已不在，日志照常保留` : '' }, `${num(run_.files)} 个会话文件 · 日志 ${num(a.logDays)} 天`) : h('div', { className: 'yxsh-error' }, `整理出错：${run_.error}`),
@@ -167,7 +166,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'yxsh-row' }, h('h4', { className: 'yxsh-grow' }, '技能接入'),
               targets.length > 1 ? h('button', { className: 'yxsh-btn primary', disabled: !!pending, onClick: () => run({ op: 'linkAll' }, 'link') }, '全部接入') : null),
             items.length ? items : h('div', { className: 'yxsh-muted' }, '检测到的 agent 都已接入本技能。'),
-            h('div', { className: 'yxsh-muted' }, '装着本插件的 DSH（或新版 LobsterAI）由插件直接提供技能，不用建软链。其他 agent 读的是自己的技能目录；数据目录本身就是技能文件夹，不拷副本，在那里放一条指向它的软链即可。几家实际读同一个文件夹（比如都软链到你统一管理的技能目录）时，只需一条。'),
+            h('div', { className: 'yxsh-muted' }, '装着本插件的宿主由插件直接提供技能，不用建软链。其他 agent 读的是自己的技能目录；数据目录本身就是技能文件夹，不拷副本，在那里放一条指向它的软链即可。几家实际读同一个文件夹（比如都软链到你统一管理的技能目录）时，只需一条。'),
             h('div', { className: 'yxsh-muted' }, '是否已接入，是从每个 agent 自己的技能目录出发、顺着软链去读 session-history/SKILL.md 来判断的，与 agent 加载技能走同一条路。'));
         }
 
@@ -210,7 +209,7 @@ window.__ModuleLoader__.load({
           return h('div', { className: 'yxsh-card yxsh-form' },
             h('div', { className: 'full' }, h('h4', null, '添加其他 agent'),
               h('div', { className: 'yxsh-muted' }, '用于本插件未内置、但会话记录格式与上面某一家相同的 agent，或同一 agent 的另一套配置目录（多开、多账号）。添加后与内置 agent 一样整理、检索，填了技能目录也可接入技能。')),
-            h('label', null, '名称'), h('div', null, h('input', { className: 'yxsh-input', value: form.name, maxLength: 24, placeholder: '如 Qoder CLI', onChange: e => set({ name: e.target.value }) }),
+            h('label', null, '名称'), h('div', null, h('input', { className: 'yxsh-input', value: form.name, maxLength: 24, placeholder: '如 CodeBuddy Code', onChange: e => set({ name: e.target.value }) }),
               h('div', { className: 'yxsh-muted' }, '日志里助手发言和检索时 --agent 用这个名字。')),
             h('label', null, '会话格式'), h('div', null, h('select', { className: 'yxsh-input', value: form.format, onChange: e => set({ format: e.target.value }) },
               ...data.formats.map(f => h('option', { key: f.id, value: f.id }, f.label))),
@@ -218,7 +217,7 @@ window.__ModuleLoader__.load({
             h('label', null, '会话目录'), h('div', null, h('input', { className: 'yxsh-input', value: form.sessions, placeholder: `…/${fmt.dir}`, onChange: e => set({ sessions: e.target.value }) }),
               h('div', { className: 'yxsh-muted' }, '填存放会话记录的 ', h('code', null, fmt.dir), ' 这一层，里面是 ', h('code', null, fmt.layout), '。例：', fmt.example, '。'),
               verdict ? h('div', { style: { marginTop: '4px', fontSize: '12px' } }, verdict) : null),
-            h('label', null, '技能目录（可选）'), h('div', null, h('input', { className: 'yxsh-input', value: form.skills, placeholder: '如 ~/.qoder-cn/skills', onChange: e => set({ skills: e.target.value }) }),
+            h('label', null, '技能目录（可选）'), h('div', null, h('input', { className: 'yxsh-input', value: form.skills, placeholder: '如 ~/.codebuddy/skills', onChange: e => set({ skills: e.target.value }) }),
               h('div', { className: 'yxsh-muted' }, '这个 agent 读取技能的文件夹。填了才会出现在「技能接入」里；留空则只收录它的会话。')),
             h('div', { className: 'full yxsh-row' },
               h('button', { className: 'yxsh-btn', disabled: !form.sessions.trim(), onClick: probe }, '检查目录'),

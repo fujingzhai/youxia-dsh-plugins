@@ -56,7 +56,7 @@ function agentStatus(source, home, config, provided) {
   // 建软链的位置：第一个已存在的技能目录；都不存在就用首选目录（届时新建）。
   const first = dirs.find(d => d.exists) || dirs[0];
   return {
-    id: source.id, name: source.name, folder: source.folder, custom: !!source.custom, experimental: !!source.experimental,
+    id: source.id, name: source.name, folder: source.folder, custom: !!source.custom,
     format: source.format, installed: detected(source, config), state, dirs, note: paths.skillNote || null,
     via: via ? via.display : null, provided: state === 'ready' && hosted && !via,
     conflict: state === 'conflict' ? { path: tilde(blocked.entry), state: blocked.state } : null,

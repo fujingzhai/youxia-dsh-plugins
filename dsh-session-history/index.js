@@ -131,7 +131,7 @@ export function probe(format, sessions) {
   // 只看文件名分不出格式（几家的目录结构相近），抽几个实际解析，能解析出对话才算对。
   let turns = 0;
   for (const file of files.slice(0, 5)) {
-    try { const data = source.parse(file); turns += (data.turns || data.records || []).length; } catch { /* 解析失败按 0 计 */ }
+    try { const data = source.parse(file); turns += (data.turns || data.records || data.sessions || []).length; } catch { /* 解析失败按 0 计 */ }
   }
   return { exists: true, files: files.length, turns, path: tilde(path), sample: files[0] ? tilde(files[0]) : null };
 }

@@ -12,7 +12,9 @@ const HOME = realpathSync(mkdtempSync(join(tmpdir(), 'shist-test-')));
 process.env.HOME = HOME;
 process.env.USERPROFILE = HOME; // Windows 的 os.homedir() 读它
 after(() => rmSync(HOME, { recursive: true, force: true })); // 只删本测试自建的临时目录
-for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'DSH_HOME', 'DSH_AGENTS_HOME', 'AGENTS_HOME', 'SESSION_HISTORY_HOME']) delete process.env[k];
+for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'DSH_HOME', 'DSH_AGENTS_HOME', 'AGENTS_HOME', 'SESSION_HISTORY_HOME',
+  'KIMI_CODE_HOME', 'KIMI_SHARE_DIR', 'MINIMAX_DATA_DIR', 'MAVIS_DATA_DIR', 'ZCODE_HOME', 'QODER_CONFIG_DIR', 'QODERCN_CONFIG_DIR',
+  'WORKBUDDY_CONFIG_DIR', 'WORKBUDDY_HOME', 'WORKBUDDY_INTERNATIONAL_CONFIG_DIR']) delete process.env[k];
 const LINK = process.platform === 'win32' ? 'junction' : 'dir'; // Windows 用目录联接，无需管理员
 
 const DATA = join(HOME, '.session-history');
@@ -238,27 +240,27 @@ test('技能接入：按真实路径归组，只对未生效的 agent 给操作�
 
 test('自定义 agent：同格式的另一套目录，独立日志与名称；可检查目录、移除后日志保留', async () => {
   // 一个 Claude Code 格式的“第二实例”。
-  put(join(HOME, '.qoder/projects/-work/abcdef12-0000.jsonl'), jsonl([
-    { type: 'user', cwd: '/work', timestamp: '2026-11-10T09:00:00.000Z', message: { content: '用 Qoder 查一下集韵的版本' } },
+  put(join(HOME, '.claude-extra/projects/-work/abcdef12-0000.jsonl'), jsonl([
+    { type: 'user', cwd: '/work', timestamp: '2026-11-10T09:00:00.000Z', message: { content: '用另一套配置查一下集韵的版本' } },
     { type: 'assistant', timestamp: '2026-11-10T09:01:00.000Z', message: { content: [{ type: 'text', text: '好的。' }] } },
   ]));
   const { probe, command } = await import('../index.js');
-  assert.deepEqual({ ...probe('claude', '~/.qoder/projects'), sample: undefined }, { exists: true, files: 1, turns: 2, path: join('~', '.qoder', 'projects'), sample: undefined });
-  assert.equal(probe('pi', '~/.qoder/projects').turns, 0, '目录结构相近但格式不对：解析不出对话');
-  assert.ok(probe('claude', '~/.qoder/projects').turns > 0);
+  assert.deepEqual({ ...probe('claude', '~/.claude-extra/projects'), sample: undefined }, { exists: true, files: 1, turns: 2, path: join('~', '.claude-extra', 'projects'), sample: undefined });
+  assert.equal(probe('pi', '~/.claude-extra/projects').turns, 0, '目录结构相近但格式不对：解析不出对话');
+  assert.ok(probe('claude', '~/.claude-extra/projects').turns > 0);
   assert.equal(probe('claude', '~/.nope').exists, false);
   const runner = { running: false, run: async () => ({ ok: true }) };
-  const after = await command(DATA, runner, { op: 'addCustom', name: 'Qoder CLI', format: 'claude', sessions: '~/.qoder/projects', skills: '' });
-  const q = after.agents.find(a => a.name === 'Qoder CLI');
+  const after = await command(DATA, runner, { op: 'addCustom', name: 'Claude Extra', format: 'claude', sessions: '~/.claude-extra/projects', skills: '' });
+  const q = after.agents.find(a => a.name === 'Claude Extra');
   assert.ok(q && q.custom && q.state === 'nodir', '未填技能目录：只收录会话');
   lib.refresh.refresh({ home: DATA });
-  const log = readFileSync(join(DATA, 'logs/Qoder-CLI/2026-11-10-qoder-cli-log.md'), 'utf8');
-  assert.match(log, /## 17:01  🤖 Qoder CLI\n/);
-  assert.match(lib.skill.skillMarkdown(DATA), /Qoder CLI/);
+  const log = readFileSync(join(DATA, 'logs/Claude-Extra/2026-11-10-claude-extra-log.md'), 'utf8');
+  assert.match(log, /## 17:01  🤖 Claude Extra\n/);
+  assert.match(lib.skill.skillMarkdown(DATA), /Claude Extra/);
   const removed = await command(DATA, runner, { op: 'removeCustom', id: q.id });
-  assert.ok(!removed.agents.some(a => a.name === 'Qoder CLI'));
-  assert.ok(existsSync(join(DATA, 'logs/Qoder-CLI/2026-11-10-qoder-cli-log.md')), '日志保留');
-  assert.ok(removed.legacy.includes('Qoder-CLI'), '移除后作为旧日志照常检索');
+  assert.ok(!removed.agents.some(a => a.name === 'Claude Extra'));
+  assert.ok(existsSync(join(DATA, 'logs/Claude-Extra/2026-11-10-claude-extra-log.md')), '日志保留');
+  assert.ok(removed.legacy.includes('Claude-Extra'), '移除后作为旧日志照常检索');
   await assert.rejects(command(DATA, runner, { op: 'addCustom', name: 'X', format: 'claude', sessions: '~/.nope' }), /不存在/);
 });
 
@@ -367,8 +369,12 @@ test('OpenCode：从 SQLite 库读会话，标题行用自带标题，剥掉 <th
 });
 
 test('自动查找：已知的同格式 agent 与同一 agent 的其他配置目录；已内置或已添加的不列', async () => {
-  put(join(HOME, '.qoder-cn/projects/-w/aaaa1111-1.jsonl'), jsonl([
-    { type: 'user', cwd: '/w', timestamp: '2026-11-10T01:00:00Z', message: { content: '用 Qoder 问一句' } }]));
+  put(join(HOME, '.codebuddy/projects/-w/aaaa1111-1.jsonl'), jsonl([
+    { type: 'message', role: 'user', cwd: '/w', timestamp: Date.parse('2026-11-10T01:00:00Z'), content: [{ type: 'input_text', text: '用 CodeBuddy 问一句' }] }]));
+  put(join(HOME, '.qoder-cn/projects/-w/cccc3333-1.jsonl'), jsonl([
+    { type: 'user', cwd: '/w', timestamp: '2026-11-10T01:00:00Z', message: { content: '内置的 Qoder 国内版' } }]));
+  put(join(HOME, '.workbuddy-ai/projects/-w/dddd4444-1.jsonl'), jsonl([
+    { type: 'message', role: 'user', cwd: '/w', timestamp: Date.parse('2026-11-10T01:00:00Z'), content: [{ type: 'input_text', text: '内置的 WorkBuddy 国际版' }] }]));
   put(join(HOME, '.claude-work/projects/-w/bbbb2222-1.jsonl'), jsonl([
     { type: 'user', cwd: '/w', timestamp: '2026-11-10T01:00:00Z', message: { content: '第二个账号' } }]));
   mkdirSync(join(HOME, '.claude-work/skills'), { recursive: true });
@@ -376,11 +382,13 @@ test('自动查找：已知的同格式 agent 与同一 agent 的其他配置目
   const { scan } = await import('../lib/scan.js');
   const found = scan(lib.config.loadConfig(DATA));
   const names = found.map(f => f.name);
-  assert.ok(names.includes('Qoder CLI（国内版）'), names.join(','));
+  assert.ok(names.includes('CodeBuddy Code'), names.join(','));
   const work = found.find(f => f.name === 'Claude Code（work）');
   assert.ok(work && work.format === 'claude' && /skills$/.test(work.skills));
   assert.ok(!names.some(n => n.includes('.codex-empty')));
   assert.ok(!found.some(f => /\.claude[\\/]projects$/.test(f.sessions)), '内置的 ~/.claude 不重复列');
+  assert.ok(!found.some(f => /\.qoder-cn[\\/]projects$/.test(f.sessions)), '内置的 ~/.qoder-cn 不重复列');
+  assert.ok(!found.some(f => /\.workbuddy-ai[\\/]projects$/.test(f.sessions)), '内置的 ~/.workbuddy-ai 不重复列');
 });
 
 test('已接入要读得到 SKILL.md：软链指向数据目录但读不到时算失效', () => {

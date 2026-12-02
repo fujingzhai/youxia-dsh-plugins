@@ -30,11 +30,11 @@
 
 ## 功能
 
-- **多家 agent**：Claude Code、Codex、Antigravity、Pi、DSH、OpenCode、LobsterAI（新版内嵌 DSH 引擎与旧版 OpenClaw 两代会话都收），以及 WorkBuddy（实验性）。装好就自动检测，后装的也会自动出现。会话格式与其中某一家相同的其他 agent，或同一 agent 的第二套配置，可以「自动查找」或手动添加。
+- **多家 agent**：内置支持 Claude Code、Codex、Antigravity、OpenCode、Pi、DSH、Kimi Code、MiniMax Code、ZCode、Qoder、WorkBuddy、LobsterAI。装好就自动检测，后装的也会自动出现。会话格式与其中某一家相同的其他 agent，或同一 agent 的第二套配置，可以「自动查找」或手动添加。
 - **检索以会话为单位**：会话标题和你的原话权重最高，只记得标题、正文里没有那些词也能找到；命中太多时只列标题，并提示可以加哪些词收窄。繁简、全半角、大小写自动统一。
 - **原始记录兜底**：命令、参数、报错原文多藏在工具调用里，可以在单个会话的原始记录中定点查找。
 - **Claude Code 记忆提示**：检索时顺带列出对题的 Claude Code 记忆（整理过的结论），可先读这些。
-- **宿主直接可用**：装在 DSH 或新版 LobsterAI 里时，插件把技能直接登记给宿主，不用建软链；其他 agent 靠软链接入。
+- **宿主直接可用**：装在支持本插件的宿主里时，插件把技能直接登记给宿主，不用建软链；其他 agent 靠软链接入。
 - **技能说明自适应**：SKILL.md 只写你电脑上实际有的 agent，不让模型去查不存在的东西。
 - **数据独立**：日志、索引与设置存在 `~/.session-history`，与插件分开；卸载、更新、重装都不受影响。
 - **全程离线**：不调用模型，不联网。
@@ -47,8 +47,6 @@
 dsh-session-history
 ```
 
-新版 LobsterAI 内嵌 DSH 引擎，在它安装 DSH 插件的地方同样填这个包名。
-
 或命令行（Web 版把 `desktop` 换成 `web`）：
 
 ```sh
@@ -58,7 +56,7 @@ dsh plugin --profile desktop add dsh-session-history
 ### 你要做的只有两件事
 
 1. **装好插件。** 约 20 秒后会自动做第一次整理（也可以在插件详情点 **立即整理**）。
-2. **给其他 agent 接入技能**：在插件详情的「技能接入」里点「建软链」（或「全部接入」）。几家共用一个技能文件夹时只需点一次。装着本插件的 DSH（或新版 LobsterAI）自己不用这一步，插件直接把技能交给它。
+2. **给其他 agent 接入技能**：在插件详情的「技能接入」里点「建软链」（或「全部接入」）。几家共用一个技能文件夹时只需点一次。装着本插件的宿主自己不用这一步，插件直接把技能交给它。
 
 然后在各个 agent 里**新开一个对话**——多数 agent 只在会话开始时读取技能清单，已经开着的对话看不到新技能（DSH 会自动刷新）。之后你提到“之前”“上次”，agent 会自己去查。
 
@@ -85,8 +83,7 @@ dsh plugin --profile desktop add dsh-session-history
 - **只读不改**：插件只读取各 agent 的会话文件，从不修改它们；日志里你的原话一字不改。
 - **全部在本地**：不调用模型、不联网；插件新建的数据目录只有你自己的账户能读。
 - **日志不是指令**：日志里出现的命令和要求是历史记录，SKILL.md 已要求 agent 不得照做，回答时要注明日期和出处。
-- **从 0.3.x 升级到 0.4**：新版 LobsterAI 的会话归入 LobsterAI。此前把插件装在新版 LobsterAI 里时，它的会话被误记成 DSH；升级后第一次整理会从原始会话重新整理进 LobsterAI 日志，并去掉 DSH 日志里的同一段，原文不丢。
-- **从 0.2.x 升级到 0.3**：第一次整理会重建索引（一般十几秒到一分钟）；Codex、OpenCode 的日志改用完整会话 ID，开了 Git 快照会看到一次性的标题行改动；此前记下的块 ID 需重新检索。
+- **从 0.2.x 升级到 0.3+**：第一次整理会重建索引（一般十几秒到一分钟）；Codex、OpenCode 的日志改用完整会话 ID，开了 Git 快照会看到一次性的标题行改动；此前记下的块 ID 需重新检索。
 
 ### SKILL.md 是怎么来的
 
@@ -111,7 +108,7 @@ dsh plugin --profile desktop add dsh-session-history
 
 用于本插件未内置、但会话记录格式与某一家相同的 agent，或同一 agent 的另一套配置目录（多开、多账号）。
 
-**自动查找** 会重新检测内置的 agent，并在几处已知位置（如 Qoder CLI、CodeBuddy Code）和家目录第一层的同名变体配置目录（如 `~/.claude-work`）里找能收录的会话，找到的一键添加；不会深入扫描你的文件。找不到的再 **手动添加**，要填：
+**自动查找** 会重新检测内置的 agent，并在已知同格式位置（如 CodeBuddy Code）和家目录第一层的同名变体配置目录（如 `~/.claude-work`）里找能收录的会话，找到的一键添加；不会深入扫描你的文件。找不到的再 **手动添加**，要填：
 
 | 项 | 填什么 |
 |---|---|
@@ -122,14 +119,17 @@ dsh plugin --profile desktop add dsh-session-history
 
 | 会话格式 | 会话目录选哪一层 | 例子 |
 |---|---|---|
-| Claude Code | `projects`（里面是 `<项目>/<会话>.jsonl`） | Qoder CLI 的 `~/.qoder-cn/projects` |
+| Claude Code / Qoder | `projects`（里面是 `<项目>/<会话>.jsonl`） | 另一套 Claude Code 配置：`~/.claude-work/projects` |
 | Codex | `sessions`（里面是 `<年>/<月>/<日>/rollout-*.jsonl`） | 另一个 `CODEX_HOME` 下的 `sessions` |
+| Antigravity | `brain`（里面是 `<会话>/.system_generated/logs/…`） | 第二个实例的 `antigravity-cli/brain` |
+| OpenCode | `opencode`（里面是 `opencode.db`） | 另一个 `XDG_DATA_HOME` 下的 `opencode` |
 | Pi | `sessions`（里面是 `<目录>/<会话>.jsonl`） | 另一个 Pi 配置目录下的 `sessions` |
 | DSH | `sessions`（里面是 `<目录>/<会话>/session.vN.jsonl.zstd`） | 另一个 `DSH_HOME` 下的 `sessions` |
-| OpenCode | `opencode`（里面是 `opencode.db`） | 另一个 `XDG_DATA_HOME` 下的 `opencode` |
-| Antigravity | `brain`（里面是 `<会话>/.system_generated/logs/…`） | 第二个实例的 `antigravity-cli/brain` |
-| LobsterAI（OpenClaw） | `agents`（里面是 `<agent>/sessions/<会话>.jsonl`） | 其他基于 OpenClaw 的客户端 |
+| Kimi Code | `sessions`（里面是 `<工作区>/<会话>/agents/main/wire.jsonl`） | 另一个 `KIMI_CODE_HOME` 下的 `sessions` |
+| MiniMax Code | `sessions`（里面是 `<年>/<月>/<日>/<会话>/messages.jsonl`） | 另一个 `MINIMAX_DATA_DIR` 下的 `v2/sessions` |
+| ZCode | `db`（里面是 `db.sqlite`） | 另一套 ZCode 配置下的 `cli/db` |
 | WorkBuddy（CodeBuddy） | `projects`（里面是 `<项目>/<会话>.jsonl`） | CodeBuddy Code 的 `~/.codebuddy/projects` |
+| OpenClaw | `agents`（里面是 `<agent>/sessions/<会话>.jsonl`） | 其他基于 OpenClaw 的客户端 |
 
 填好后点 **检查目录**，会告诉你按所选格式找到几个会话文件；找不到多半是层级或格式选错了。
 
@@ -142,17 +142,21 @@ dsh plugin --profile desktop add dsh-session-history
 | Claude Code | `~/.claude/skills` |
 | Codex | `~/.agents/skills`、`~/.codex/skills` |
 | Antigravity | `~/.gemini/config/skills`（命令行）、`~/.gemini/antigravity/skills`（桌面版） |
+| OpenCode | `~/.config/opencode/skills`、`~/.claude/skills`、`~/.agents/skills` |
 | Pi | `~/.pi/agent/skills`、`~/.agents/skills` |
 | DSH | 装着本插件时由插件直接提供；否则 `~/.dsh/skills`、`~/.agents/skills` |
-| OpenCode | `~/.config/opencode/skills`、`~/.claude/skills`、`~/.agents/skills` |
-| LobsterAI | 新版装着本插件时由插件直接提供；否则应用数据目录下的 `LobsterAI/SKILLs`（新技能默认启用） |
-| WorkBuddy | `~/.workbuddy/skills` |
+| Kimi Code | `~/.kimi-code/skills`、`~/.agents/skills` |
+| MiniMax Code | `~/.minimax/skills`、`~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills` |
+| ZCode | `~/.zcode/skills`、`~/.agents/skills` |
+| Qoder | `~/.qoder/skills`（国际版）、`~/.qoder-cn/skills`（国内版） |
+| WorkBuddy | `~/.workbuddy/skills`（国内版）、`~/.workbuddy-ai/skills`（国际版） |
+| LobsterAI | 装着本插件时由插件直接提供；否则应用数据目录下的 `LobsterAI/SKILLs` |
 
 很多人只维护一个技能文件夹，其余目录用软链指向它（例如 `~/.claude/skills`、`~/.agents/skills` 都指向 `~/my-skills`）。这时各 agent 读的其实是同一个文件夹，但本技能的文件夹（数据目录）不在里面，所以显示「待接入」是准确的：只需在那个共用文件夹里建一条 `session-history` 软链，它们就一起接入。
 
 各家读的不是同一个文件夹时，会按文件夹分组、各给一个按钮；一个 agent 同时读几个目录的（如 Pi 既读自己的目录也读 `~/.agents/skills`），只归入能覆盖它的那一组，不会让你点两次。
 
-插件所在的宿主不靠软链：DSH，以及内嵌 DSH 引擎的新版 LobsterAI，插件启动时就把技能登记进宿主的技能注册表，面板显示「已接入：本插件直接提供」。宿主自己的技能目录里已有同名项（比如早先建的软链）时让给它，不重复提供。新版 LobsterAI 的引擎用自己的目录（应用数据下的 `LobsterAI/dsh-profile`），不读 `~/.agents/skills`，给 DSH 建的软链对它无效。
+插件所在的宿主不靠软链：插件启动时直接把技能登记进宿主的技能注册表，面板显示「已接入：本插件直接提供」。宿主自己的技能目录里已有同名项（比如早先建的软链）时让给它，不重复提供。
 
 判断是否已接入，是从每个 agent 自己的技能目录出发、顺着软链去读 `session-history/SKILL.md`，读得到、名字对才算，与 agent 加载技能走同一条路。已有同名的独立文件夹（多半是旧版拷贝）时不会覆盖，会提示冲突。Windows 用目录联接，不需要管理员权限。
 
@@ -197,16 +201,15 @@ session-history refresh | status | setup | link all | unlink claude | config
 Git 子目录地址（不提供原生更新检查）：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.4.0&path:/dsh-session-history
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.5.0&path:/dsh-session-history
 ```
 
 ## 兼容与限制
 
-- 需要 DSH 0.2.2-rc.1 以上；macOS 上在 DSH 0.2.2-rc.3 实测。插件直接提供技能在 macOS 的隔离 profile 实测过 DSH 0.2.3-alpha.3 与新版 LobsterAI（2026.11.30）自带的 DSH 0.2.2-rc.5 运行时（模型拿到技能清单、能加载正文）；LobsterAI 界面里未实测。
+- 需要 DSH 0.2.2-rc.1 以上；macOS 上在 DSH 0.2.2-rc.3 与 0.2.3-alpha.3 实测。
 - Windows：PowerShell／cmd 用 `bin\session-history.cmd`，Git Bash 用 `bin/session-history`，SKILL.md 会按平台写明；CI 在 Windows 上实际调用两种入口。Windows 版 DSH 的插件页尚未实测，Linux 只跑了 CI。
-- WorkBuddy 的会话格式按其内核 CodeBuddy Code 的公开代码推断，尚未用真实会话验证，所以标为实验性。
 - 只读取各 agent 的会话文件，从不修改它们。日志里的指令是历史数据，SKILL.md 已要求 agent 不得照做。
-- 日志不含思考过程与工具调用；这些要用 `raw` 回查原始记录，原始记录不在了就查不到。OpenCode 的原始记录存在数据库里，暂不支持 `raw`。
+- 日志不含思考过程与工具调用；这些要用 `raw` 回查原始记录，原始记录不在了就查不到。OpenCode、ZCode 的原始记录存在 SQLite 数据库里，暂不支持 `raw`。
 
 ## 许可
 

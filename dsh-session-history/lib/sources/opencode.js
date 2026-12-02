@@ -125,4 +125,4 @@ export function render(all, clock, userLabel, name = 'OpenCode') {
 // 原始记录在 SQLite 里，不是逐行的 JSONL；raw 暂不支持 OpenCode。
 export const rawFiles = () => [];
 
-export default { id: 'opencode', folder: 'OpenCode', name: 'OpenCode', version: 1, locate, files, signature, parse, build, render, rawFiles };
+export default { id: 'opencode', folder: 'OpenCode', name: 'OpenCode', raw: false, version: 1, locate, files, signature, parse, build, render, rawFiles };

@@ -7,19 +7,21 @@ import { allSources, pathsOf, customSource } from './agents.js';
 
 // 已知的同格式 agent：会话目录确定；技能目录只写有官方依据的。
 const KNOWN = [
-  { name: 'Qoder CLI', format: 'claude', sessions: '.qoder/projects' },
-  { name: 'Qoder CLI（国内版）', format: 'claude', sessions: '.qoder-cn/projects' },
   { name: 'CodeBuddy Code', format: 'workbuddy', sessions: '.codebuddy/projects', skills: '.codebuddy/skills' },
 ];
 
 // 内置 agent 的配置目录换个后缀（~/.claude-work 之类），按同样的子路径找会话与技能目录。
 const FAMILIES = [
-  { re: /^\.claude[-_.].+$/, label: 'Claude Code', format: 'claude', sessions: 'projects', skills: 'skills' },
-  { re: /^\.codex[-_.].+$/, label: 'Codex', format: 'codex', sessions: 'sessions', skills: 'skills' },
-  { re: /^\.dsh[-_.].+$/, label: 'DSH', format: 'dsh', sessions: 'sessions', skills: 'skills' },
-  { re: /^\.gemini[-_.].+$/, label: 'Antigravity', format: 'antigravity', sessions: 'antigravity-cli/brain', skills: 'config/skills' },
-  { re: /^\.pi[-_.].+$/, label: 'Pi', format: 'pi', sessions: 'agent/sessions', skills: 'agent/skills' },
-  { re: /^\.workbuddy[-_.].+$/, label: 'WorkBuddy', format: 'workbuddy', sessions: 'projects', skills: 'skills' },
+  { re: /^\.claude[-_.](.+)$/, label: 'Claude Code', format: 'claude', sessions: 'projects', skills: 'skills' },
+  { re: /^\.codex[-_.](.+)$/, label: 'Codex', format: 'codex', sessions: 'sessions', skills: 'skills' },
+  { re: /^\.gemini[-_.](.+)$/, label: 'Antigravity', format: 'antigravity', sessions: 'antigravity-cli/brain', skills: 'config/skills' },
+  { re: /^\.pi[-_.](.+)$/, label: 'Pi', format: 'pi', sessions: 'agent/sessions', skills: 'agent/skills' },
+  { re: /^\.dsh[-_.](.+)$/, label: 'DSH', format: 'dsh', sessions: 'sessions', skills: 'skills' },
+  { re: /^\.kimi-code[-_.](.+)$/, label: 'Kimi Code', format: 'kimi', sessions: 'sessions', skills: 'skills' },
+  { re: /^\.minimax[-_.](.+)$/, label: 'MiniMax Code', format: 'minimax', sessions: 'v2/sessions', skills: 'skills' },
+  { re: /^\.zcode[-_.](.+)$/, label: 'ZCode', format: 'zcode', sessions: 'cli/db', skills: 'skills' },
+  { re: /^\.qoder[-_.](.+)$/, label: 'Qoder', format: 'claude', sessions: 'projects', skills: 'skills', skip: new Set(['.qoder-cn']) },
+  { re: /^\.workbuddy[-_.](.+)$/, label: 'WorkBuddy', format: 'workbuddy', sessions: 'projects', skills: 'skills', skip: new Set(['.workbuddy-ai']) },
 ];
 
 const real = path => { try { return realpathSync(path); } catch { return path; } };
@@ -44,10 +46,10 @@ export function scan(config = {}) {
   };
   for (const c of KNOWN) consider(c);
   for (const d of entries(h)) {
-    const family = FAMILIES.find(f => f.re.test(d.name));
+    const family = FAMILIES.find(f => f.re.test(d.name) && !f.skip?.has(d.name));
     if (!family || !isDir(join(h, d.name))) continue;
     // 名称取配置目录的后缀：~/.claude-work → Claude Code（work）。
-    const suffix = d.name.replace(/^\.[a-z]+[-_.]/i, '').slice(0, 24 - family.label.length - 2);
+    const suffix = family.re.exec(d.name)[1].slice(0, Math.max(1, 24 - family.label.length - 2));
     consider({ name: `${family.label}（${suffix}）`, format: family.format,
       sessions: join(d.name, family.sessions), skills: join(d.name, family.skills) });
   }

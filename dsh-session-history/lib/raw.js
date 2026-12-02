@@ -42,11 +42,56 @@ export function* rawItems(kind, e) {
     return;
   }
   if (kind === 'workbuddy') {
-    const p = isObject(e.providerData) ? e.providerData : {};
-    if (e.type === 'message' && ['user', 'assistant'].includes(e.role) && !p.isMeta && !p.skipRun) yield [e.role === 'user' ? '用户' : '助手', joined(e.content)];
-    else if (e.type === 'reasoning') yield ['思考', joined(e.content ?? e.summary)];
-    else if (e.type === 'function_call') yield ['工具调用', joined(pick(e, ['name', 'arguments']))];
-    else if (e.type === 'function_call_result') yield ['工具返回', joined(e.output)];
+    const item = isObject(e.payload) && !e.role && !e.content ? e.payload : e;
+    const p = isObject(item.providerData) ? item.providerData : {};
+    if (item.type === 'message' && ['user', 'assistant'].includes(item.role) && !p.isMeta && !p.skipRun) yield [item.role === 'user' ? '用户' : '助手', joined(item.content)];
+    else if (item.type === 'reasoning') yield ['思考', joined(item.content ?? item.summary)];
+    else if (item.type === 'function_call') yield ['工具调用', joined(pick(item, ['name', 'arguments']))];
+    else if (item.type === 'function_call_result' || item.type === 'function_call_output') yield ['工具返回', joined(item.output)];
+    return;
+  }
+  if (kind === 'kimi') {
+    if (e.type === 'turn.prompt' || e.type === 'turn.steer') {
+      yield ['用户', joined(e.input)];
+    } else if (e.type === 'context.append_loop_event' && isObject(e.event)) {
+      const ev = e.event;
+      if (ev.type === 'content.part' && isObject(ev.part)) {
+        if (ev.part.type === 'text') yield ['助手', String(ev.part.text ?? '')];
+        else if (ev.part.type === 'think') yield ['思考', String(ev.part.think ?? '')];
+      } else if (ev.type === 'tool.call') yield ['工具调用', joined(pick(ev, ['name', 'args']))];
+      else if (ev.type === 'tool.result') yield ['工具返回', joined(isObject(ev.result) ? ev.result.output : ev.result)];
+    } else if (e.type === 'context.append_message' && !e.time && isObject(e.message)) {
+      const m = e.message;
+      if (m.role === 'tool') yield ['工具返回', joined(m.content)];
+      else if (['user', 'assistant'].includes(m.role)) {
+        for (const b of typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : Array.isArray(m.content) ? m.content : []) {
+          if (!isObject(b)) continue;
+          if (b.type === 'think') yield ['思考', String(b.think ?? '')];
+          else if (b.type === 'text') yield [m.role === 'user' ? '用户' : '助手', String(b.text ?? '')];
+        }
+        for (const tc of Array.isArray(m.toolCalls) ? m.toolCalls : []) {
+          if (isObject(tc)) yield ['工具调用', joined(omit(tc, ['id', 'type']))];
+        }
+      }
+    } else if (!e.type && ['user', 'assistant', 'tool'].includes(e.role)) {
+      // 旧版 Python kimi-cli 的 context.jsonl
+      if (e.role === 'tool') yield ['工具返回', joined(e.content)];
+      else yield [e.role === 'user' ? '用户' : '助手', joined(e.content)];
+    }
+    return;
+  }
+  if (kind === 'minimax') {
+    const m = isObject(e.message) ? e.message : e;
+    const role = m.role;
+    if (role === 'toolResult') { yield ['工具返回', joined(m.content)]; return; }
+    if (role !== 'user' && role !== 'assistant') return;
+    const content = m.content;
+    for (const b of typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content : []) {
+      if (!isObject(b)) continue;
+      if (b.type === 'thinking') yield ['思考', String(b.thinking ?? '')];
+      else if (b.type === 'toolCall') yield ['工具调用', joined(omit(b, ['type', 'id']))];
+      else if (b.type === 'text') yield [role === 'user' ? '用户' : '助手', String(b.text ?? '')];
+    }
     return;
   }
   if (kind === 'codex') {
@@ -73,8 +118,9 @@ export function* rawItems(kind, e) {
 }
 
 function rawClock(e, clock) {
-  if (typeof e.time === 'number') return clock.stamp(e.time); // DSH：毫秒时间戳
-  return clock.stamp(e.timestamp || e.created_at || '');
+  if (typeof e.time === 'number') return clock.stamp(e.time < 1e12 ? Math.round(e.time * 1000) : e.time);
+  const ts = e.timestamp || e.created_at || (isObject(e.message) ? e.message.timestamp : '') || '';
+  return clock.stamp(ts);
 }
 
 export function raw(db, args, ctx) {

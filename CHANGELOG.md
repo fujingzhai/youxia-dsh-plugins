@@ -4,6 +4,13 @@
 
 ## 2026-12-03
 
+### dsh-session-history 0.5.0
+
+- **新增 4 个默认内置 agent**：Kimi Code（`~/.kimi-code/sessions`，兼收 Kimi 桌面端 Work 与旧版 `~/.kimi/sessions`；技能目录 `~/.kimi-code/skills`、`~/.agents/skills`）、MiniMax Code（`~/.minimax/v2/sessions` 与 `runtime-state.sqlite`；技能目录 `~/.minimax/skills`、`~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills`）、ZCode（`~/.zcode/cli/db/db.sqlite` 只读 SQLite，过滤系统合成提醒与子代理；技能目录 `~/.zcode/skills`、`~/.agents/skills`）、Qoder（同时覆盖国际版 `~/.qoder` 与国内版 `~/.qoder-cn` 及其各自 `skills` 目录）。`raw` 原始记录回查同步支持 Kimi Code、MiniMax Code、Qoder；`SKILL.md` 注明 OpenCode、ZCode 等数据库来源暂不支持 `raw`。
+- **WorkBuddy 路径与格式核实并移除实验性标记**：确认并同时支持国内版 `~/.workbuddy`（`WORKBUDDY_CONFIG_DIR`／兼容 `WORKBUDDY_HOME`）与国际版 `~/.workbuddy-ai`（`WORKBUDDY_INTERNATIONAL_CONFIG_DIR`），修复用户块混写 `<system-reminder>` 与 `<user_query>` 时误滤用户原话的问题，补全 `@scene:` 过滤、`.meta.json` 的 `cwd` 回退及 `function_call_output` 原始记录提取。
+- **重排默认 agent 顺序并同步 README 与面板文案**：统一为 Claude Code、Codex、Antigravity、OpenCode、Pi、DSH、Kimi Code、MiniMax Code、ZCode、Qoder、WorkBuddy、LobsterAI；移除界面与文档中的实验性标签，不再在文档中突出特定桌面客户端；自动查找移除已内置的 Qoder 预设并补充新增家族的多开变体扫描。
+- 新增 `test/sources.test.js`（3 项），Qoder 另在本机真实 `~/.qoder-cn` 会话完成只读验证，全套测试与打包检查在 macOS 通过；未做 Windows／Linux 与 GUI 实测。
+
 ### dsh-pi-mode 0.6.3
 
 - **防止拼错 DSH 文档路径**：「关于 DSH」首条规则末尾补一句：实现根不一定是 CLI 包根，查安装版文档先确认 `$DSH_INSTALL_DIR/package.json` 的包名为 `@deepseek-ai/dsh`，`docs/` 在该目录下；dsh-doc 的参考文件直接用技能报告的 Base directory，不从 `$DSH_INSTALL_DIR` 或实现根自行拼接。起因是 2026-12-01 与 12-02 两次会话分别把桌面版实现根 `app.asar/dsh/`（实为 `@deepseek-ai/dsh-desktop-runtime`）和 `$DSH_INSTALL_DIR/node_modules/@deepseek-ai/dsh-agent-preset` 当成文档路径而报 not found；两种拼法都不存在，`dsh-agent-preset` 与 CLI 包同级。三个模式共用这一条，最低 DSH 版本与行为不变。

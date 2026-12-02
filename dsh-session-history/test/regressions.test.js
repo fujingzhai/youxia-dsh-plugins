@@ -12,7 +12,9 @@ const HOME = realpathSync(mkdtempSync(join(tmpdir(), 'shist-reg-')));
 process.env.HOME = HOME;
 process.env.USERPROFILE = HOME;
 after(() => rmSync(HOME, { recursive: true, force: true })); // 只删本测试自建的临时目录
-for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'DSH_HOME', 'DSH_AGENTS_HOME', 'AGENTS_HOME', 'SESSION_HISTORY_HOME', 'XDG_DATA_HOME']) delete process.env[k];
+for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'DSH_HOME', 'DSH_AGENTS_HOME', 'AGENTS_HOME', 'SESSION_HISTORY_HOME', 'XDG_DATA_HOME',
+  'KIMI_CODE_HOME', 'KIMI_SHARE_DIR', 'MINIMAX_DATA_DIR', 'MAVIS_DATA_DIR', 'ZCODE_HOME', 'QODER_CONFIG_DIR', 'QODERCN_CONFIG_DIR',
+  'WORKBUDDY_CONFIG_DIR', 'WORKBUDDY_HOME', 'WORKBUDDY_INTERNATIONAL_CONFIG_DIR']) delete process.env[k];
 
 const DATA = join(HOME, '.session-history');
 const BIN = fileURLToPath(new URL('../bin/session-history.js', import.meta.url));

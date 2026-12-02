@@ -3,14 +3,18 @@ import { dirname, join } from 'node:path';
 import claude from './sources/claude.js';
 import codex from './sources/codex.js';
 import antigravity from './sources/antigravity.js';
+import opencode from './sources/opencode.js';
 import pi from './sources/pi.js';
 import dsh from './sources/dsh.js';
-import lobsterai from './sources/lobsterai.js';
+import kimi from './sources/kimi.js';
+import minimax from './sources/minimax.js';
+import zcode from './sources/zcode.js';
+import qoder from './sources/qoder.js';
 import workbuddy from './sources/workbuddy.js';
-import opencode from './sources/opencode.js';
+import lobsterai from './sources/lobsterai.js';
 import { isDir, expand } from './files.js';
 
-export const SOURCES = [claude, codex, antigravity, pi, dsh, opencode, lobsterai, workbuddy];
+export const SOURCES = [claude, codex, antigravity, opencode, pi, dsh, kimi, minimax, zcode, qoder, workbuddy, lobsterai];
 
 /**
  * 自定义 agent 可选的会话格式：与哪一家相同，会话目录选哪一层。
@@ -18,19 +22,27 @@ export const SOURCES = [claude, codex, antigravity, pi, dsh, opencode, lobsterai
  */
 export const FORMATS = {
   claude: { source: claude, label: 'Claude Code 格式', dir: 'projects', layout: '<项目>/<会话>.jsonl',
-    example: 'Qoder CLI：~/.qoder-cn/projects；另一套 Claude Code 配置：~/.claude-work/projects' },
+    example: '另一套 Claude Code 配置：~/.claude-work/projects；另一套 Qoder 配置：~/.qoder-work/projects' },
   codex: { source: codex, label: 'Codex 格式', dir: 'sessions', layout: '<年>/<月>/<日>/rollout-*.jsonl',
     example: '另一个 CODEX_HOME：~/.codex-work/sessions' },
-  pi: { source: pi, label: 'Pi 格式', dir: 'sessions', layout: '<目录>/<会话>.jsonl', example: '另一个 Pi 配置目录下的 sessions' },
-  dsh: { source: dsh, label: 'DSH 格式', dir: 'sessions', layout: '<目录>/<会话>/session.vN.jsonl.zstd', example: '另一个 DSH_HOME：~/.dsh-work/sessions' },
   antigravity: { source: antigravity, label: 'Antigravity 格式', dir: 'brain', layout: '<会话>/.system_generated/logs/transcript_full.jsonl',
     example: '第二个实例：~/.gemini-work/antigravity-cli/brain' },
   opencode: { source: opencode, label: 'OpenCode 格式', dir: 'opencode', layout: 'opencode.db',
     example: '另一个 XDG_DATA_HOME 下的 opencode 目录' },
-  lobsterai: { source: lobsterai, label: 'LobsterAI（OpenClaw）格式', dir: 'agents', layout: '<agent>/sessions/<会话>.jsonl',
-    example: '其他基于 OpenClaw 的客户端的 agents 目录' },
+  pi: { source: pi, label: 'Pi 格式', dir: 'sessions', layout: '<目录>/<会话>.jsonl',
+    example: '另一个 Pi 配置目录下的 sessions' },
+  dsh: { source: dsh, label: 'DSH 格式', dir: 'sessions', layout: '<目录>/<会话>/session.vN.jsonl.zstd',
+    example: '另一个 DSH_HOME：~/.dsh-work/sessions' },
+  kimi: { source: kimi, label: 'Kimi Code 格式', dir: 'sessions', layout: '<工作区>/<会话>/agents/main/wire.jsonl',
+    example: '另一个 KIMI_CODE_HOME：~/.kimi-code-work/sessions' },
+  minimax: { source: minimax, label: 'MiniMax Code 格式', dir: 'sessions', layout: '<年>/<月>/<日>/<会话>/messages.jsonl',
+    example: '另一个 MINIMAX_DATA_DIR：~/.minimax-work/v2/sessions' },
+  zcode: { source: zcode, label: 'ZCode 格式', dir: 'db', layout: 'db.sqlite',
+    example: '另一套 ZCode 配置：~/.zcode-work/cli/db' },
   workbuddy: { source: workbuddy, label: 'WorkBuddy（CodeBuddy）格式', dir: 'projects', layout: '<项目>/<会话>.jsonl',
     example: 'CodeBuddy Code：~/.codebuddy/projects' },
+  lobsterai: { source: lobsterai, label: 'OpenClaw 格式', dir: 'agents', layout: '<agent>/sessions/<会话>.jsonl',
+    example: '其他基于 OpenClaw 的客户端的 agents 目录' },
 };
 
 const RESERVED = new Set(SOURCES.map(s => s.folder.toLowerCase()));
@@ -48,12 +60,14 @@ export function folderFor(name, taken = new Set()) {
 export function customSource(def) {
   const format = FORMATS[def.format];
   const base = format.source;
+  const dbName = def.format === 'zcode' ? 'db.sqlite' : 'opencode.db';
   return {
     ...base, id: def.id, folder: def.folder, name: def.name, custom: true, format: def.format,
     locate() {
       const sessions = expand(def.sessions);
-      return { base: dirname(sessions), sessions, projects: sessions, agentsRoot: sessions, db: join(sessions, 'opencode.db'), roots: [sessions], cowork: null,
-        marks: [sessions], skills: def.skills ? [expand(def.skills)] : [] };
+      return { base: dirname(sessions), sessions, projects: sessions, agentsRoot: sessions, db: join(sessions, dbName),
+        runtimeDb: def.format === 'minimax' ? join(dirname(sessions), 'sqlite', 'runtime-state.sqlite') : null,
+        roots: [sessions], cowork: null, marks: [sessions], skills: def.skills ? [expand(def.skills)] : [] };
     },
     render: (all, clock, userLabel) => base.render(all, clock, userLabel, def.name),
   };
