@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { home, expand, isFile } from '../files.js';
 import { parseJson, strip, isObject } from '../py.js';
 import { demote, tidy } from '../markdown.js';
-import { excluded, str } from './common.js';
+import { excluded, str, exportDbSessions } from './common.js';
 
 const dataHome = env => env.XDG_DATA_HOME ? expand(env.XDG_DATA_HOME) : join(home(), '.local/share');
 const configHome = env => env.XDG_CONFIG_HOME ? expand(env.XDG_CONFIG_HOME) : join(home(), '.config');
@@ -125,4 +125,6 @@ export function render(all, clock, userLabel, name = 'OpenCode') {
 // 原始记录在 SQLite 里，不是逐行的 JSONL；raw 暂不支持 OpenCode。
 export const rawFiles = () => [];
 
-export default { id: 'opencode', folder: 'OpenCode', name: 'OpenCode', raw: false, version: 1, locate, files, signature, parse, build, render, rawFiles };
+export const exportSessions = exportDbSessions;
+
+export default { id: 'opencode', folder: 'OpenCode', name: 'OpenCode', raw: false, version: 1, locate, files, signature, parse, build, render, rawFiles, exportSessions };

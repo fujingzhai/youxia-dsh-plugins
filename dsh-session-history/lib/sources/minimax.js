@@ -160,4 +160,7 @@ export function rawFiles(paths, key) {
   });
 }
 
-export default { id: 'minimax', folder: 'MiniMax', name: 'MiniMax Code', version: 1, locate, files, parse, build, render, rawFiles };
+/** 附属文件：会话目录里的 manifest.json（会话 ID、标题）。 */
+export const companions = path => [join(dirname(path), 'manifest.json')].filter(isFile);
+
+export default { id: 'minimax', folder: 'MiniMax', name: 'MiniMax Code', version: 1, locate, files, parse, build, render, rawFiles, companions };

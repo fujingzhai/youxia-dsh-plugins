@@ -135,4 +135,10 @@ export function rawFiles(paths, key) {
   return found.filter(isFile);
 }
 
-export default { id: 'antigravity', folder: 'Antigravity', name: 'Antigravity', version: 1, locate, files, parse, build, render, rawFiles };
+/** 附属文件：会话目录顶层的文档（计划、走查等 agent 写的 .md）。 */
+export function companions(path) {
+  const conv = dirname(dirname(dirname(path)));
+  return sortPaths(entries(conv).filter(d => d.name.endsWith('.md') && isFile(join(conv, d.name))).map(d => join(conv, d.name)));
+}
+
+export default { id: 'antigravity', folder: 'Antigravity', name: 'Antigravity', version: 1, locate, files, parse, build, render, rawFiles, companions };

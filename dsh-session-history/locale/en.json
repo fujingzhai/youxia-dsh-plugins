@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Session History",
-    "description": "Turns conversations from your agents (Claude Code, Codex and others) into searchable verbatim logs, shared with every agent as one skill so each can look up what was said elsewhere. Original wording kept: no summaries, no embeddings, no model calls."
+    "description": "Archives the raw sessions of your agents (Claude Code, Codex and others) and turns them into searchable verbatim logs and tool records, shared with every agent as one skill so each can look up what was said and done elsewhere. Original wording kept: no summaries, no embeddings, no model calls."
   }
 }

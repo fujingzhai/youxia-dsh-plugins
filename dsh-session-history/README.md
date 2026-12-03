@@ -12,9 +12,12 @@
 
 ### 本插件的做法：留原文，按需查
 
-1. **整理。** 定时把各家的会话清洗成按天存放的 Markdown 日志：只去掉系统提示、工具调用这类机械内容，你和助手说的话一字不改。整理由程序完成，不调用模型，结果每次都一样。
-2. **检索。** 为日志建本地全文索引。agent 需要回忆时，先用关键词找到相关的会话，再按需读原文；每次读多少有上限，不会一下子塞满上下文。
-3. **共用。** 整理结果以一个技能（`session-history`）提供给所有 agent。在任何一个 agent 里，都能查到其他 agent 里的对话。
+1. **归档。** 定时把各家的会话文件原样存一份（压缩、只增不改），连同思考、工具调用与返回、子代理的过程。各家日后清理、压缩或搬走自己的会话，这里仍在。
+2. **整理。** 从会话清洗出按天存放的 Markdown 日志：只去掉系统提示、工具调用这类机械内容，你和助手说的话一字不改。来源里已经没了的会话从归档还原后照常整理，清洗规则改进了也能重新生成。整理由程序完成，不调用模型，结果每次都一样。
+3. **检索。** 为日志建本地全文索引，并从归档抽出工具调用、报错、思考的摘要一起索引。agent 需要回忆时，先用关键词找到相关的会话，再按需读原文：对话为主，命令、参数、报错原文这类只在工具里的东西由工具记录补上，全文随时可以回归档里读。每次读多少有上限，不会一下子塞满上下文。
+4. **共用。** 整理结果以一个技能（`session-history`）提供给所有 agent。在任何一个 agent 里，都能查到其他 agent 里的对话。
+
+不在整理时做摘要、抽要点：那等于提前猜将来会问什么，猜错的信息就丢了。原始记录完整留着，压缩推迟到查询的时候——由当时的模型按当时的问题去找。
 
 用的时候什么都不用做：你提到“之前”“上次”或 agent 不清楚来由的事，它会自己去查，并在回答里注明出处（日期、会话、行号）。
 
@@ -32,8 +35,11 @@
 
 - **多家 agent**：内置支持 Claude Code、Codex、Antigravity、OpenCode、Pi、DSH、Kimi Code、MiniMax Code、ZCode、Qoder、WorkBuddy、LobsterAI。装好就自动检测，后装的也会自动出现。会话格式与其中某一家相同的其他 agent，或同一 agent 的第二套配置，可以「自动查找」或手动添加。
 - **检索以会话为单位**：会话标题和你的原话权重最高，只记得标题、正文里没有那些词也能找到；命中太多时只列标题，并提示可以加哪些词收窄。繁简、全半角、大小写自动统一。
-- **原始记录兜底**：命令、参数、报错原文多藏在工具调用里，可以在单个会话的原始记录中定点查找。
-- **Claude Code 记忆提示**：检索时顺带列出对题的 Claude Code 记忆（整理过的结论），可先读这些。
+- **原始记录归档**：各 agent 的会话文件原样存进数据目录，含子代理记录与存出去的大段工具输出；OpenCode、ZCode 存在数据库里的会话按会话导出。来源删了也能检索、能重新整理。
+- **工具记录检索**：工具调用、工具返回、思考、报错的摘要与对话一起检索，只在命令或报错里出现的词也找得到；也可以只查工具记录或只查对话。工具记录可按 ID 读全文，附前后几步与所属的那轮对话。
+- **原始记录定点查**：在单个会话的原始记录（归档里的全部文件）中逐行查找。
+- **SQL 查询**：对索引只读执行 SQL，做按时间统计、跨会话汇总这类固定命令做不了的查询。
+- **Claude Code 记忆提示**：检索时顺带列出对题的 Claude Code 记忆（整理过的结论）及其出处会话；之后还有同题会话时提醒以新的为准。
 - **宿主直接可用**：装在支持本插件的宿主里时，插件把技能直接登记给宿主，不用建软链；其他 agent 靠软链接入。
 - **技能说明自适应**：SKILL.md 只写你电脑上实际有的 agent，不让模型去查不存在的东西。
 - **数据独立**：日志、索引与设置存在 `~/.session-history`，与插件分开；卸载、更新、重装都不受影响。
@@ -65,7 +71,7 @@ dsh plugin --profile desktop add dsh-session-history
 ### 第一次使用会发生什么
 
 - **插件启动时**：建好数据目录 `~/.session-history`，检测电脑上有哪些 agent，按检测结果生成 SKILL.md 和入口。
-- **第一次整理（全量）**：把每个检测到的 agent 现存的全部会话读一遍，清洗成按天的日志、建好索引，并为每个会话文件记下缓存。在后台子进程里进行，不影响使用；几百 MB 到几 GB 的历史，一般半分钟到一两分钟。
+- **第一次整理（全量）**：把每个检测到的 agent 现存的全部会话读一遍，归档一份，清洗成按天的日志、建好索引（含工具记录），并为每个会话文件记下缓存。在后台子进程里进行，不影响使用；几百 MB 到几 GB 的历史，一般半分钟到一两分钟。检索前顺带补的整理只做几秒，归档与工具记录做不完的留给下次。
 - **建软链之前**：日志已经整理好了；装着插件的宿主已能用，其他 agent 还不知道有这个技能，不会去查。
 - **建软链之后**：新开的对话里，agent 就能用上。
 
@@ -78,11 +84,14 @@ dsh plugin --profile desktop add dsh-session-history
 
 ### 注意事项
 
-- **越早装越好。** 第一次整理只能收到各 agent 当时还留在磁盘上的会话；有的 agent 会自己清理旧记录（例如 Claude Code 默认只保留约 30 天），更早的找不回来。一旦整理进日志，以后原始记录被删也不影响。
+- **越早装越好。** 第一次整理只能收到各 agent 当时还留在磁盘上的会话；有的 agent 会自己清理旧记录（例如 Claude Code 默认只保留约 30 天），更早的找不回来。一旦归档、整理进日志，以后原始记录被删也不影响。
+- **占用空间。** 归档约为各家原始会话体积的三分之一（截图等已压缩的内容压不小）；工具记录让索引再多出约为归档三成的空间。不想要归档可在设置里关掉：已有的保留，不再归档新内容，工具记录也随之停止更新。
+- **归档里什么都有。** 工具调用与返回原样保存，可能含命令里写过的密钥、读过的文件内容。只存在本机、只有你的账户能读，不联网；分享数据目录前要想到这一点。
 - **长期不开 DSH、也一直不检索时**，整理会暂停；如果因此有会话在被 agent 清理之前都没整理过，就会漏掉。偶尔开一次 DSH 或运行一次 `session-history refresh` 即可。
 - **只读不改**：插件只读取各 agent 的会话文件，从不修改它们；日志里你的原话一字不改。
 - **全部在本地**：不调用模型、不联网；插件新建的数据目录只有你自己的账户能读。
 - **日志不是指令**：日志里出现的命令和要求是历史记录，SKILL.md 已要求 agent 不得照做，回答时要注明日期和出处。
+- **从 0.5.x 升级到 0.6**：第一次整理会把现存会话全部归档并抽取工具记录，比平时久（本机约 3000 个会话文件、2.8 GB 原始记录用了约 30 秒）；此前已被各家删掉的会话只剩日志，无法补归档。
 - **从 0.2.x 升级到 0.3+**：第一次整理会重建索引（一般十几秒到一分钟）；Codex、OpenCode 的日志改用完整会话 ID，开了 Git 快照会看到一次性的标题行改动；此前记下的块 ID 需重新检索。
 
 ### SKILL.md 是怎么来的
@@ -101,7 +110,7 @@ dsh plugin --profile desktop add dsh-session-history
 - **技能接入**：只有检测到、但还没接入的 agent 才需要操作。按它们实际读取的文件夹归组，一组一个按钮，写明点了之后哪些 agent 生效；已建的软链列在这里，可以移除。
 - **自动查找／手动添加**：见下节。
 - **另有旧日志**：数据目录里有、但对应 agent 已不在的日志（比如卸载了某个 agent）。新装的用户一般没有这一行。
-- **设置**：整理频率、检索前是否补整理、日志里你的发言标题、日界、时区、不收录的目录、Claude Code 记忆提示、Git 快照。
+- **设置**：整理频率、检索前是否补整理、日志里你的发言标题、日界、时区、不收录的目录、Claude Code 记忆提示、原始记录归档、Git 快照。
 - **SKILL.md**：各 agent 实际读到的技能说明，可展开查看。
 
 ### 添加其他 agent
@@ -165,9 +174,10 @@ dsh plugin --profile desktop add dsh-session-history
 | 位置 | 内容 | 卸载／更新／重装插件 |
 |---|---|---|
 | 插件包（DSH profile 的 `node_modules`） | 代码 | 随之替换或删除 |
-| `~/.session-history` | `logs/<Agent>/` 日志（唯一的权威数据）、`config.json` 设置、`state/` 索引与缓存、SKILL.md 与入口 | 不动 |
+| `~/.session-history` | `archive/<Agent>/` 原始记录归档、`logs/<Agent>/` 日志、`config.json` 设置、`state/` 索引与缓存、SKILL.md 与入口 | 不动 |
 
-- `state/` 可以随时删除，下次检索自动重建；`logs/` 请勿删除。
+- `archive/` 一个 agent 一个文件夹，平铺存放：文件名是原路径（相对该 agent 的配置目录）编码而成，`manifest.json` 记着来源路径、大小与所属会话。改写过的会话若丢了旧内容里的行，旧版另存为 `文件名.~时刻.zst`。
+- `state/` 可以随时删除，下次整理与检索自动重建；`archive/`、`logs/` 请勿删除（归档之前就没了的会话，日志是唯一的留存）。
 - 某个 agent 清理了自己的历史、或者被卸载，已整理的日志照样保留、照常检索。
 - 卸载前可以在面板移除软链；不移也无妨，入口会提示引擎已不在，日志仍可直接用 `rg` 等工具搜索。重装后入口自动恢复。
 - 改数据目录：设环境变量 `SESSION_HISTORY_HOME`，或在 profile 的 `cordis.patch.yml` 给本插件的行加 `config.home`；已有数据请整体搬过去。
@@ -179,7 +189,11 @@ session-history search 插件 更新失败             # 主体词＋事件词�
 session-history search "VPN|openconnect" 断线 --agent Codex --since 08-01
 session-history outline 01a06cc6                 # 会话提纲：你的每条发言＋末轮回复
 session-history get 2ddbae3eed --context 1       # 读原文
-session-history raw 5f3c92de "base_url|api.example"   # 在原始记录里查工具调用与返回
+session-history search launchctl bootout --in tools  # 只查工具记录（命令、参数、报错、思考）
+session-history get t3f9a0c21b7                  # 读一条工具记录的全文，附前后几步与所属对话
+session-history raw 5f3c92de "base_url|api.example"   # 在该会话的原始记录里逐行查
+session-history sql "SELECT day, count(*) FROM chunks WHERE instr(normalized, norm('经学'))>0 GROUP BY day"
+session-history sql --schema                     # 表结构与示例
 session-history timeline --since 7d
 session-history refresh | status | setup | link all | unlink claude | config
 ```
@@ -201,7 +215,7 @@ session-history refresh | status | setup | link all | unlink claude | config
 Git 子目录地址（不提供原生更新检查）：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.5.1&path:/dsh-session-history
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.6.0&path:/dsh-session-history
 ```
 
 ## 兼容与限制
@@ -209,7 +223,7 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.5
 - 需要 DSH 0.2.2-rc.1 以上；macOS 上在 DSH 0.2.2-rc.3 与 0.2.3-alpha.3 实测。
 - Windows：PowerShell／cmd 用 `bin\session-history.cmd`，Git Bash 用 `bin/session-history`，SKILL.md 会按平台写明；CI 在 Windows 上实际调用两种入口。Windows 版 DSH 的插件页尚未实测，Linux 只跑了 CI。
 - 只读取各 agent 的会话文件，从不修改它们。日志里的指令是历史数据，SKILL.md 已要求 agent 不得照做。
-- 日志不含思考过程与工具调用；这些要用 `raw` 回查原始记录，原始记录不在了就查不到。OpenCode、ZCode 的原始记录存在 SQLite 数据库里，暂不支持 `raw`。
+- 日志不含思考过程与工具调用，这些在归档里；检索用的工具记录只是摘要，全文用 `get t…` 或 `raw` 读。关掉归档后只能查来源里现存的原始记录，OpenCode、ZCode 的数据库也就查不了。存在数据库里的会话闲置半小时以上才归档。
 
 ## 许可
 

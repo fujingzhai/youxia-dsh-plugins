@@ -1,6 +1,8 @@
 // 检索：先定位会话，再有限度地读。search 以会话为单位排序：题目与用户原话里出现的词权重最高，
 // 其次是词的稀有度、饱和词频、共现，乘轻度时间衰减。命中会话过多时只列题目和可用来细分的同现词。
 import { basename, dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { TEXT } from './events.js';
 import { norm, normChar } from './normalize.js';
 import { mask, OVERLAP } from './store.js';
 import { createClock } from './clock.js';
@@ -104,7 +106,48 @@ function match(db, alt, where, params) {
   return out;
 }
 
-function memoryNotes(db, groups, top = 2) {
+/** 工具记录的检索条件：与对话相同的 agent、日期、会话限定（发言人限定时不查工具记录）。 */
+function eventFilters(args, keys, clock) {
+  const where = [], params = [];
+  for (const [column, value, op] of [['agent', args.agent, '='], ['day', parseDay(args.since, clock), '>='], ['day', parseDay(args.until, clock), '<=']]) {
+    if (value) { where.push(`e.${column}${op}?`); params.push(value); }
+  }
+  if (keys) {
+    where.push('(' + keys.map(() => '(e.agent=? AND e.session=?)').join(' OR ') + ')');
+    for (const k of keys) params.push(k.agent, k.session);
+  }
+  return [where, params];
+}
+
+/** 工具记录逐行比对（不走全文索引）。 */
+function eventMatch(db, alt, where, params) {
+  const word = isShortWord(alt);
+  const sql = `SELECT e.rid, e.agent, e.session, e.day, e.ms, e.kind, ${word ? `${TEXT} AS t` : `(length(${TEXT})-length(replace(${TEXT}, ?, '')))/length(?) AS tf`}`
+    + ` FROM events e WHERE ${['instr(' + TEXT + ', ?)>0', ...where].join(' AND ')}`;
+  const rows = db.prepare(sql).all(...(word ? [] : [alt, alt]), alt, ...params);
+  if (!word) return rows;
+  const re = bounded(alt), out = [];
+  for (const r of rows) { const n = (r.t.match(re) || []).length; if (n) out.push({ ...r, t: undefined, tf: n }); }
+  return out;
+}
+
+export const hasEvents = db => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").get();
+
+const asciiLower = s => s.replace(/[A-Z]+/g, m => m.toLowerCase());
+
+/** 一条工具记录的输出行：⚙ [ID] 日期 时刻 类别 工具名：片段。 */
+export function eventLine(row, groups, width, clock) {
+  const text = excerpt({ body: row.body, normalized: row.normalized ?? asciiLower(row.body) }, groups, width);
+  const when = row.ms ? clock.stamp(row.ms) : row.day.slice(5);
+  return `⚙ [${row.id}] ${when} ${row.kind}${row.tool ? ' ' + row.tool : ''}：${text}`;
+}
+
+/** 记忆文件 frontmatter 里记的来源会话（Claude Code 自动记忆写的 originSessionId）。 */
+function originOf(path) {
+  try { return /^\s*originSessionId:\s*["']?([0-9a-zA-Z-]{8,})/m.exec(readFileSync(path, 'utf8').slice(0, 2000))?.[1] || null; } catch { return null; }
+}
+
+function memoryNotes(db, groups, top = 2, later = null) {
   const rows = db.prepare('SELECT * FROM memories').all();
   if (!rows.length) return '';
   const stats = rows.map(r => [r, groups.map(([, alts]) => alts.reduce((s, a) => s + countOf(r.head_norm, a), 0)),
@@ -124,7 +167,15 @@ function memoryNotes(db, groups, top = 2) {
   const folders = new Set(shown.map(r => tilde(dirname(r.path))));
   const one = folders.size === 1;
   const lines = ['Claude 记忆（整理过的结论，对题就先读原文件' + (one ? `，在 ${[...folders][0]}/` : '') + '）：'];
-  for (const r of shown) lines.push(`  · ${one ? basename(r.path) : tilde(r.path)} ${r.day.slice(5)}｜${clip(r.head, 80)}`);
+  for (const r of shown) {
+    // 出处：记忆文件记着写下它的那场会话；之后还有同题的会话时提醒以新的为准。
+    const notes = [];
+    const origin = originOf(r.path);
+    if (origin) { const hit = resolveSessions(db, origin.slice(0, 8), 'Claude')[0]; if (hit) notes.push(`出处 Claude ${hit.session} ${hit.first_day.slice(5)}`); }
+    const newer = later ? later(r.day, origin) : [];
+    if (newer.length) notes.push(`之后另有 ${newer.length} 场相关会话，最近 ${newer[0].last_day.slice(5)} ${newer[0].agent} ${newer[0].label}`);
+    lines.push(`  · ${one ? basename(r.path) : tilde(r.path)} ${r.day.slice(5)}｜${clip(r.head, 80)}${notes.length ? `（${notes.join('；')}）` : ''}`);
+  }
   if (found.length > top) lines.push(`  （另有 ${found.length - top} 条，加词可收窄）`);
   return lines.join('\n');
 }
@@ -212,6 +263,8 @@ export function search(db, args, ctx) {
   const clock = createClock(config), tools = roleTools(config.userLabel);
   const groups = parseQuery(args.query);
   if (!groups.length) throw new UsageError('请提供至少一个关键词。');
+  const scope = args.in || 'all';
+  if (!['all', 'talk', 'tools'].includes(scope)) throw new UsageError('--in 可选 all、talk、tools');
   const label = sessionLabeler(db);
   let keys = null;
   if (args.session) {
@@ -220,12 +273,14 @@ export function search(db, args, ctx) {
     if (!about) return message;
     keys = [about];
   }
+  const talk = scope !== 'tools', withTools = scope !== 'talk' && !args.role && hasEvents(db);
+  if (scope === 'tools' && !withTools) return args.role ? '--role 只对对话有效，不能与 --in tools 同用。' : '还没有工具记录：先整理一次（refresh），并确认设置里开着原始记录归档。';
   const [where, params] = chunkFilters(args, keys, clock, tools);
   const total = db.prepare('SELECT count(*) n FROM chunks').get().n || 1;
   const meta = new Map(), hits = new Map(), df = [];
   groups.forEach(([, alts], g) => {
     const matched = new Set();
-    for (const alt of alts) {
+    if (talk) for (const alt of alts) {
       for (const row of match(db, alt, where, params)) {
         meta.set(row.rid, row);
         if (!hits.has(row.rid)) hits.set(row.rid, new Map());
@@ -236,9 +291,25 @@ export function search(db, args, ctx) {
     }
     df.push(matched.size);
   });
+  // 工具记录：命令、参数、报错、思考等，对话里没有时补位。
+  const evMeta = new Map(), evHits = new Map(), evdf = [];
+  if (withTools) {
+    const [ew, ep] = eventFilters(args, keys, clock);
+    groups.forEach(([, alts], g) => {
+      const matched = new Set();
+      for (const alt of alts) for (const row of eventMatch(db, alt, ew, ep)) {
+        evMeta.set(row.rid, row);
+        if (!evHits.has(row.rid)) evHits.set(row.rid, new Map());
+        const h = evHits.get(row.rid);
+        h.set(g, (h.get(g) || 0) + Math.max(row.tf, 1));
+        matched.add(row.rid);
+      }
+      evdf.push(matched.size);
+    });
+  }
   // 只有题目对上的会话也算候选：题目常是概括，用词未必出现在正文里。限定了会话或发言人时不看题目。
   const titleHits = new Map();
-  if (!keys && !args.role) {
+  if (!keys && !args.role && talk) {
     const cond = [], p = [];
     const since = parseDay(args.since, clock), until = parseDay(args.until, clock);
     if (args.agent) { cond.push('agent=?'); p.push(args.agent); }
@@ -255,12 +326,15 @@ export function search(db, args, ctx) {
     });
   }
   const idf = df.map(n => Math.log(1 + total / (n + 0.5)));
-  const head = '词频 ' + groups.map(([label], i) => `${label} ${df[i]}块`).join(' · ');
+  const evTotal = withTools ? db.prepare('SELECT count(*) n FROM events').get().n || 1 : 1;
+  const evIdf = (withTools ? evdf : groups.map(() => 0)).map(n => Math.log(1 + evTotal / (n + 0.5)));
+  const head = '词频 ' + groups.map(([word], i) => [talk ? `${word} ${df[i]}块` : word, withTools ? `工具${evdf[i]}条` : ''].filter(Boolean).join('＋')).join(' · ');
   // 记忆是跨会话的结论，限定了会话、agent 或发言人时不列。
-  const notes = keys || args.agent || args.role || !config.memoryHints ? '' : memoryNotes(db, groups);
-  if (!hits.size && !titleHits.size) {
+  const wantNotes = !keys && !args.agent && !args.role && talk && config.memoryHints;
+  if (!hits.size && !titleHits.size && !evHits.size) {
+    const notes = wantNotes ? memoryNotes(db, groups) : '';
     return [head, notes, (notes ? '日志' : '') + '未查到记录。可换同义词（词内用 | 连接任选）、减少词或放宽日期；不能据此断言从未发生。'
-      + `接口名、参数、报错原文等多只在工具里：对相关会话用 ${cmd} raw <会话ID> 词 查原始记录。`].filter(Boolean).join('\n');
+      + (withTools ? `工具记录只收摘要：长输出的中段要对相关会话用 ${cmd} raw <会话ID> 词 查原始记录全文。` : `接口名、参数、报错原文等多只在工具里：对相关会话用 ${cmd} raw <会话ID> 词 查原始记录。`)].filter(Boolean).join('\n');
   }
   const weight = rid => {
     const h = hits.get(rid);
@@ -268,21 +342,36 @@ export function search(db, args, ctx) {
     for (const [g, tf] of h) s += idf[g] * Math.log1p(tf);
     return [h.size, s, tools.said(meta.get(rid))];
   };
-  const fetch = rids => db.prepare(`SELECT * FROM chunks WHERE rid IN (${rids.map(() => '?').join(',')})`).all(...rids)
-    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || a.turn - b.turn || a.part - b.part);
+  const evWeight = rid => {
+    const h = evHits.get(rid);
+    let s = 0;
+    for (const [g, tf] of h) s += evIdf[g] * Math.log1p(tf);
+    // 同分时工具调用（命令、参数）优先于工具返回和思考。
+    return [h.size, s, evMeta.get(rid).kind === '工具调用'];
+  };
+  const fetch = rids => rids.length ? db.prepare(`SELECT * FROM chunks WHERE rid IN (${rids.map(() => '?').join(',')})`).all(...rids)
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || a.turn - b.turn || a.part - b.part) : [];
+  const fetchEvents = rids => rids.length ? db.prepare(`SELECT * FROM events WHERE rid IN (${rids.map(() => '?').join(',')})`).all(...rids)
+    .sort((a, b) => (a.ms ?? 0) - (b.ms ?? 0)) : [];
 
   if (keys) {
-    const best = [...hits.keys()].sort(desc(weight)).slice(0, args.limit);
     const info = keys[0];
-    const out = [head + `｜会话 ${info.agent} ${label(info.agent, info.session)}「${info.title}」内按时间列 ${best.length}/${hits.size} 块`];
-    for (const r of fetch(best)) out.push(lineOf(r, excerpt(r, groups, args.snippet)));
+    const best = [...hits.keys()].sort(desc(weight)).slice(0, args.limit);
+    const bestEv = [...evHits.keys()].sort(desc(evWeight)).slice(0, talk ? Math.ceil(args.limit / 2) : args.limit);
+    const parts = [talk ? `${best.length}/${hits.size} 块` : '', withTools ? `工具记录 ${bestEv.length}/${evHits.size} 条` : ''].filter(Boolean).join('、');
+    const out = [head + `｜会话 ${info.agent} ${label(info.agent, info.session)}「${info.title}」内按时间列 ${parts}`];
+    const rows = [...fetch(best).map(r => [`${r.day} ${r.clock}`, lineOf(r, excerpt(r, groups, args.snippet))]),
+      ...fetchEvents(bestEv).map(r => [r.ms ? `${clock.day(r.ms)} ${clock.hm(r.ms)}` : r.day, eventLine(r, groups, args.snippet, clock)])];
+    rows.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    for (const [, line] of rows) out.push(line);
     return budgeted(out, args.budget);
   }
 
   const count = groups.length;
   const info = new Map(db.prepare('SELECT * FROM sessions').all().map(r => [`${r.agent}\u0000${r.session}`, r]));
   const stats = new Map();
-  const blank = () => ({ tf: Array(count).fill(0), n: Array(count).fill(0), asked: Array.from({ length: count }, () => new Set()), turns: new Map(), cooc: 0, rids: [] });
+  const blank = () => ({ tf: Array(count).fill(0), n: Array(count).fill(0), ev: Array(count).fill(0), asked: Array.from({ length: count }, () => new Set()),
+    turns: new Map(), cooc: 0, evCooc: 0, rids: [], evRids: [] });
   for (const [rid, found] of hits) {
     const r = meta.get(rid), key = `${r.agent}\u0000${r.session}`;
     if (!stats.has(key)) stats.set(key, blank());
@@ -292,46 +381,68 @@ export function search(db, args, ctx) {
     s.cooc += found.size === count ? 1 : 0;
     s.rids.push(rid);
   }
+  for (const [rid, found] of evHits) {
+    const r = evMeta.get(rid), key = `${r.agent}\u0000${r.session}`;
+    if (!info.has(key)) continue; // 日志里没有这场（来源已停用且日志被删等）
+    if (!stats.has(key)) stats.set(key, blank());
+    const s = stats.get(key);
+    for (const [g, tf] of found) s.ev[g] += tf;
+    s.evCooc += found.size === count ? 1 : 0;
+    s.evRids.push(rid);
+  }
   for (const key of titleHits.keys()) if (!stats.has(key) && info.has(key)) stats.set(key, blank());
   const todayMs = Date.parse(clock.today() + 'T00:00:00Z');
   for (const [key, s] of stats) {
     const about = info.get(key);
+    if (!about) { stats.delete(key); continue; }
     // 题目（各家自起的标题或用户开场的请求）和用户原话最能说明"这场会话是关于什么的"，助手顺口提到的词权重低。
-    const titled = new Set([...Array(count).keys()].filter(g => groups[g][1].some(a => inTitle(about.title_norm, a))));
-    const covered = [...Array(count).keys()].filter(g => s.n[g] || titled.has(g));
+    const titled = new Set(talk ? [...Array(count).keys()].filter(g => groups[g][1].some(a => inTitle(about.title_norm, a))) : []);
+    const spoken = [...Array(count).keys()].filter(g => s.n[g] || titled.has(g));
+    const covered = [...Array(count).keys()].filter(g => s.n[g] || titled.has(g) || s.ev[g]);
     let rel = 0;
-    for (const g of covered) rel += idf[g] * (1 + 0.5 * Math.log1p(s.tf[g]) + Math.min(1, s.n[g] / Math.max(about.chunks, 1)) + Math.log1p(s.asked[g].size) + 2 * titled.has(g));
+    for (const g of spoken) rel += idf[g] * (1 + 0.5 * Math.log1p(s.tf[g]) + Math.min(1, s.n[g] / Math.max(about.chunks, 1)) + Math.log1p(s.asked[g].size) + 2 * titled.has(g));
     if (count > 1) {
       if (titled.size === count) rel *= 2;
       else if ([...s.turns.values()].some(found => new Set([...found, ...titled]).size === count)) rel *= 1.6;
       else if (s.cooc) rel *= 1.3;
     }
+    // 工具记录只补位：对话里已有的词稍加一点，对话里没有的词算半个。
+    for (let g = 0; g < count; g++) if (s.ev[g]) rel += 0.5 * evIdf[g] * ((s.n[g] || titled.has(g) ? 0 : 1) + 0.4 * Math.log1p(s.ev[g]));
+    // 一条命令或报错里就含全部词，多半正是要找的那一步。
+    if (count > 1 && s.evCooc) rel *= s.cooc ? 1.15 : 1.3;
     const age = Math.max(Math.round((todayMs - Date.parse(about.last_day + 'T00:00:00Z')) / 86400000), 0);
     s.score = rel * (0.75 + 0.25 * 0.5 ** (age / 60));
     s.covered = covered.length;
+    s.spoken = spoken.length;
     s.titled = titled;
   }
   const full = [...stats.keys()].filter(k => stats.get(k).covered === count);
   const pool = full.length ? full : [...stats.keys()];
+  // 排序：先看词是否齐全，再看是不是在对话里就齐全（工具记录补位的排在后面），最后看分数。
   const ranked = args.sort === 'recent'
     ? [...pool].sort((a, b) => { const x = info.get(a), y = info.get(b); const kx = x.last_day + ' ' + x.last_clock, ky = y.last_day + ' ' + y.last_clock; return kx < ky ? 1 : kx > ky ? -1 : 0; })
-    : [...pool].sort(desc(k => [stats.get(k).covered, stats.get(k).score]));
+    : [...pool].sort(desc(k => [stats.get(k).covered, stats.get(k).spoken === count, stats.get(k).score]));
   const byAgent = new Map();
   for (const k of pool) { const a = info.get(k).agent; byAgent.set(a, (byAgent.get(a) || 0) + 1); }
   const agents = [...byAgent].sort((a, b) => b[1] - a[1]).map(([a, n]) => `${a} ${n}`).join(' · ');
   const days = span(pool.map(k => info.get(k).first_day).sort()[0], pool.map(k => info.get(k).last_day).sort().at(-1));
-  let scope;
+  let scope_;
   if (full.length) {
     const together = full.filter(k => stats.get(k).cooc).length;
-    scope = `${full.length} 个会话含全部词` + (count > 1 ? `（${together} 个同块共现）` : '');
-  } else scope = `没有会话同时含全部词，按命中词数列 ${pool.length} 个会话`;
+    const viaTools = full.filter(k => stats.get(k).spoken < count).length;
+    scope_ = `${full.length} 个会话含全部词` + (count > 1 && talk ? `（${together} 个同块共现）` : '') + (viaTools && talk ? `，其中 ${viaTools} 个要算上工具记录` : '');
+  } else scope_ = `没有会话同时含全部词，按命中词数列 ${pool.length} 个会话`;
+  // 记忆：列出对题的，并提示此后是否还有同题会话（以新的为准）。
+  const later = (day, origin) => ranked.map(k => info.get(k)).filter(x => x.last_day > day && !(origin && x.agent === 'Claude' && origin.startsWith(x.session)))
+    .sort((a, b) => (a.last_day < b.last_day ? 1 : -1)).map(x => ({ ...x, label: label(x.agent, x.session) }));
+  const notes = wantNotes ? memoryNotes(db, groups, 2, later) : '';
   // 范围宽时只列题目：几十个会话的原文片段大多无关，先让调用方看题目挑会话或加词收窄。
   const broad = !args.snippets && pool.length > 3 * args.limit;
-  const out = [`${head}｜${scope}：${agents}｜${days}`, ...(notes ? [notes] : [])];
+  const out = [`${head}｜${scope_}：${agents}｜${days}`, ...(notes ? [notes] : [])];
   if (broad) {
-    const words = topicWords(db, info, ranked.slice(0, 200).map(k => [k, stats.get(k)]), groups, meta, tools);
+    const words = talk ? topicWords(db, info, ranked.slice(0, 200).map(k => [k, stats.get(k)]), groups, meta, tools) : [];
     const tips = words.map(([w, n]) => `${w} ${n}`).join(' · ') || '无';
-    out.push(`范围宽：${pool.length} 个会话，只列题目。常同现的词（会话数）：${tips}。`
+    out.push(`范围宽：${pool.length} 个会话，只列题目。` + (talk ? `常同现的词（会话数）：${tips}。` : '')
       + '加一个词再搜；看某一场用 outline <会话ID> 或 search 词 --session <会话ID>；--snippets 强制给原文');
   }
   // 同一 agent 同题的会话（批量子任务、重开的同一问题）只列最相关的一个，其余计数。
@@ -342,20 +453,32 @@ export function search(db, args, ctx) {
     if (lead.has(tag)) twins.set(lead.get(tag), (twins.get(lead.get(tag)) || 0) + 1);
     else if (shown.length < room) { if (info.get(key).title) lead.set(tag, key); shown.push(key); }
   }
+  const bestEvent = (s, gaps = null) => {
+    let pick = null, pickKey = null;
+    for (const rid of s.evRids) {
+      const h = evHits.get(rid);
+      const k = [gaps ? [...h.keys()].filter(g => gaps.has(g)).length : 0, ...evWeight(rid)];
+      if (!pick || cmpTuple(k, pickKey) > 0) { pick = rid; pickKey = k; }
+    }
+    return pick;
+  };
   shown.forEach((key, i) => {
     const s = stats.get(key), about = info.get(key);
-    const missing = full.length ? '' : ' 缺：' + [...Array(count).keys()].filter(g => !s.n[g] && !s.titled.has(g)).map(g => groups[g][0]).join('、');
+    const missing = full.length ? '' : ' 缺：' + [...Array(count).keys()].filter(g => !s.n[g] && !s.titled.has(g) && !s.ev[g]).map(g => groups[g][0]).join('、');
     const same = twins.get(key) ? `（另有 ${twins.get(key)} 个同题会话）` : '';
     const id = label(about.agent, about.session);
-    const lines = [`${mark(i)} ${span(about.first_day, about.last_day)} ${about.agent} ${id} `
-      + `${about.turns}轮 ${s.rids.length ? `命中${s.rids.length}块` : '仅题目命中'}「${about.title}」${same}${missing}`];
+    // 只在工具记录里出现的词：对话里没有、题目里也没有。
+    const gaps = new Set([...Array(count).keys()].filter(g => s.ev[g] && !s.n[g] && !s.titled.has(g)));
+    const where = s.rids.length ? `命中${s.rids.length}块` + (s.evRids.length ? `＋工具${s.evRids.length}条` : '')
+      : s.evRids.length ? (s.titled.size ? `题目＋工具${s.evRids.length}条` : talk ? `仅工具记录命中${s.evRids.length}条` : `工具${s.evRids.length}条`) : '仅题目命中';
+    const lines = [`${mark(i)} ${span(about.first_day, about.last_day)} ${about.agent} ${id} ${about.turns}轮 ${where}「${about.title}」${same}${missing}`];
     if (broad) {
-      if (!s.titled.size) {
+      if (!s.titled.size && s.rids.length) {
         let best = null, bestKey = null;
         for (const rid of s.rids) { const k = [tools.said(meta.get(rid)), ...weight(rid)]; if (!best || cmpTuple(k, bestKey) > 0) { best = rid; bestKey = k; } }
         const row = fetch([best])[0];
         lines.push('   ↳ ' + lineOf(row, excerpt(row, groups, 80)));
-      }
+      } else if (!s.titled.size && s.evRids.length) lines.push('   ↳ ' + eventLine(fetchEvents([bestEvent(s)])[0], groups, 80, clock));
     } else {
       const picked = [], turnsSeen = new Set();
       for (const rid of [...s.rids].sort(desc(weight))) {
@@ -364,7 +487,15 @@ export function search(db, args, ctx) {
         if (picked.length >= (i < 3 ? 2 : 1)) break;
       }
       if (picked.length) for (const r of fetch(picked)) lines.push('   ' + lineOf(r, excerpt(r, groups, args.snippet)));
-      else lines.push(`   ↳ 正文里没有这些词；看这一场用 outline ${id}`);
+      // 工具记录：补上对话里没有的词；整场只在工具记录里命中时多给一条。
+      const evPicked = [];
+      if (s.evRids.length && (gaps.size || !picked.length)) {
+        const first = bestEvent(s, gaps);
+        evPicked.push(first);
+        if (!picked.length && i < 3) { const rest = { ...s, evRids: s.evRids.filter(r => r !== first) }; const second = rest.evRids.length ? bestEvent(rest) : null; if (second) evPicked.push(second); }
+      }
+      for (const r of fetchEvents(evPicked)) lines.push('   ' + eventLine(r, groups, args.snippet, clock));
+      if (!picked.length && !evPicked.length) lines.push(`   ↳ 正文里没有这些词；看这一场用 outline ${id}`);
     }
     out.push(lines.join('\n'));
   });

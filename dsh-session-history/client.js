@@ -179,16 +179,28 @@ window.__ModuleLoader__.load({
               h('button', { className: 'yxsh-btn primary', onClick: () => run({ op: 'refresh' }, 'refresh', { serialize: false }), disabled: refreshing }, refreshing ? '整理中…' : '立即整理')),
             h('div', { className: 'yxsh-card yxsh-home' },
               h('div', null, h('div', { className: 'yxsh-path' }, data.home),
-                h('div', { className: 'yxsh-muted' }, '日志、索引与设置都在这里，与插件分开存放，卸载或更新插件不受影响。')),
+                h('div', { className: 'yxsh-muted' }, '原始记录归档、对话日志、索引与设置都在这里，与插件分开存放，卸载或更新插件不受影响。')),
               h('div', { className: 'yxsh-stats' },
                 h('div', { className: 'yxsh-stat' }, h('span', { className: 'yxsh-muted' }, '最近整理'),
                   h('b', null, when(last?.run)), last ? h('span', { className: 'yxsh-muted' }, `用时 ${(Number(last.ms || 0) / 1000).toFixed(1)} 秒`) : null),
                 h('div', { className: 'yxsh-stat' }, h('span', { className: 'yxsh-muted' }, '会话'), h('b', null, last?.index ? num(last.index.sessions) : '—'),
                   h('span', { className: 'yxsh-muted' }, last?.index ? `${num(last.index.files)} 份日志` : '整理后生成')),
+                h(ArchiveStat, { data }),
                 h('div', { className: 'yxsh-stat' }, h('span', { className: 'yxsh-muted' }, '状态'),
                   issues.length ? h('b', { className: 'yxsh-error' }, `${issues.length} 处问题`) : h('b', null, last ? '正常' : '等待首次整理'),
                   h('span', { className: 'yxsh-muted' }, data.config.refreshMinutes ? `定时：${({ 30: '每 30 分钟', 60: '每小时整点', 120: '每 2 小时', 360: '每 6 小时' })[data.config.refreshMinutes] || `每 ${data.config.refreshMinutes} 分钟`}` : '定时整理已关闭'))),
               issues.length ? h('div', { className: 'yxsh-error' }, issues.map(p => p.text).join('\n')) : null));
+        }
+
+        /** 原始记录归档：文件数、来源已删的、占用空间。 */
+        function ArchiveStat({ data }) {
+          const parts = Object.values(data.last?.archive || {});
+          const files = parts.reduce((s, a) => s + a.files, 0), gone = parts.reduce((s, a) => s + a.gone, 0), bytes = parts.reduce((s, a) => s + a.bytes, 0);
+          const size = bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+          return h('div', { className: 'yxsh-stat', title: '各 agent 的会话文件原样存一份（压缩、只增不改），各家删掉自己的会话后仍在' },
+            h('span', { className: 'yxsh-muted' }, '原始记录'),
+            h('b', null, data.config.archive === false ? '已关闭' : files ? num(files) + ' 个文件' : '—'),
+            h('span', { className: 'yxsh-muted' }, data.config.archive === false ? '不再归档新会话' : files ? `${size}${gone ? ` · 来源已删 ${num(gone)}` : ''}` : '整理后生成'));
         }
 
         function AgentRow({ a, busy, optimisticEnable }) {
@@ -318,7 +330,7 @@ window.__ModuleLoader__.load({
         function Settings({ data, busy }) {
           const c = data.config;
           const initial = { userLabel: c.userLabel, timezone: c.timezone, dayStartHour: c.dayStartHour, refreshMinutes: c.refreshMinutes,
-            staleMinutes: c.staleMinutes, memoryHints: c.memoryHints, gitSnapshots: c.gitSnapshots, excludeCwds: (c.excludeCwds || []).join('\n') };
+            staleMinutes: c.staleMinutes, memoryHints: c.memoryHints, archive: c.archive !== false, gitSnapshots: c.gitSnapshots, excludeCwds: (c.excludeCwds || []).join('\n') };
           const [draft, setDraft] = React.useState(null);
           const d = draft || initial;
           const set = patch => setDraft({ ...d, ...patch });
@@ -353,6 +365,8 @@ window.__ModuleLoader__.load({
                 field('Claude Code 记忆', check(d.memoryHints, '检索时附上对题的记忆', v => set({ memoryHints: v })),
                   '列出至多 2 条相关记忆的文件名与描述，供 agent 先读这些整理过的结论。')),
               h('div', { className: 'yxsh-group' }, h('h4', null, '备份'),
+                field('原始记录归档', check(d.archive, '把各 agent 的会话文件原样存进 archive/', v => set({ archive: v })),
+                  '含思考、工具调用与返回；压缩存放、只增不改，各家删掉自己的会话后仍可检索、可重新整理。关闭后不再归档新内容，已有的保留。'),
                 field('Git 快照', check(d.gitSnapshots, '每次整理后提交一次日志', v => set({ gitSnapshots: v })),
                   data.git ? '数据目录已是 Git 仓库，只提交 logs/。' : '开启时会在数据目录初始化 Git 仓库（只收 logs/）；需要装有 Git。'))));
         }

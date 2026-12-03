@@ -16,7 +16,8 @@ process.emitWarning = (warning, ...rest) => {
 const { resolveHome, loadConfig, saveConfig, layout, readJson, DEFAULTS } = await import('../lib/config.js');
 const { connect, updateIndex } = await import('../lib/store.js');
 const { search, get, outline, timeline, UsageError } = await import('../lib/recall.js');
-const { raw } = await import('../lib/raw.js');
+const { raw, getEvent } = await import('../lib/raw.js');
+const { sql } = await import('../lib/sql.js');
 const { refresh, refreshIfStale, problems } = await import('../lib/refresh.js');
 const { allSources, byId, byFolder, enabled } = await import('../lib/agents.js');
 const { installSkill, logFolders, VERSION } = await import('../lib/skill.js');
@@ -28,12 +29,13 @@ const { join } = await import('node:path');
 const HELP = `Session History ${VERSION} — 各 agent 的历史对话检索（不调用模型）
 
 检索
-  search <词…> [--agent A] [--since D] [--until D] [--session ID] [--role user|assistant]
+  search <词…> [--in all|talk|tools] [--agent A] [--since D] [--until D] [--session ID] [--role user|assistant]
          [--sort relevance|recent] [--limit 6] [--snippet 220] [--snippets] [--budget 3000]
   outline <会话ID|块ID> [--agent A] [--all] [--width 100] [--budget 3000]
-  get <块ID> [--context 1] [--budget 4000]
+  get <块ID|t工具记录ID> [--context 1] [--budget 4000]
   raw <会话ID|块ID> <词…> [--agent A] [--width 200] [--budget 2000]
   timeline [--since D] [--until D] [--agent A] [--all] [--budget 3000]
+  sql "<SELECT …>" [--limit 50] [--width 200] [--budget 3000] | sql --schema
 
 管理
   refresh [--agent A]     整理会话为日志并更新索引（只重读变过的会话）
@@ -47,7 +49,7 @@ const HELP = `Session History ${VERSION} — 各 agent 的历史对话检索（�
 通用：--home DIR（数据目录，默认 ~/.session-history 或 $SESSION_HISTORY_HOME）  --no-refresh（检索前不补整理）
 日期：YYYY-MM-DD、MM-DD、today、7d；--until 含当天。词：空格＝AND，词内 | 任选其一。`;
 
-const BOOL = new Set(['snippets', 'all', 'no-refresh', 'json', 'help']);
+const BOOL = new Set(['snippets', 'all', 'no-refresh', 'json', 'help', 'schema']);
 const NUM = { limit: 6, snippet: 220, budget: null, context: 1, width: null };
 
 function parseArgs(argv) {
@@ -88,6 +90,8 @@ function agentFolder(value, home, config) {
   return hit;
 }
 
+const mb = bytes => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${Math.round(bytes / 1e6)} MB`;
+
 function withIndex(home, config, fn) {
   const db = connect(home);
   try { updateIndex(home, config, db); return fn(db); } finally { db.close(); }
@@ -100,6 +104,8 @@ function statusText(home) {
   const { agents, targets, links } = skillStatus(home, config);
   const lines = [`Session History ${VERSION}｜数据目录 ${tilde(home)}`];
   lines.push(last ? `最近整理 ${last.run}（${(last.ms / 1000).toFixed(1)} 秒）｜索引 ${last.index?.sessions ?? '?'} 个会话、${last.index?.files ?? '?'} 份日志` : '尚未整理过：先跑 refresh');
+  const totals = Object.values(last?.archive || {});
+  lines.push(!config.archive ? '原始记录归档：已关闭' : totals.length ? `原始记录归档：${totals.reduce((s, a) => s + a.files, 0)} 个文件（来源已删 ${totals.reduce((s, a) => s + a.gone, 0)}）· ${mb(totals.reduce((s, a) => s + a.bytes, 0))}` : '原始记录归档：待首次整理');
   // 与插件页同一份判定；各家的整理错误在下面各自那行显示，这里列其余的。
   const issues = problems(last);
   if (last) lines.push(issues.length ? `状态：${issues.length} 处问题` : '状态：正常');
@@ -127,7 +133,7 @@ async function main() {
   const home = resolveHome(args.home);
   const config = loadConfig(home);
   const log = message => console.error(message);
-  const ctx = { config, cmd: 'session-history' };
+  const ctx = { config, cmd: 'session-history', home };
   const agent = agentFolder(args.agent, home, config);
   const ensure = () => { if (!args['no-refresh']) refreshIfStale({ home }); };
   const budget = d => args.budget ?? d;
@@ -138,11 +144,11 @@ async function main() {
     case 'search':
       ensure();
       return console.log(withIndex(home, config, db => search(db, { query: rest, agent, since: args.since, until: args.until, session: args.session,
-        role: args.role, sort: args.sort || 'relevance', limit: args.limit ?? 6, snippet: args.snippet ?? 220, snippets: !!args.snippets, budget: budget(3000) }, ctx)));
+        role: args.role, in: args.in, sort: args.sort || 'relevance', limit: args.limit ?? 6, snippet: args.snippet ?? 220, snippets: !!args.snippets, budget: budget(3000) }, ctx)));
     case 'get':
       if (!rest[0]) throw new UsageError('用法：get <块ID>');
       ensure();
-      return console.log(withIndex(home, config, db => get(db, { id: rest[0], context: args.context ?? 1, budget: budget(4000) }, ctx)));
+      return console.log(withIndex(home, config, db => (/^\[?t/i.test(rest[0]) ? getEvent : get)(db, { id: rest[0], context: args.context ?? 1, budget: budget(4000) }, ctx)));
     case 'outline':
       if (!rest[0]) throw new UsageError('用法：outline <会话ID|块ID>');
       ensure();
@@ -151,6 +157,10 @@ async function main() {
       if (rest.length < 2) throw new UsageError('用法：raw <会话ID|块ID> <词…>');
       ensure();
       return console.log(withIndex(home, config, db => raw(db, { target: rest[0], query: rest.slice(1), agent, width: args.width ?? 200, budget: budget(2000) }, ctx)));
+    case 'sql':
+      if (!args.schema && !rest.length) throw new UsageError('用法：sql "SELECT …"；sql --schema 看表结构与示例');
+      if (!args.schema) { ensure(); withIndex(home, config, () => null); }
+      return console.log(sql(home, { query: rest.join(' '), schema: !!args.schema, limit: args.limit ?? 50, width: args.width ?? 200, budget: budget(3000) }));
     case 'timeline':
       ensure();
       return console.log(withIndex(home, config, db => timeline(db, { since: args.since, until: args.until, agent, all: !!args.all, budget: budget(3000) }, ctx)));
@@ -164,8 +174,12 @@ async function main() {
       if (issues.length) process.exitCode = 1;
       if (args.json) return console.log(JSON.stringify({ ...status, problems: issues }, null, 2));
       if (status.skipped) return console.log(status.reason);
-      for (const [name, r] of Object.entries(status.agents)) console.log(`${name}: ${r.ok ? `OK 会话文件 ${r.files}（重读 ${r.parsed}）· 日志 ${r.days} 天 · 变更 ${r.changed} 天` : 'ERROR ' + r.error}`);
+      const archived = a => a && (a.new || a.append || a.rewrite || a.pending) ? ` · 归档 ${[a.new && `新增 ${a.new}`, a.append && `追加 ${a.append}`, a.rewrite && `改写 ${a.rewrite}`, a.pending && `待补 ${a.pending}`].filter(Boolean).join('、')}` : '';
+      for (const [name, r] of Object.entries(status.agents)) console.log(`${name}: ${r.ok ? `OK 会话文件 ${r.files}（重读 ${r.parsed}）· 日志 ${r.days} 天 · 变更 ${r.changed} 天${r.restored ? ` · 从归档还原 ${r.restored}` : ''}${archived(r.archive)}` : 'ERROR ' + r.error}`);
       console.log(`索引: ${status.index.ok ? `${status.index.sessions} 个会话 · 更新 ${status.index.updated} 份` : 'ERROR 日志已保存，索引没更新上：' + status.index.error}｜${(status.ms / 1000).toFixed(1)} 秒`);
+      const totals = Object.values(status.archive || {});
+      if (totals.length) console.log(`归档: ${totals.reduce((s, a) => s + a.files, 0)} 个文件 · ${mb(totals.reduce((s, a) => s + a.bytes, 0))}${status.events?.ok && !status.events.skipped ? `｜工具记录新增 ${status.events.added} 条${status.events.pending ? `，待补 ${status.events.pending} 个文件` : ''}` : ''}`);
+      for (const p of issues.filter(x => x.scope === 'events')) console.log(p.text);
       for (const p of issues.filter(x => x.scope === 'skill' || x.scope === 'git')) console.log(p.text);
       const warnings = Object.values(status.agents).flatMap(r => r.warnings || []);
       if (warnings.length) console.error(warnings.slice(0, 20).join('\n') + (warnings.length > 20 ? `\n……另有 ${warnings.length - 20} 条` : ''));

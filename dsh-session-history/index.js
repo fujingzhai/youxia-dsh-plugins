@@ -197,7 +197,7 @@ export async function command(home, runner, input, { host = null, onChange = () 
     }
     case 'config': {
       const patch = input.patch && typeof input.patch === 'object' ? input.patch : {};
-      const allowed = ['userLabel', 'timezone', 'dayStartHour', 'refreshMinutes', 'staleMinutes', 'memoryHints', 'gitSnapshots', 'excludeCwds'];
+      const allowed = ['userLabel', 'timezone', 'dayStartHour', 'refreshMinutes', 'staleMinutes', 'memoryHints', 'archive', 'gitSnapshots', 'excludeCwds'];
       const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => allowed.includes(k)));
       if (clean.gitSnapshots === true) await gitInit(home);
       saveConfig(home, clean);

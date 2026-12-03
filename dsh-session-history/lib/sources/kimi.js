@@ -214,4 +214,7 @@ export function rawFiles(paths, key) {
   return files(paths).filter(p => basename(sessionDirOf(p)).startsWith(key));
 }
 
-export default { id: 'kimi', folder: 'Kimi', name: 'Kimi Code', version: 1, locate, files, signature, parse, build, render, rawFiles };
+/** 附属文件：会话目录里的 state.json（标题、工作目录）。 */
+export const companions = path => [join(sessionDirOf(path), 'state.json')].filter(isFile);
+
+export default { id: 'kimi', folder: 'Kimi', name: 'Kimi Code', version: 1, locate, files, signature, parse, build, render, rawFiles, companions };

@@ -1,5 +1,5 @@
 // 读文件的小工具：目录列举（不扫家目录，只进给定根目录）、文本读取（含 zstd 多帧）、签名。
-import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, existsSync, openSync, readSync, closeSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { zstdDecompressSync } from 'node:zlib';
 import { homedir } from 'node:os';
@@ -103,10 +103,67 @@ export function unzstd(buf) {
   return Buffer.concat(parts.map(part => zstdDecompressSync(part)));
 }
 
-/** 读文本；.zst / .zstd 先解压。坏字节按 U+FFFD 替换。 */
+/**
+ * 宽松解压：逐帧解，遇到写到一半的帧（来源正在写入、追加被打断）或坏帧就停，前面完整的照常返回。
+ * 返回 [内容, 完整帧占的字节数]。
+ */
+export function unzstdLenient(buf) {
+  const out = [];
+  let p = 0;
+  while (p + 4 <= buf.length) {
+    let n;
+    try { n = frameLength(buf, p); } catch { break; }
+    if (n <= 0 || p + n > buf.length) break;
+    const magic = buf.readUInt32LE(p);
+    if ((magic & 0xFFFFFFF0) >>> 0 !== 0x184D2A50) {
+      if (magic !== 0xFD2FB528) break;
+      try { out.push(zstdDecompressSync(buf.subarray(p, p + n))); } catch { break; }
+    }
+    p += n;
+  }
+  return [out.length === 1 ? out[0] : Buffer.concat(out), p];
+}
+
+/** 从 p 起一帧的长度（帧头与块头推算）；推不出来时返回剩余长度。 */
+function frameLength(buf, p) {
+  const magic = buf.readUInt32LE(p);
+  if ((magic & 0xFFFFFFF0) >>> 0 === 0x184D2A50) return 8 + buf.readUInt32LE(p + 4);
+  let q = p + 4;
+  const fhd = buf[q++];
+  const fcs = fhd >> 6, single = (fhd >> 5) & 1, checksum = (fhd >> 2) & 1, dict = fhd & 3;
+  if (!single) q += 1;
+  q += [0, 1, 2, 4][dict] + [single ? 1 : 0, 2, 4, 8][fcs];
+  for (;;) {
+    if (q + 3 > buf.length) return -1;
+    const h = buf[q] | (buf[q + 1] << 8) | (buf[q + 2] << 16);
+    q += 3 + (((h >> 1) & 3) === 1 ? 1 : h >>> 3);
+    if (h & 1) break;
+  }
+  if (checksum) q += 4;
+  return q > buf.length ? -1 : q - p;
+}
+
+/** 读文本；.zst / .zstd 先解压（末尾写到一半的帧丢掉，正在写入的会话也能读）。坏字节按 U+FFFD 替换。 */
 export function readText(path) {
   const buf = readFileSync(path);
-  return (/\.zstd?$/.test(path) ? unzstd(buf) : buf).toString('utf8');
+  return (/\.zstd?$/.test(path) ? unzstdLenient(buf)[0] : buf).toString('utf8');
+}
+
+/** 读文件 [start, end) 一段字节。 */
+export function readRange(path, start, end) {
+  const length = Math.max(0, end - start);
+  const buf = Buffer.alloc(length);
+  if (!length) return buf;
+  const fd = openSync(path, 'r');
+  try {
+    let done = 0;
+    while (done < length) {
+      const n = readSync(fd, buf, done, length - done, start + done);
+      if (!n) break;
+      done += n;
+    }
+    return done === length ? buf : buf.subarray(0, done);
+  } finally { closeSync(fd); }
 }
 
 export const exists = existsSync;

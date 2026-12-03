@@ -56,4 +56,6 @@ export function rawFiles(paths, key) {
   return files(paths).filter(p => basename(p, '.jsonl').startsWith(key));
 }
 
-export default { id: 'qoder', folder: 'Qoder', name: 'Qoder', version: 1, locate, files, parse, build, render, rawFiles };
+export const companions = claude.companions;
+
+export default { id: 'qoder', folder: 'Qoder', name: 'Qoder', version: 1, locate, files, parse, build, render, rawFiles, companions };

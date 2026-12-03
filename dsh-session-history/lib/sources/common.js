@@ -3,6 +3,7 @@ import { demote } from '../markdown.js';
 import { toMs } from '../clock.js';
 import { expand } from '../files.js';
 import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 
 /** 合并连续同角色（被工具调用打断的助手正文重新拼起来）。turns: [ts, role, text][] */
 export function mergeConsecutive(turns) {
@@ -69,3 +70,40 @@ export function excluded(cwd, prefixes = []) {
 }
 
 export const str = value => typeof value === 'string' ? value : value === null || value === undefined ? '' : String(value);
+
+/**
+ * 存在 SQLite 里的来源（OpenCode、ZCode，session／message／part 三表）归档用：每个会话导出成一份 JSONL，
+ * 一行一条原样的记录（data 解析成对象），part 行附上所属消息的 role 与时刻。最近 idleMs 内还在写的会话先不导出。
+ */
+export function exportDbSessions(path, { idleMs = 30 * 60000, now = Date.now() } = {}) {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    const cols = table => new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+    const mCols = cols('message'), pCols = cols('part');
+    const mOrder = mCols.has('sequence') ? 'COALESCE(sequence, time_created), time_created' : 'time_created';
+    const pOrder = pCols.has('sequence') ? 'COALESCE(p.sequence, p.time_created), p.time_created' : 'p.time_created';
+    const parse = text => { try { return JSON.parse(text); } catch { return text; } };
+    const messages = db.prepare(`SELECT * FROM message WHERE session_id=? ORDER BY ${mOrder}`);
+    const parts = db.prepare(`SELECT p.*, m.time_created AS message_time FROM part p JOIN message m ON p.message_id=m.id WHERE m.session_id=? ORDER BY m.time_created, ${pOrder}`);
+    const out = [];
+    for (const session of db.prepare('SELECT * FROM session').all()) {
+      const ms = messages.all(session.id);
+      if (!ms.length) continue;
+      const last = Math.max(...ms.map(m => Number(m.time_updated ?? m.time_created) || 0), Number(session.time_updated) || 0);
+      if (now - last < idleMs) continue;
+      const roles = new Map();
+      const lines = [JSON.stringify({ kind: 'session', ...session })];
+      for (const m of ms) {
+        const data = parse(m.data);
+        roles.set(m.id, data?.role);
+        lines.push(JSON.stringify({ kind: 'message', ...m, data, time: Number(m.time_created) || undefined }));
+      }
+      for (const p of parts.all(session.id)) {
+        const { message_time, ...row } = p;
+        lines.push(JSON.stringify({ kind: 'part', ...row, role: roles.get(p.message_id), data: parse(p.data), time: Number(p.time_created ?? message_time) || undefined }));
+      }
+      out.push({ id: session.id, text: lines.join('\n') + '\n' });
+    }
+    return out;
+  } finally { db.close(); }
+}

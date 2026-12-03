@@ -218,13 +218,16 @@ test('整理与检索：WorkBuddy、Qoder、Kimi Code、MiniMax Code、ZCode 全
     assert.match(lib.raw.raw(db, { target: 'km-session-1', query: ['504'], width: 200, budget: 2000 }, ctx), /工具返回：.*504/);
     assert.match(lib.raw.raw(db, { target: 'mvs_1001', query: ['mcode_bench'], width: 200, budget: 2000 }, ctx), /工具调用：.*mcode_bench/);
     assert.match(lib.raw.raw(db, { target: 'mvs_1001', query: ['12ms'], width: 200, budget: 2000 }, ctx), /工具返回：.*12ms/);
-    assert.match(lib.raw.raw(db, { target: 'zc_main_001', query: ['ZCode'], width: 200, budget: 2000 }, ctx), /暂不支持|已不在/);
+    // 存在数据库里的会话归档时导出成 JSONL，raw 读归档：库里的原始记录也能逐行查。
+    assert.match(lib.raw.raw(db, { target: 'zc_main_001', query: ['ZCode'], width: 200, budget: 2000 }, ctx), /archive\/ZCode\/cli%2Fdb%2Fdb\.sqlite#zc_main_001\.jsonl\.zst[\s\S]*助手：.*ZCode 读取正常/);
   } finally { db.close(); }
 
-  // SKILL.md 准确列出在用 agent 及数据库类不支持 raw 的说明。
+  // SKILL.md 准确列出在用 agent；开着归档时 raw 读归档（数据库类也能查），关掉归档才说数据库类不支持 raw。
   const md = readFileSync(join(DATA, 'SKILL.md'), 'utf8');
   assert.match(md, /Kimi Code、MiniMax Code、ZCode、Qoder、WorkBuddy/);
-  assert.match(md, /ZCode 存在数据库里暂不支持/);
+  assert.match(md, /原始记录归档.*底本/);
+  const off = lib.skill.skillMarkdown(DATA, { config: { ...lib.config.loadConfig(DATA), archive: false } });
+  assert.match(off, /ZCode 存在数据库里暂不支持/);
 });
 
 test('环境变量与技能目录：WorkBuddy / Qoder / Kimi Code / MiniMax Code / ZCode', () => {

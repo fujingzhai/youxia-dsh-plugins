@@ -119,4 +119,10 @@ export function rawFiles(paths, key) {
     ...coworkFiles(paths.cowork).filter(p => basename(p, '.jsonl').startsWith(key))];
 }
 
-export default { id: 'claude', folder: 'Claude', name: 'Claude Code', version: 1, locate, files, parse, build, render, rawFiles };
+/** 附属文件：同名目录 <会话>/ 下的子代理记录（subagents/*.jsonl）与存出来的大段工具输出（tool-results/）。 */
+export function companions(path) {
+  const dir = join(dirname(path), basename(path, '.jsonl'));
+  return isDir(dir) ? sortPaths(walk(dir, () => true, 3)) : [];
+}
+
+export default { id: 'claude', folder: 'Claude', name: 'Claude Code', version: 1, locate, files, parse, build, render, rawFiles, companions };

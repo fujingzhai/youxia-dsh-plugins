@@ -4,7 +4,7 @@
 // 同格式的 CodeBuddy Code（~/.codebuddy/projects）可经「自动查找」或手动添加收录。
 import { basename, join } from 'node:path';
 import { readFileSync, statSync, realpathSync } from 'node:fs';
-import { home, expand, filesTwoDeep, isDir } from '../files.js';
+import { home, expand, filesTwoDeep, isDir, isFile } from '../files.js';
 import { jsonLines, parseJson, sortPaths, strip, isObject } from '../py.js';
 import { tidy } from '../markdown.js';
 import { renderDays, excluded, str } from './common.js';
@@ -161,4 +161,7 @@ export function rawFiles(paths, key) {
   return files(paths).filter(p => basename(p, '.jsonl').startsWith(key));
 }
 
-export default { id: 'workbuddy', folder: 'WorkBuddy', name: 'WorkBuddy', version: 2, locate, files, parse, build, render, rawFiles };
+/** 附属文件：同名的 .meta.json（工作目录等）。 */
+export const companions = path => [path.replace(/\.jsonl$/, '.meta.json')].filter(p => p !== path && isFile(p));
+
+export default { id: 'workbuddy', folder: 'WorkBuddy', name: 'WorkBuddy', version: 2, locate, files, parse, build, render, rawFiles, companions };

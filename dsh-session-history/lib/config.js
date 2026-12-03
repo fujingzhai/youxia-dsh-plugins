@@ -21,6 +21,7 @@ export function layout(home) {
   return {
     home, state,
     logs: join(home, 'logs'),
+    archive: join(home, 'archive'),
     config: join(home, 'config.json'),
     skill: join(home, 'SKILL.md'),
     readme: join(home, 'README.md'),
@@ -32,6 +33,7 @@ export function layout(home) {
     cache: join(state, 'cache.sqlite3'),
     status: join(state, 'status.json'),
     lock: join(state, 'refresh.lock'),
+    scratch: join(state, 'tmp'),
     runtime: join(state, 'runtime.json'),
   };
 }
@@ -43,6 +45,7 @@ export const DEFAULTS = Object.freeze({
   refreshMinutes: 60,     // DSH 运行时的定时整理间隔；0 关闭
   staleMinutes: 30,       // 检索前若距上次整理超过这么久，先补一次（只重解析变过的会话文件）
   memoryHints: true,      // search 附对题的 Claude Code 记忆
+  archive: true,          // 原始记录归档：各家会话文件原样存进 archive/（压缩、只增不改）
   gitSnapshots: false,    // 整理后把 logs/ 提交成 Git 快照（数据目录须是 Git 仓库）
   excludeCwds: [],        // 这些工作目录下的会话不收
   agents: {},             // { claude: { enabled, onlyCwds, since, extraRoots } … }
@@ -86,6 +89,7 @@ export function normalizeConfig(raw = {}) {
     refreshMinutes: int(r.refreshMinutes, DEFAULTS.refreshMinutes, 0, 1440),
     staleMinutes: int(r.staleMinutes, DEFAULTS.staleMinutes, 0, 1440),
     memoryHints: typeof r.memoryHints === 'boolean' ? r.memoryHints : DEFAULTS.memoryHints,
+    archive: typeof r.archive === 'boolean' ? r.archive : DEFAULTS.archive,
     gitSnapshots: typeof r.gitSnapshots === 'boolean' ? r.gitSnapshots : DEFAULTS.gitSnapshots,
     excludeCwds: strings(r.excludeCwds),
     agents,
