@@ -77,8 +77,21 @@ window.__ModuleLoader__.load({
       inject: ['slots'],
       apply(ctx) {
         let alive = true;
-        const state = source({ data: null, loading: true, error: '', pending: '' });
+        let epoch = 0;
+        let writeChain = Promise.resolve();
+        const desiredEnable = new Map();
+        let enableFlushing = false;
+        const state = source({ data: null, loading: true, error: '', busy: {}, optimisticEnable: {} });
         const useStore = () => React.useSyncExternalStore(state.subscribe, state.getSnapshot, state.getSnapshot);
+
+        const setBusy = (key, on) => {
+          if (!alive) return;
+          const prev = state.getSnapshot().busy;
+          if (!!prev[key] === on) return;
+          const next = { ...prev };
+          if (on) next[key] = true; else delete next[key];
+          state.set({ busy: next });
+        };
 
         async function api(command) {
           const response = await fetch(API, { credentials: 'same-origin', cache: 'no-store',
@@ -88,25 +101,82 @@ window.__ModuleLoader__.load({
           return value;
         }
         async function load() {
-          try { const data = await api(); if (alive) state.set({ data, loading: false, error: '' }); }
-          catch (error) { if (alive) state.set({ loading: false, error: error.message }); }
+          const at = epoch;
+          try {
+            const data = await api();
+            if (alive && at === epoch) state.set({ data, loading: false, error: '' });
+          } catch (error) {
+            if (alive && at === epoch) state.set({ loading: false, error: error.message });
+          }
         }
-        async function run(command, label) {
-          if (state.getSnapshot().pending) return false;
-          state.set({ pending: label, error: '' });
-          try { const data = await api(command); if (alive) state.set({ data }); return true; }
-          catch (error) { if (alive) state.set({ error: error.message }); load(); return false; }
-          finally { if (alive) state.set({ pending: '' }); }
+        function enqueue(fn) {
+          const p = writeChain.then(fn, fn);
+          writeChain = p.catch(() => {});
+          return p;
+        }
+        /** 独立操作：只锁住自己的 key，绝不牵连页面其他按钮一起闪烁；写操作串行落盘防竞态。 */
+        function run(command, key, { serialize = true } = {}) {
+          if (state.getSnapshot().busy[key]) return Promise.resolve(false);
+          setBusy(key, true);
+          state.set({ error: '' });
+          const exec = async () => {
+            epoch++;
+            try {
+              const data = await api(command);
+              if (alive) state.set({ data });
+              return true;
+            } catch (error) {
+              if (alive) state.set({ error: error.message });
+              load();
+              return false;
+            } finally {
+              setBusy(key, false);
+            }
+          };
+          return serialize ? enqueue(exec) : exec();
+        }
+        /** 收录勾选：即时乐观更新、不禁用任何按钮、支持连续勾选多家不丢点击，后台按序保存。 */
+        function toggleEnable(agentId, nextEnabled) {
+          desiredEnable.set(agentId, nextEnabled);
+          const cur = state.getSnapshot().optimisticEnable;
+          state.set({ optimisticEnable: { ...cur, [agentId]: nextEnabled }, error: '' });
+          if (enableFlushing) return;
+          enableFlushing = true;
+          enqueue(async () => {
+            try {
+              while (alive && desiredEnable.size) {
+                const [id, value] = desiredEnable.entries().next().value;
+                desiredEnable.delete(id);
+                epoch++;
+                try {
+                  const data = await api({ op: 'enable', agent: id, enabled: value });
+                  if (!alive) return;
+                  const opt = { ...state.getSnapshot().optimisticEnable };
+                  if (!desiredEnable.has(id)) delete opt[id];
+                  state.set({ data, optimisticEnable: opt });
+                } catch (error) {
+                  if (!alive) return;
+                  const opt = { ...state.getSnapshot().optimisticEnable };
+                  if (!desiredEnable.has(id)) delete opt[id];
+                  state.set({ error: error.message, optimisticEnable: opt });
+                  load();
+                }
+              }
+            } finally {
+              enableFlushing = false;
+              if (alive && desiredEnable.size) toggleEnable(...desiredEnable.entries().next().value);
+            }
+          });
         }
 
-        function Home({ data, pending }) {
+        function Home({ data, busy }) {
           // 是否正常由宿主按整理状态统一判定（与命令行同一份）：某一家出错、索引没更新上、技能文件或快照写不了，都算。
           const last = data.last, issues = data.problems || [];
-          const busy = pending === 'refresh' || data.running;
+          const refreshing = !!busy.refresh || data.running;
           return h('section', null,
             h('div', { className: 'yxsh-head' }, h('h3', { className: 'yxsh-grow' }, '数据目录'),
-              h('button', { className: 'yxsh-btn', onClick: () => run({ op: 'open' }, 'open'), disabled: !!pending }, '打开'),
-              h('button', { className: 'yxsh-btn primary', onClick: () => run({ op: 'refresh' }, 'refresh'), disabled: !!pending || data.running }, busy ? '整理中…' : '立即整理')),
+              h('button', { className: 'yxsh-btn', onClick: () => run({ op: 'open' }, 'open', { serialize: false }), disabled: !!busy.open }, '打开'),
+              h('button', { className: 'yxsh-btn primary', onClick: () => run({ op: 'refresh' }, 'refresh', { serialize: false }), disabled: refreshing }, refreshing ? '整理中…' : '立即整理')),
             h('div', { className: 'yxsh-card yxsh-home' },
               h('div', null, h('div', { className: 'yxsh-path' }, data.home),
                 h('div', { className: 'yxsh-muted' }, '日志、索引与设置都在这里，与插件分开存放，卸载或更新插件不受影响。')),
@@ -121,29 +191,33 @@ window.__ModuleLoader__.load({
               issues.length ? h('div', { className: 'yxsh-error' }, issues.map(p => p.text).join('\n')) : null));
         }
 
-        function AgentRow({ a, pending }) {
+        function AgentRow({ a, busy, optimisticEnable }) {
           const [label, hint] = STATE[a.state];
           const run_ = a.run;
+          const isEnabled = Object.hasOwn(optimisticEnable, a.id) ? optimisticEnable[a.id] : a.enabled;
+          const removeKey = 'remove:' + a.id;
           return h('div', { className: 'yxsh-agent' },
             h('div', null, h('b', null, a.name), a.custom ? h('span', { className: 'yxsh-badge' }, '自定义') : null),
             h('div', { className: 'yxsh-src' },
-              !a.enabled ? h('div', null, '未收录') : !run_ ? h('div', null, '待整理')
+              !isEnabled ? h('div', null, '未收录') : !run_ ? h('div', null, '待整理')
                 : run_.ok ? h('div', { title: run_.days < a.logDays ? `其中 ${num(a.logDays - run_.days)} 天的原始会话已不在，日志照常保留` : '' }, `${num(run_.files)} 个会话文件 · 日志 ${num(a.logDays)} 天`) : h('div', { className: 'yxsh-error' }, `整理出错：${run_.error}`),
               h('div', { className: 'yxsh-muted', title: a.sessions }, a.sessions)),
             h('label', { className: 'yxsh-switch yxsh-muted', title: '关闭后不再整理它的新会话，已有日志照常检索' },
-              h('input', { type: 'checkbox', checked: a.enabled, disabled: !!pending, onChange: e => run({ op: 'enable', agent: a.id, enabled: e.target.checked }, 'enable') }), '收录'),
+              h('input', { type: 'checkbox', checked: isEnabled, onChange: e => toggleEnable(a.id, e.target.checked) }), '收录'),
             h('div', null, h('span', { className: `yxsh-chip ${a.state}`, title: [hint(a), ...a.dirs.map(d => `读取 ${d.display}`)].join('\n') }, h('i'), label),
-              a.custom ? h('div', null, h('button', { className: 'yxsh-link', disabled: !!pending, onClick: () => {
-                if (globalThis.confirm?.(`移除「${a.name}」？已整理的日志会保留并照常检索。`) !== false) run({ op: 'removeCustom', id: a.id }, 'remove');
+              a.custom ? h('div', null, h('button', { className: 'yxsh-link', disabled: !!busy[removeKey], onClick: () => {
+                if (globalThis.confirm?.(`移除「${a.name}」？已整理的日志会保留并照常检索。`) !== false) run({ op: 'removeCustom', id: a.id }, removeKey);
               } }, '移除')) : null));
         }
 
-        function Access({ data, pending }) {
+        function Access({ data, busy }) {
           const { targets, links, conflicts } = data;
+          const linkingAll = !!busy.linkAll;
           const items = [];
           for (const t of targets) {
             const note = data.agents.find(a => t.agents.includes(a.name) && a.note)?.note;
             const shared = t.agents.length > 1;
+            const linkKey = 'link:' + t.key;
             const where = t.create ? ['将新建技能目录 ', h('code', { key: 'p' }, t.display), '，']
               : t.realDisplay ? [shared ? '它们读取的 ' : '它读取的 ', (t.paths || [t.display]).map((p, i) => [i ? '、' : '', h('code', { key: p }, p)]), ' 实际都是 ', h('code', { key: 'r' }, t.realDisplay), '，']
               : ['技能目录 ', h('code', { key: 'p' }, t.display), ' '];
@@ -152,25 +226,28 @@ window.__ModuleLoader__.load({
                 h('div', null, h('b', null, t.agents.join('、')), '：待接入'),
                 h('div', { className: 'yxsh-muted' }, ...where, '其中还没有 session-history。在这里建一条指向数据目录的软链，',
                   shared ? `这 ${t.agents.length} 家同时生效。` : '即可生效。', note ? ` 注意：${note}。` : '')),
-              h('button', { className: 'yxsh-btn primary', disabled: !!pending, onClick: () => run({ op: 'linkTarget', key: t.key }, 'link') }, '建软链')));
+              h('button', { className: 'yxsh-btn primary', disabled: linkingAll || !!busy[linkKey], onClick: () => run({ op: 'linkTarget', key: t.key }, linkKey) }, '建软链')));
           }
-          for (const l of links) items.push(h('div', { className: 'yxsh-item', key: 'l' + l.key },
-            h('div', null,
-              h('div', null, '已接入：', h('code', null, l.entry), ' → 数据目录'),
-              h('div', { className: 'yxsh-muted' }, `${l.agents.join('、')} 经此读取本技能`)),
-            h('button', { className: 'yxsh-btn', disabled: !!pending, title: `移除后 ${l.agents.join('、')} 都将看不到本技能`,
-              onClick: () => { if (globalThis.confirm?.(`移除这条软链？${l.agents.join('、')} 将看不到本技能。数据不受影响。`) !== false) run({ op: 'unlinkTarget', key: l.key }, 'unlink'); } }, '移除')));
+          for (const l of links) {
+            const unlinkKey = 'unlink:' + l.key;
+            items.push(h('div', { className: 'yxsh-item', key: 'l' + l.key },
+              h('div', null,
+                h('div', null, '已接入：', h('code', null, l.entry), ' → 数据目录'),
+                h('div', { className: 'yxsh-muted' }, `${l.agents.join('、')} 经此读取本技能`)),
+              h('button', { className: 'yxsh-btn', disabled: linkingAll || !!busy[unlinkKey], title: `移除后 ${l.agents.join('、')} 都将看不到本技能`,
+                onClick: () => { if (globalThis.confirm?.(`移除这条软链？${l.agents.join('、')} 将看不到本技能。数据不受影响。`) !== false) run({ op: 'unlinkTarget', key: l.key }, unlinkKey); } }, '移除')));
+          }
           for (const c of conflicts) items.push(h('div', { className: 'yxsh-item', key: 'c' + c.path },
             h('div', { className: 'yxsh-error' }, `${c.agent}：${c.path} 已有同名的${c.state === 'copy' ? '旧版副本' : c.state === 'broken' ? '失效软链' : '其他文件'}，未覆盖。移走后即可接入。`)));
           return h('div', { className: 'yxsh-card yxsh-access' },
             h('div', { className: 'yxsh-row' }, h('h4', { className: 'yxsh-grow' }, '技能接入'),
-              targets.length > 1 ? h('button', { className: 'yxsh-btn primary', disabled: !!pending, onClick: () => run({ op: 'linkAll' }, 'link') }, '全部接入') : null),
+              targets.length > 1 ? h('button', { className: 'yxsh-btn primary', disabled: linkingAll, onClick: () => run({ op: 'linkAll' }, 'linkAll') }, '全部接入') : null),
             items.length ? items : h('div', { className: 'yxsh-muted' }, '检测到的 agent 都已接入本技能。'),
             h('div', { className: 'yxsh-muted' }, '装着本插件的宿主由插件直接提供技能，不用建软链。其他 agent 读的是自己的技能目录；数据目录本身就是技能文件夹，不拷副本，在那里放一条指向它的软链即可。几家实际读同一个文件夹（比如都软链到你统一管理的技能目录）时，只需一条。'),
             h('div', { className: 'yxsh-muted' }, '是否已接入，是从每个 agent 自己的技能目录出发、顺着软链去读 session-history/SKILL.md 来判断的，与 agent 加载技能走同一条路。'));
         }
 
-        function AddAgent({ data, pending }) {
+        function AddAgent({ data, busy }) {
           const [open, setOpen] = React.useState(false);
           const [form, setForm] = React.useState({ name: '', format: 'claude', sessions: '', skills: '' });
           const [check, setCheck] = React.useState(null);
@@ -187,7 +264,7 @@ window.__ModuleLoader__.load({
             try { const r = await api({ op: 'scan' }); if (alive) state.set({ data: r }); setFound({ list: r.found }); }
             catch (error) { setFound({ error: error.message }); }
           };
-          const quick = c => run({ op: 'addCustom', name: c.name, format: c.format, sessions: c.sessions, skills: c.skills || '' }, 'add')
+          const quick = c => run({ op: 'addCustom', name: c.name, format: c.format, sessions: c.sessions, skills: c.skills || '' }, 'add:' + c.sessions)
             .then(ok => { if (ok) setFound(f => ({ list: (f?.list || []).filter(x => x.sessions !== c.sessions) })); });
           const results = !found ? null : found.busy ? h('div', { className: 'yxsh-muted' }, '查找中…')
             : found.error ? h('div', { className: 'yxsh-error' }, found.error)
@@ -195,7 +272,7 @@ window.__ModuleLoader__.load({
             : h('div', { className: 'yxsh-card', style: { padding: '4px 14px', marginTop: '8px' } }, ...found.list.map(c => h('div', { className: 'yxsh-item', key: c.sessions, style: { padding: '8px 0' } },
               h('div', null, h('div', null, h('b', null, c.name), h('span', { className: 'yxsh-muted' }, ` · ${data.formats.find(f => f.id === c.format)?.label || c.format} · ${num(c.files)} 个会话文件`)),
                 h('div', { className: 'yxsh-muted' }, h('code', null, c.sessions), c.skills ? ['　技能目录 ', h('code', { key: 's' }, c.skills)] : '　未发现技能目录，只收录会话')),
-              h('button', { className: 'yxsh-btn', disabled: !!pending, onClick: () => quick(c) }, '添加'))));
+              h('button', { className: 'yxsh-btn', disabled: !!busy['add:' + c.sessions], onClick: () => quick(c) }, '添加'))));
           if (!open) return h('div', { style: { marginTop: '10px' } },
             h('div', { className: 'yxsh-row' },
               h('button', { className: 'yxsh-btn', disabled: found?.busy, onClick: find, title: '重新检测内置 agent，并查找格式相同的其他 agent 或同一 agent 的其他配置目录' }, '自动查找'),
@@ -221,24 +298,24 @@ window.__ModuleLoader__.load({
               h('div', { className: 'yxsh-muted' }, '这个 agent 读取技能的文件夹。填了才会出现在「技能接入」里；留空则只收录它的会话。')),
             h('div', { className: 'full yxsh-row' },
               h('button', { className: 'yxsh-btn', disabled: !form.sessions.trim(), onClick: probe }, '检查目录'),
-              h('button', { className: 'yxsh-btn primary', disabled: !!pending || !form.name.trim() || !form.sessions.trim(), onClick: add }, pending === 'add' ? '添加中…' : '添加'),
+              h('button', { className: 'yxsh-btn primary', disabled: !!busy.add || !form.name.trim() || !form.sessions.trim(), onClick: add }, busy.add ? '添加中…' : '添加'),
               h('button', { className: 'yxsh-link', onClick: () => { setOpen(false); setCheck(null); } }, '取消')));
         }
 
-        function Agents({ data, pending }) {
+        function Agents({ data, busy, optimisticEnable }) {
           const live = data.agents, ready = live.filter(a => a.state === 'ready').length, linkable = live.filter(a => a.state !== 'nodir').length;
           return h('section', null,
             h('div', { className: 'yxsh-head' }, h('h3', { className: 'yxsh-grow' }, 'Agents'),
               linkable ? h('span', { className: 'yxsh-muted' }, `已接入 ${ready}/${linkable}`) : null),
-            live.length ? h('div', { className: 'yxsh-card' }, ...live.map(a => h(AgentRow, { a, pending, key: a.id })))
+            live.length ? h('div', { className: 'yxsh-card' }, ...live.map(a => h(AgentRow, { a, busy, optimisticEnable, key: a.id })))
               : h('div', { className: 'yxsh-card', style: { padding: '14px' } }, h('span', { className: 'yxsh-muted' }, '还没有检测到支持的 agent。装好后产生过对话就会出现在这里；也可以在下面手动添加。')),
-            live.length ? h(Access, { data, pending }) : null,
+            live.length ? h(Access, { data, busy }) : null,
             h('div', { className: 'yxsh-notes' },
               data.legacy.length ? h('div', { className: 'yxsh-muted' }, `另有旧日志：${data.legacy.join('、')}（对应的 agent 已不在，日志照常检索）`) : null),
-            h(AddAgent, { data, pending }));
+            h(AddAgent, { data, busy }));
         }
 
-        function Settings({ data, pending }) {
+        function Settings({ data, busy }) {
           const c = data.config;
           const initial = { userLabel: c.userLabel, timezone: c.timezone, dayStartHour: c.dayStartHour, refreshMinutes: c.refreshMinutes,
             staleMinutes: c.staleMinutes, memoryHints: c.memoryHints, gitSnapshots: c.gitSnapshots, excludeCwds: (c.excludeCwds || []).join('\n') };
@@ -255,8 +332,8 @@ window.__ModuleLoader__.load({
           };
           return h('section', null,
             h('div', { className: 'yxsh-head' }, h('h3', { className: 'yxsh-grow' }, '设置'),
-              draft ? h('button', { className: 'yxsh-btn', disabled: !!pending, onClick: () => setDraft(null) }, '还原') : null,
-              h('button', { className: 'yxsh-btn primary', disabled: !draft || !!pending, onClick: save }, pending === 'config' ? '保存中…' : '保存')),
+              draft ? h('button', { className: 'yxsh-btn', disabled: !!busy.config, onClick: () => setDraft(null) }, '还原') : null,
+              h('button', { className: 'yxsh-btn primary', disabled: !draft || !!busy.config, onClick: save }, busy.config ? '保存中…' : '保存')),
             h('div', { className: 'yxsh-card', style: { padding: '6px 16px' } },
               h('div', { className: 'yxsh-group' }, h('h4', null, '整理'),
                 field('定时整理', select(d.refreshMinutes, [[0, '关闭'], [30, '每 30 分钟'], [60, '每小时整点'], [120, '每 2 小时'], [360, '每 6 小时']], v => set({ refreshMinutes: v })),
@@ -282,13 +359,16 @@ window.__ModuleLoader__.load({
 
         function Panel({ view }) {
           const s = useStore();
-          const busy = !!(s.data?.running || s.pending === 'refresh');
+          const refreshing = !!(s.data?.running || s.busy.refresh);
           // 打开期间定时重读：后台定时整理、别的 agent 检索前补整理都会改状态；整理进行中读得更勤。
           React.useEffect(() => {
             load();
-            const timer = setInterval(() => { if (!state.getSnapshot().pending) load(); }, busy ? 3000 : 15000);
+            const timer = setInterval(() => {
+              const cur = state.getSnapshot();
+              if (!Object.keys(cur.busy).length && !Object.keys(cur.optimisticEnable).length) load();
+            }, refreshing ? 3000 : 15000);
             return () => clearInterval(timer);
-          }, [busy]);
+          }, [refreshing]);
           if (view && view !== 'page') return null;
           if (s.loading && !s.data) return h('div', { className: 'yxsh yxsh-muted' }, h('style', null, css), '读取中…');
           if (!s.data) return h('div', { className: 'yxsh' }, h('style', null, css), h('p', { className: 'yxsh-error' }, s.error || '读取失败'),
@@ -296,9 +376,9 @@ window.__ModuleLoader__.load({
           const data = s.data;
           return h('div', { className: 'yxsh' }, h('style', null, css),
             s.error ? h('div', { className: 'yxsh-error', role: 'alert' }, s.error) : null,
-            h(Home, { data, pending: s.pending }),
-            h(Agents, { data, pending: s.pending }),
-            h(Settings, { data, pending: s.pending, key: JSON.stringify(data.config) }),
+            h(Home, { data, busy: s.busy }),
+            h(Agents, { data, busy: s.busy, optimisticEnable: s.optimisticEnable }),
+            h(Settings, { data, busy: s.busy }),
             h('section', null, h('details', null, h('summary', null, 'SKILL.md'),
               h('div', { className: 'yxsh-muted', style: { marginTop: '6px' } }, '按检测到的 agent 自动生成，各 agent 读的就是这一份。'),
               h('pre', { className: 'yxsh-pre' }, data.skill))));

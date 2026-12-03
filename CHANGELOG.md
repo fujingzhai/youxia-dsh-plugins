@@ -4,6 +4,11 @@
 
 ## 2026-12-03
 
+### dsh-session-history 0.5.1
+
+- **修复插件页点击「收录」勾选时「建软链」等无关按钮跟着瞬间闪烁／抖动的问题**：原面板所有操作共用单个全局 `pending` 态并绑定 `disabled: !!pending`，点击「收录」会使全页按钮在请求往返的几十毫秒内同时置灰再恢复；同时 `<Settings>` 以全量 `JSON.stringify(data.config)` 作为 React `key`，切换 `agents` 收录状态会连带卸载重建整个设置区域并清掉未保存草稿。
+- 改为按操作项独立维护 `busy` 态，并对「收录」开关做乐观更新与串行队列落盘（不禁用任何按钮、连续勾选多家不丢点击、失败自动回滚，定时轮询增加 `epoch` 防陈旧快照覆盖）；移除 `<Settings>` 的全量配置 `key`。新增客户端交互状态机回归测试（`test/plugin.test.js`），全套检查在 macOS 通过；未做 Windows／Linux 与 GUI 实测。
+
 ### dsh-session-history 0.5.0
 
 - **新增 4 个默认内置 agent**：Kimi Code（`~/.kimi-code/sessions`，兼收 Kimi 桌面端 Work 与旧版 `~/.kimi/sessions`；技能目录 `~/.kimi-code/skills`、`~/.agents/skills`）、MiniMax Code（`~/.minimax/v2/sessions` 与 `runtime-state.sqlite`；技能目录 `~/.minimax/skills`、`~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills`）、ZCode（`~/.zcode/cli/db/db.sqlite` 只读 SQLite，过滤系统合成提醒与子代理；技能目录 `~/.zcode/skills`、`~/.agents/skills`）、Qoder（同时覆盖国际版 `~/.qoder` 与国内版 `~/.qoder-cn` 及其各自 `skills` 目录）。`raw` 原始记录回查同步支持 Kimi Code、MiniMax Code、Qoder；`SKILL.md` 注明 OpenCode、ZCode 等数据库来源暂不支持 `raw`。
