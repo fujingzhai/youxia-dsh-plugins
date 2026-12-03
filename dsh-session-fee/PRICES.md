@@ -1,6 +1,6 @@
 # 价格维护记录
 
-核对日期：**2026-12-02**。口径：模型的**市面 token 刊例价**，不是订阅或额度的实际扣费。单位：每 100 万 token。
+最近更新：**2026-12-04**（MiniMax-M4）。口径：模型的**原厂 API token 刊例价**，不是订阅或额度的实际扣费。单位：每 100 万 token。
 
 ## 原则
 
@@ -27,6 +27,7 @@
 | Qwen3.8-Max | Qoder `qmodel_38max`、任意 `qwen3.8-max` | 12 | 1.5 | 0 | 36 |
 | Qwen3.8-Flash | Qoder `qfmodel`、任意 `qwen3.8-flash` | 1 | 0.1 | 0 | 3 |
 | Qwen3.8-27B | 任意 `qwen3.8-27b` | 3 | 0.6 | 0 | 12 |
+| MiniMax-M4 | Qoder `mmodel_latest`、WorkBuddy 等提供商的 `minimax-m4` | 5 | 0.3 | 0 | 20 |
 | MiniMax-M3.1-Flash | Qoder `mmodel`、任意 `minimax-m3.1-flash` | 1 | 0.1 | 0 | 4 |
 | Step-5 | 任意 `step-5` | 7 | 0.70 | 7 | 20 |
 | Step-5-Preview | 任意 `step-5-preview` | 7 | 0.70（调价前 0.35） | 7 | 20 |
@@ -85,10 +86,12 @@ Qoder `jmodel` 先后指向 Step-5-Preview 和 Step-5；日志只记代号，两
 - Kimi 的缓存写入采用 **5 分钟 TTL** 价格；若显式使用 1 小时缓存，K3.1 Pro／K3 应分别改为 26／40 CNY。
 - Qwen 的 `cacheWrite: 0` 沿用隐式缓存口径。Qwen3.8 的显式缓存（创建 15、读取 1）未混入此表；Qwen4-Max 的 5 分钟／1 小时显式缓存创建价分别为 12.5／20，缓存读取 0.5 与隐式缓存一致，显式创建价未混入普通会话计价。
 - Qwen4-Max 的 Batch File 输入／输出价为 5／15，Batch Chat 另有限时折扣；批量价格不用于普通会话计价。`qwen4-max-preview` 不自动沿用正式版价格。
+- MiniMax-M4 原厂刊例只列输入、输出及缓存读取，不另列缓存写入单价，故本表不单独计入缓存写入费。
 - 其他 `cacheWrite: 0` 表示该厂商隐式缓存不单独收写入费。
 
 ## 参考
 
+- [MiniMax 开放平台人民币定价](https://platform.minimaxi.com/docs/pricing/overview)
 - [智谱模型 API 价格（GLM-5.4、GLM-5.3-FlashX）](https://bigmodel.cn/pricing)
 
 - [DeepSeek 价格与错峰](https://api-docs.deepseek.com/zh-cn/quick_start/pricing)

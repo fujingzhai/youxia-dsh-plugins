@@ -283,6 +283,26 @@ test("the shipped Qwen4-Max rule prices the formal model without claiming previe
   assert.equal(price(shipped, { provider: "bailian", model: "qwen4-max-preview" }, sample, when), null);
 });
 
+test("MiniMax M4 shares the official CNY rates across Qoder, WorkBuddy and the native API", () => {
+  const shipped = normalizePriceBook(JSON.parse(readFileSync(new URL("../prices.json", import.meta.url), "utf8")));
+  const when = "2026-12-04T01:45:00+08:00";
+  const buckets = { uncachedInputTokens: 5, cacheReadTokens: 0.3, cacheWriteTokens: 0, outputTokens: 20 };
+  const empty = Object.fromEntries(Object.keys(buckets).map(key => [key, 0]));
+  for (const [provider, model] of [
+    ["dsh-provider-qoder", "mmodel_latest"],
+    ["workbuddy", "minimax-m4"],
+    ["minimax", "MiniMax-M4"],
+  ]) {
+    for (const [bucket, amount] of Object.entries(buckets)) {
+      assert.deepEqual(price(shipped, { provider, model }, { ...empty, [bucket]: 1_000_000 }, when), {
+        currency: "CNY", amount, rule: "MiniMax-M4", source: "book"
+      });
+    }
+  }
+  assert.equal(price(shipped, { provider: "dsh-provider-qoder", model: "mmodel" }, { ...empty, uncachedInputTokens: 1_000_000 }, when).rule, "MiniMax-M3.1-Flash");
+  assert.equal(price(shipped, { provider: "unrelated", model: "mmodel_latest" }, { ...empty, uncachedInputTokens: 1_000_000 }, when), null);
+});
+
 test("December additions price each bucket at the maker's tariff, independent of subscription", () => {
   const shipped = normalizePriceBook(JSON.parse(readFileSync(new URL("../prices.json", import.meta.url), "utf8")));
   const pricer = createPricer({ book: shipped });
