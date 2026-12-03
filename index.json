@@ -58,8 +58,8 @@
         "zh": "Session History"
       },
       "description": {
-        "en": "Turns conversations from your agents (Claude Code, Codex and others) into searchable verbatim logs, shared with every agent as one skill so each can look up what was said elsewhere. Original wording kept: no summaries, no embeddings, no model calls.",
-        "zh": "把各个 agent（Claude Code、Codex 等）的对话整理成可检索的原文日志，以一个共用技能提供给所有 agent，让它们能查到彼此聊过什么。保留原话，不做摘要，不用向量，不调用模型。"
+        "en": "Archives the raw sessions of your agents (Claude Code, Codex and others) and turns them into searchable verbatim logs and tool records, shared with every agent as one skill so each can look up what was said and done elsewhere. Original wording kept: no summaries, no embeddings, no model calls.",
+        "zh": "把各个 agent（Claude Code、Codex 等）的会话原样归档，整理成可检索的原文日志与工具记录，以一个共用技能提供给所有 agent，让它们能查到彼此聊过什么、做过什么。保留原话，不做摘要，不用向量，不调用模型。"
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgZmlsbD0ibm9uZSI+CiAgPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMjgiIGZpbGw9IiMxRjJBNDQiLz4KICA8cGF0aCBkPSJNMjcgMTRINDVBNCA0IDAgMCAxIDQ5IDE4VjI3QTQgNCAwIDAgMSA0NSAzMUgyN0E0IDQgMCAwIDEgMjMgMjdWMThBNCA0IDAgMCAxIDI3IDE0WiIgZmlsbD0iIzQyODVGNCIvPgogIDxwYXRoIGQ9Ik0yMyAyMUg0MUE0IDQgMCAwIDEgNDUgMjVWMzRBNCA0IDAgMCAxIDQxIDM4SDIzQTQgNCAwIDAgMSAxOSAzNFYyNUE0IDQgMCAwIDEgMjMgMjFaIiBmaWxsPSIjMTBBMzdGIi8+CiAgPHBhdGggZD0iTTE5IDI4SDM3QTQgNCAwIDAgMSA0MSAzMlY0MkE0IDQgMCAwIDEgMzcgNDZIMjVMMTkuNSA1MC41VjQ2QTQgNCAwIDAgMSAxNSA0MlYzMkE0IDQgMCAwIDEgMTkgMjhaIiBmaWxsPSIjRkZGRkZGIi8+CiAgPHBhdGggZD0iTTIwLjUgMzQuNUgzNS41TTIwLjUgMzkuNUgzMCIgc3Ryb2tlPSIjMUYyQTQ0IiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+Cjwvc3ZnPgo=",
       "author": "youxia",
@@ -84,12 +84,12 @@
         ]
       },
       "dist-tags": {
-        "latest": "0.5.1"
+        "latest": "0.6.0"
       },
       "versions": [
         {
-          "version": "0.5.1",
-          "publishTimestamp": 1796283784,
+          "version": "0.6.0",
+          "publishTimestamp": 1796338233,
           "source": {
             "type": "npm"
           },
