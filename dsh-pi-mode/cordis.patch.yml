@@ -1,14 +1,13 @@
-# 一个插件，三个预设，DSH 自带模式原样不动：
-# - pi（Pi 模式）：桌面端／网页端用；
-# - pi-im（Pi-IM）：IM 版，只调整交付方式与全局工具个人名单；
-# - pi-plus（Pi+模式）：增加 codemode。
+# 一个插件，两个预设，DSH 自带模式原样不动：
+# - pi（Pi 模式）：桌面端／网页端用，内置 Code Mode；
+# - pi-im（Pi-IM）：IM 版，自动继承 Pi 模式核心（含 Code Mode），只调整交付方式与全局工具个人名单。
 # 列表顺序由 order 决定（值小在前，同值再按 id 字典序）：内置模式为 standard 1、ptc 2、minimal 3、cordis 4，
-# 这里用 5、6、7，排在自带模式之后，且不与内置值相同；Pi-IM 排最后（7）。
-# 三者原样引用 *pi-core（含 apply_patch）；Pi / Pi+ 共用 present 与桌面交付、GUI 规则。
+# 这里用 5、6，排在自带模式之后，且不与内置值相同；Pi-IM 排最后（6）。
+# 两者原样引用 *pi-core（含 apply_patch 与 codemode）；桌面交付、present 与 GUI 规则只挂在 Pi 模式。
 # 与标准模式相比去掉了：子代理与 workflow、目标、计划模式、todo、定时提醒。
 # glob/grep 只在 Windows 上挂（官方工具自带 ripgrep，不依赖本机是否安装 rg）；macOS / Linux 不挂，改用 bash。
 # 联网由本包 web.js 接入（默认 DSH 自带工具，可被 pi 同款工具接管）；全局工具只挡点名的（默认为空），由本包 index.js 限制，
-# 个人名单写在自己 profile 补丁的 pi-mode-settings 条目（本文件末尾）里，见 README。
+# 个人名单与 Code Mode 开关写在自己 profile 补丁的 pi-mode-settings 条目（本文件末尾）里，也可在插件页开关 Code Mode，见 README。
 # 系统提示词以 pi 为蓝本、按 DSH 改写（一句身份＋规矩；中文；工具说明里已有的不重复），完整替换 DSH 拼装的提示词，
 # DSH 实现位置与桌面 GUI 指导按需精简；原生 runtime-context、AGENTS.md、技能清单和时间照常注入。
 - insert:
@@ -17,7 +16,7 @@
       config:
         id: pi
         name: Pi 模式
-        description: 对齐 pi：无子代理、目标与计划，系统提示词只有身份与规矩；Windows 另挂 glob/grep
+        description: 对齐 pi 并内置 Code Mode：无子代理、目标与计划，可在脚本中组合工具并筛选结果；Windows 另挂 glob/grep
         order: 5
         plugins:
           - &pi-core
@@ -29,7 +28,7 @@
                 name: '@deepseek-ai/dsh-persona'
                 config:
                   # complete：这段就是全部系统提示词；includeRuntimeContext: true 保留原生动态事实（当前目录、权限、审批、实现位置、GUI 网址及插件上下文）
-                  # {{channel_rules}} 与 {{gui_rules}} 由各模式的 channel 行提供（IM 不注入桌面界面规矩）；联网规矩由共用核心提供
+                  # {{channel_rules}} 与 {{gui_rules}} 由各模式的 channel 行提供（IM 不注入桌面界面规矩）；联网规矩与 {{codemode_rules}} 由共用核心提供
                   # shell.js 按系统填写 {{shell_tool}} 与 {{shell_rules}}，统一提供 {{dsh_rules}} 文档入口；不注入另一平台的命令提示
                   complete: true
                   includeRuntimeContext: true
@@ -124,7 +123,7 @@
                     name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
               - id: tool-ask-user
                 name: '@deepseek-ai/dsh-tool-ask-user'
-              # 三个预设共用官方插件管理工具；与标准模式一致，仅在有 profile 上下文时启用。
+              # 两个预设共用官方插件管理工具；与标准模式一致，仅在有 profile 上下文时启用。
               # 操作与授权说明沿用工具自身；共用提示词只区分管理、寻找与开发的入口。
               - id: tool-plugin-manager
                 name: '@deepseek-ai/dsh-plugin-manager/tools'
@@ -134,13 +133,15 @@
                 name: 'dsh-pi-mode/web.js'
               - id: file-rules
                 name: 'dsh-pi-mode/files.js'
+              # Code Mode 已成为共用核心能力，Pi 模式与 Pi-IM 自动继承；可在插件页或 pi-mode-settings 中关闭。
+              - id: codemode
+                name: 'dsh-pi-mode/codemode.js'
           - id: usage
             name: 'dsh-pi-mode/usage.js'
             config:
               mode: pi
-          # Pi / Pi+ 共用桌面交付与个人 deny；Pi-IM 另用 imDeny。
-          - &pi-present
-            id: present
+          # 桌面交付与个人 deny 只挂在 Pi 模式；Pi-IM 不挂 present，另用 imDeny。
+          - id: present
             name: '@deepseek-ai/dsh-tool-present'
           # channel 行：分别提供结果交付与桌面 GUI 规矩，并只挡点名的全局工具（个人名单取 pi-mode-settings 的 deny）
           - id: channel
@@ -148,11 +149,11 @@
             config:
               channel: desktop
               deny: []
-              rules: &pi-desktop-rules |-
+              rules: |-
                 - 优先在最终回复直接展示主要结果并简述；便于单独访问时，用 present 交付图片、Office 文档、表格、幻灯片等完整成品，支持卡片的宿主可预览、打开。勿仅为列改动源码调用 present，勿为确认 diff 视图是否出现而运行命令；除卡片另有访问价值外，不重复行内结果。
                 - 除命令、配置表达式和代码块外，提及已有文件（含重复、表格）均用 Markdown 链接，目标为绝对路径，并用 <…> 包住；已知行号加 #L24 或 #L24-L30。标签默认用文件名，也可用清晰别名，仅补足区分目录，不写完整路径；需精确定位时加 :24 或 :24–30，不带 # 或 L。
                 - 图片有助于说明或比较时，用 ![说明](<绝对路径>) 显示；提到图片或罗列文件时用 [说明](<绝对路径>)。
-              guiRules: &pi-desktop-gui |-
+              guiRules: |-
                 - 当前界面为 runtime-context 给出 URL 的 DSH Web GUI；未另指对象的“这个页面／GUI／应用”指它；没有隐含的 DOM、路由或截图上下文。
                 - client-plugin 免刷新更新须从同一实现检出运行 pnpm run dev:web 重建 bundle，承诺前核实 watcher；Web 外壳和普通包的其他改动须重建受影响 Web 产物，刷新并核验当前 URL。
                 - 另起服务器不会更新当前 GUI，apps/web 的 Vite 外壳不是独立应用。未经用户要求不启动替代服务器；确需启动时用受管后台任务并核实确切 URL。
@@ -161,8 +162,8 @@
       config:
         id: pi-im
         name: Pi-IM
-        description: Pi 模式的 IM 版：给 IM 机器人用，交付改走 IM 回传，IM 插件的工具照常可用
-        order: 7
+        description: Pi 模式的 IM 版：继承 Pi 模式核心，交付改走 IM 回传，IM 插件的工具照常可用
+        order: 6
         plugins:
           # 与 Pi 模式共用的整组（YAML 别名），不要在这里另抄一份
           - *pi-core
@@ -179,31 +180,7 @@
               deny: []
               rules: |-
                 - 要把文件或图片交给用户，用 dsh_im_return_file 登记路径（已有文件直接登记，不必为发送重建或改名）；本轮结束后才发出，回复里说"已备好"，不说"已发送"。
-    - id: preset-pi-plus
-      name: '@deepseek-ai/dsh-agent-preset'
-      config:
-        id: pi-plus
-        name: Pi+模式
-        description: 在 Pi 模式基础上增加 Code Mode，可在一次脚本里组合工具并筛选结果
-        order: 6
-        plugins:
-          - *pi-core
-          - id: usage
-            name: 'dsh-pi-mode/usage.js'
-            config:
-              mode: pi-plus
-          - id: codemode
-            name: dsh-pi-mode/codemode.js
-          - *pi-present
-          - id: channel
-            name: 'dsh-pi-mode'
-            config:
-              channel: desktop
-              deny: []
-              codemode: true
-              rules: *pi-desktop-rules
-              guiRules: *pi-desktop-gui
-    # 个人设置入口：deny 管 Pi / Pi+，imDeny 管 Pi-IM；progressReminder 管静默提醒；改完无需重启。
+    # 个人设置入口：deny 管 Pi 模式，imDeny 管 Pi-IM；codemode 与 progressReminder 同时作用于两模式；改完无需重启。
     - id: pi-mode-settings
       name: 'dsh-pi-mode/settings.js'
       config:

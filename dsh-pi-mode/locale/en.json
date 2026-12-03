@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH-Pi",
-    "description": "Choose Pi, Pi+, or Pi-IM for a new conversation. All three support apply_patch. Pi+ adds Code Mode for composing tools and filtering their results."
+    "description": "Choose Pi Mode or Pi-IM for a new conversation. Both include apply_patch and built-in Code Mode for composing tools and filtering results (can be toggled in plugin settings)."
   }
 }

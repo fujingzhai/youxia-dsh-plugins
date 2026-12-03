@@ -36,7 +36,6 @@ function validate(payload, today) {
   if (typeof weekCode !== 'string' || !/^[0-9a-f]{32}$/.test(weekCode) || typeof codeMode !== 'boolean') return 0
   if (!Array.isArray(modes) || modes.length < 1 || modes.length > 3 || new Set(modes).size !== modes.length) return 0
   if (!modes.every(mode => typeof mode === 'string' && Object.hasOwn(modeBits, mode))) return 0
-  if (codeMode && !modes.includes('pi-plus')) return 0
   return modes.reduce((bits, mode) => bits | modeBits[mode], 0)
 }
 

@@ -363,7 +363,7 @@ test('个人开关可立即关闭，不丢失原有工具屏蔽配置，卸载�
   }
 })
 
-test('包内入口可解析、打包清单完整，三个预设只挂一次，阈值和提醒正文不塞进 system', async () => {
+test('包内入口可解析、打包清单完整，两个预设只挂一次，阈值和提醒正文不塞进 system', async () => {
   const module = await import('dsh-pi-mode/progress.js')
   assert.equal(typeof module.apply, 'function')
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))

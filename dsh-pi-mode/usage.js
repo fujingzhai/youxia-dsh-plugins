@@ -70,7 +70,7 @@ export function createReporter({ enabled, code, now = Date.now, post = fetch }) 
         day = today
       }
       flags |= modeBits[mode]
-      if (mode === 'pi-plus' && codeMode) flags |= codeModeBit
+      if (codeMode) flags |= codeModeBit
       flush()
     },
   }
@@ -110,6 +110,7 @@ async function settingChange(req) {
     if (!change || typeof change !== 'object' || Array.isArray(change) || Object.keys(change).length !== 1) return undefined
     if (typeof change.shareUsage === 'boolean') return { shareUsage: change.shareUsage, usageNoticeSeen: true }
     if (change.usageNoticeSeen === true) return { usageNoticeSeen: true }
+    if (typeof change.codeMode === 'boolean') return { codeMode: change.codeMode }
   } catch { /* Invalid request. */ }
   return undefined
 }
@@ -127,7 +128,16 @@ export function settingsRoute(ctx, isGlobalOff) {
         return { status: 200 }
       }
       try {
-        await edit(change)
+        if (typeof change.codeMode === 'boolean') {
+          await edit(current => {
+            const existing = current?.codemode && typeof current.codemode === 'object' && !Array.isArray(current.codemode)
+              ? current.codemode
+              : {}
+            return { ...current, codemode: { ...existing, mode: change.codeMode ? 'on' : 'off' } }
+          })
+        } else {
+          await edit(change)
+        }
         return { status: 200 }
       } catch {
         return { status: 409, error: 'save_failed' }
@@ -152,6 +162,8 @@ export function settingsRoute(ctx, isGlobalOff) {
     if (!settings) return reply(res, 503, { error: 'unavailable' })
     const globalOff = globalDisabled()
     return reply(res, 200, {
+      codeMode: settings.codemode.mode !== 'off',
+      codeModeMode: settings.codemode.mode,
       shareUsage: settings.shareUsage && !globalOff,
       showNotice: settings.shareUsage && !globalOff && !settings.usageNoticeSeen && Boolean(settings.edit),
       editable: Boolean(settings.edit),

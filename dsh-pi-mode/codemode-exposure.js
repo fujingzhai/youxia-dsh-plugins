@@ -6,12 +6,14 @@ import { modelTool } from './codemode-models.js'
 export function installExposure(ctx, api, settings) {
   const { projectToolSchema, ToolExecutionPipeline, executeToolBatch, NativeToolRegistry } = api
   const tools = ctx.tools
-  const hidden = name => isScriptOnly(name, settings())
-  const allowed = name => name === modelTool ? settings().models.length > 0
-    : !name.startsWith('mcp__') || !settings().deny?.includes(name)
+  const off = () => settings().mode === 'off'
+  const hidden = name => !off() && isScriptOnly(name, settings())
+  const allowed = name => name === 'codemode' ? !off()
+    : name === modelTool ? !off() && settings().models.length > 0
+      : !name.startsWith('mcp__') || !settings().deny?.includes(name)
   const presented = definition => {
     const schema = projectToolSchema(definition, false)
-    return { ...schema, description: hintedDescription(definition) }
+    return off() ? schema : { ...schema, description: hintedDescription(definition) }
   }
   if (typeof tools.definitions === 'function') {
     const get = (name, agent, toolSet) => allowed(name) ? tools.executable(name, agent, toolSet) : undefined
@@ -22,14 +24,14 @@ export function installExposure(ctx, api, settings) {
       execute: input => executeToolBatch(input, pipeline, () => 10),
     })
     return {
-      bindings: exec => tools.definitions(exec.agent, exec.toolSet).filter(d => allowed(d.name) && isCallable(d.name)),
-      lookup: get,
+      bindings: exec => off() ? [] : tools.definitions(exec.agent, exec.toolSet).filter(d => allowed(d.name) && isCallable(d.name)),
+      lookup: (name, agent, toolSet) => off() ? undefined : get(name, agent, toolSet),
     }
   }
 
   const projections = new WeakMap()
   const decorate = definition => {
-    if (definition === undefined) return undefined
+    if (definition === undefined || off()) return definition
     const description = hintedDescription(definition)
     if (description === definition.description) return definition
     let view = projections.get(definition)
@@ -48,19 +50,19 @@ export function installExposure(ctx, api, settings) {
       return super.getAll(scope).filter(d => allowed(d.name) && !hidden(d.name)).map(decorate)
     }
     binding(name, scope) {
-      return allowed(name) && isCallable(name) ? super.get(name, scope) : undefined
+      return !off() && allowed(name) && isCallable(name) ? super.get(name, scope) : undefined
     }
     scriptTools(scope, step) {
-      return super.getAll(scope).filter(d => allowed(d.name) && isCallable(d.name) &&
+      return off() ? [] : super.getAll(scope).filter(d => allowed(d.name) && isCallable(d.name) &&
         (hidden(d.name) || step.declares(decorate(d))))
     }
   }
-  const registry = new PiRoot('Pi+ Code Mode registry')
+  const registry = new PiRoot('DSH-Pi Code Mode registry')
   tools.setRoot(registry)
   // Pin bindings during prompt assembly, and re-check the live scope on dispatch.
   // Do not grant script-only bindings under a nearer, separately selected root.
   function pin(step) {
-    if (!step || !step.declarations.some(d => d.name === 'codemode')) return undefined
+    if (!step || off() || !step.declarations.some(d => d.name === 'codemode')) return undefined
     let saved = stepBindings.get(step)
     if (!saved) {
       const selected = tools.selectRoot(step.agent)
@@ -72,6 +74,7 @@ export function installExposure(ctx, api, settings) {
     return saved
   }
   const lookup = (name, agent, step) => {
+    if (off()) return undefined
     const saved = step?.agent === agent && stepBindings.get(step)
     if (!saved || !allowed(name) || saved.selected !== tools.selectRoot(agent)) return undefined
     const live = saved.selected === registry ? registry.binding(name, agent) : tools.get(name, agent)
@@ -80,7 +83,7 @@ export function installExposure(ctx, api, settings) {
   return {
     pin,
     bindings({ toolStep, agent }) {
-      if (toolStep?.agent !== agent) return []
+      if (off() || toolStep?.agent !== agent) return []
       return pin(toolStep)?.defs.filter(d => lookup(d.name, agent, toolStep) === d) ?? []
     },
     lookup,

@@ -1,12 +1,15 @@
 /**
- * 三种预设的 channel 行（Pi / Pi+ 共用 desktop，Pi-IM 用 im）：
+ * 两种预设的 channel 行（Pi 模式用 desktop，Pi-IM 用 im）：
  *
  * 1. 提供 {{channel_rules}}＝config.rules（结果交付）与 {{gui_rules}}＝config.guiRules（仅桌面界面），按主题分别插入。
- * 2. 全局工具屏蔽：只挡点名的全局工具，其余全局工具（以后新装插件带来的也一样）照常给模型；预设各行自己注册的工具不受影响。
+ * 2. 登记当前预设作用域对应的渠道信息（channel / mode / personalKey / deny），供共用核心里的 codemode.js 按预设读取
+ *    各自的 deny / imDeny 与使用统计模式，避免桌面端与 IM 串线。
+ * 3. 全局工具屏蔽：只挡点名的全局工具，其余全局工具（以后新装插件带来的也一样）照常给模型；预设各行自己注册的工具不受影响。
  *    名单＝config.deny ＋ 个人名单（pi-mode-settings 的 deny 对应 desktop、imDeny 对应 im）。
  *    在预设作用域用 tools.restrict 屏蔽，模型声明与执行使用同一份限制；先用不带作用域的 tools.get 确认是全局注册，
  *    跳过预设工具和暂未注册的名字；注册表或个人设置变化时重算。DSH 0.2.2 起 assemble 监听器不再接收工具列表。
  */
+import { registerPresetChannel } from './settings.js'
 import { apply as applyUsage } from './usage.js'
 
 export const name = 'pi-mode-channel'
@@ -18,19 +21,21 @@ const PERSONAL_KEY = { desktop: 'deny', im: 'imDeny' }
 
 export function apply(ctx, config) {
   if (config?.profile === true) return applyUsage(ctx)
-  const own = Array.isArray(config?.deny) ? config.deny : []
-  const personalKey = PERSONAL_KEY[config?.channel] ?? 'deny'
+  const own = Object.freeze(Array.isArray(config?.deny) ? config.deny.filter(item => typeof item === 'string' && item !== '') : [])
+  const channel = config?.channel === 'im' ? 'im' : 'desktop'
+  const personalKey = PERSONAL_KEY[channel]
+  const mode = channel === 'im' ? 'pi-im' : 'pi'
   const rules = typeof config?.rules === 'string' ? config.rules : ''
-  const guiRules = config?.channel === 'im' ? '' : typeof config?.guiRules === 'string' ? config.guiRules : ''
+  const guiRules = channel === 'im' ? '' : typeof config?.guiRules === 'string' ? config.guiRules : ''
   let current = '[]'
   let disposeMask
   let refreshing = false
   let refreshPending = false
   let disposed = false
 
+  registerPresetChannel(ctx, { channel, mode, personalKey, deny: own })
   ctx.systemPrompt.variable('channel_rules', () => rules)
   ctx.systemPrompt.variable('gui_rules', () => guiRules)
-  if (config?.codemode !== true) ctx.systemPrompt.variable('codemode_rules', () => '')
 
   function refresh() {
     if (disposed) return

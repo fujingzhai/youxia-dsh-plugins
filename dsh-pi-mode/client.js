@@ -7,9 +7,13 @@ window.__ModuleLoader__.load({
     const text = {
       zh: {
         heading: '设置',
+        codeMode: 'Code Mode',
+        codeModeDesc: '默认开启，同时作用于 Pi 模式与 Pi-IM。允许模型用 JavaScript 批量、链式调用工具并筛选结果；关闭后仅使用原生工具直调，对后续请求生效。',
+        codeModeOnlyTag: '仅脚本',
+        codeModeOnlyHint: '当前在个人配置中设为仅脚本模式（only）；关闭后再开启将恢复默认模式（on）。',
         share: '帮助改进 Pi 模式插件',
         defaultOn: '默认开启，可随时在「插件 → DSH-Pi」关闭。',
-        details: '仅在使用 Pi / Pi+ / Pi-IM 时发送匿名统计：日期、插件版本、每周轮换的随机编号、当天用过的模式，以及是否用过 Code Mode。不收集对话、代码、脚本内容、文件路径或账号等任何隐私信息；原始记录保留 14 天后自动清理。',
+        details: '仅在使用 Pi 模式或 Pi-IM 时发送匿名统计：日期、插件版本、每周轮换的随机编号、当天用过的模式，以及是否用过 Code Mode。不收集对话、代码、脚本内容、文件路径或账号等任何隐私信息；原始记录保留 14 天后自动清理。',
         off: '关闭统计',
         done: '知道了',
         error: '设置未保存，请重试。',
@@ -18,9 +22,13 @@ window.__ModuleLoader__.load({
       },
       en: {
         heading: 'Settings',
+        codeMode: 'Code Mode',
+        codeModeDesc: 'On by default for both Pi Mode and Pi-IM. Lets the model batch, chain, and filter tool calls in JavaScript; turn off to use direct native tools only on subsequent requests.',
+        codeModeOnlyTag: 'Script-only',
+        codeModeOnlyHint: 'Currently set to script-only mode (only) in your profile config; turning off and back on restores default mode (on).',
         share: 'Help improve the Pi Mode plugin',
         defaultOn: 'On by default. You can turn this off anytime in Plugins → DSH-Pi.',
-        details: 'Sends anonymous usage counts only when you use Pi, Pi+, or Pi-IM: the date, plugin version, a weekly rotating random ID, which modes were used that day, and whether Code Mode was used. No conversations, code, scripts, file paths, accounts, or other personal data are collected; raw records are automatically deleted after 14 days.',
+        details: 'Sends anonymous usage counts only when you use Pi Mode or Pi-IM: the date, plugin version, a weekly rotating random ID, which modes were used that day, and whether Code Mode was used. No conversations, code, scripts, file paths, accounts, or other personal data are collected; raw records are automatically deleted after 14 days.',
         off: 'Turn off',
         done: 'Got it',
         error: 'Could not save setting. Please try again.',
@@ -30,11 +38,15 @@ window.__ModuleLoader__.load({
     }
 
     const css = `
-.yxpi-section{display:flex;flex-direction:column;gap:12px}
+.yxpi-section{display:flex;flex-direction:column;gap:10px}
 .yxpi-heading{margin:0;font-size:14px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-primary,inherit)}
-.yxpi-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:12px 2px;border-top:.5px solid var(--dsw-alias-border-l2,#8883);border-bottom:.5px solid var(--dsw-alias-border-l2,#8883)}
+.yxpi-card{display:flex;flex-direction:column;border:.5px solid var(--dsw-alias-border-l2,#8883);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-2,transparent);overflow:hidden}
+.yxpi-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:13px 16px}
+.yxpi-row+.yxpi-row{border-top:.5px solid var(--dsw-alias-border-l2,#8883)}
 .yxpi-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.yxpi-label-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .yxpi-label{font-size:13px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-primary,inherit)}
+.yxpi-tag{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font-size:11px;line-height:1;font-weight:500;color:var(--dsw-alias-label-secondary,#666);background:var(--dsw-alias-bg-layer-4,#8881);border:.5px solid var(--dsw-alias-border-l2,#8883)}
 .yxpi-desc{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary,#666)}
 .yxpi-error{margin:0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-error,#e44848)}
 .yxpi-switch{box-sizing:border-box;position:relative;flex:none;width:36px;height:20px;padding:2px;margin-top:2px;border:0;border-radius:999px;background:var(--dsw-alias-border-l3,#8885);cursor:pointer;transition:background-color .12s;-webkit-tap-highlight-color:transparent}
@@ -57,7 +69,8 @@ window.__ModuleLoader__.load({
     function createController({ fetchImpl = fetch, signal } = {}) {
       let state = {
         data: null,
-        optimistic: null,
+        optimisticCodeMode: null,
+        optimisticShareUsage: null,
         noticeOpen: false,
         noticeBusy: false,
         settingsError: null,
@@ -67,6 +80,7 @@ window.__ModuleLoader__.load({
       let loading = null
       let flushing = null
       let mutationEpoch = 0
+      let desiredCodeMode = null
       let desiredShareUsage = null
       let noticeTriggered = false
       let noticeAcked = false
@@ -122,6 +136,27 @@ window.__ModuleLoader__.load({
         flushing = (async () => {
           try {
             while (!isAborted()) {
+              if (desiredCodeMode !== null) {
+                const target = desiredCodeMode
+                desiredCodeMode = null
+                try {
+                  const data = await callApi({ codeMode: target })
+                  if (isAborted()) return
+                  if (desiredCodeMode === data.codeMode) desiredCodeMode = null
+                  const settled = desiredCodeMode === null
+                  update({
+                    data,
+                    ...(settled ? { optimisticCodeMode: null } : {}),
+                    settingsError: null,
+                  })
+                } catch {
+                  if (isAborted()) return
+                  if (desiredCodeMode === null) {
+                    update({ optimisticCodeMode: null, settingsError: 'save' })
+                  }
+                }
+                continue
+              }
               if (desiredShareUsage !== null) {
                 const target = desiredShareUsage
                 desiredShareUsage = null
@@ -134,14 +169,14 @@ window.__ModuleLoader__.load({
                   const settled = desiredShareUsage === null
                   update({
                     data,
-                    ...(settled ? { optimistic: null } : {}),
+                    ...(settled ? { optimisticShareUsage: null } : {}),
                     settingsError: null,
                     noticeError: false,
                   })
                 } catch {
                   if (isAborted()) return
                   if (desiredShareUsage === null) {
-                    update({ optimistic: null, settingsError: 'save', noticeError: state.noticeOpen })
+                    update({ optimisticShareUsage: null, settingsError: 'save', noticeError: state.noticeOpen })
                   }
                 }
                 continue
@@ -161,7 +196,7 @@ window.__ModuleLoader__.load({
             }
           } finally {
             flushing = null
-            if (!isAborted() && (desiredShareUsage !== null || (pendingNoticeAck && !noticeAcked))) void flush()
+            if (!isAborted() && (desiredCodeMode !== null || desiredShareUsage !== null || (pendingNoticeAck && !noticeAcked))) void flush()
           }
         })()
         return flushing
@@ -203,7 +238,7 @@ window.__ModuleLoader__.load({
         mutationEpoch++
         desiredShareUsage = false
         pendingNoticeAck = false
-        update({ optimistic: false, noticeBusy: true, settingsError: null, noticeError: false })
+        update({ optimisticShareUsage: false, noticeBusy: true, settingsError: null, noticeError: false })
         await flush()
         if (isAborted()) return false
         const savedOff = state.data?.shareUsage === false
@@ -224,13 +259,24 @@ window.__ModuleLoader__.load({
         if (!noticeAcked) ackNoticeInBackground()
       }
 
+      function toggleCodeMode(next) {
+        if (!state.data?.editable) return
+        mutationEpoch++
+        desiredCodeMode = Boolean(next)
+        update({
+          optimisticCodeMode: Boolean(next),
+          settingsError: null,
+        })
+        void flush()
+      }
+
       function toggleShareUsage(next) {
         if (!state.data?.editable || state.data?.globalOff) return
         mutationEpoch++
         desiredShareUsage = Boolean(next)
         pendingNoticeAck = false
         update({
-          optimistic: Boolean(next),
+          optimisticShareUsage: Boolean(next),
           noticeOpen: false,
           settingsError: null,
           noticeError: false,
@@ -247,6 +293,7 @@ window.__ModuleLoader__.load({
         dismissNotice,
         turnOffFromNotice,
         autoHideNotice,
+        toggleCodeMode,
         toggleShareUsage,
       }
     }
@@ -275,9 +322,11 @@ window.__ModuleLoader__.load({
         }
 
         function Settings({ t }) {
-          const { data, optimistic, settingsError } = useSettings()
-          const labelId = React.useId()
-          const descId = React.useId()
+          const { data, optimisticCodeMode, optimisticShareUsage, settingsError } = useSettings()
+          const codeLabelId = React.useId()
+          const codeDescId = React.useId()
+          const shareLabelId = React.useId()
+          const shareDescId = React.useId()
           if (!data) {
             return settingsError === 'load'
               ? h('div', { className: 'yxpi-section' },
@@ -285,25 +334,48 @@ window.__ModuleLoader__.load({
                   h('p', { role: 'alert', className: 'yxpi-error' }, t('unavailable')))
               : null
           }
-          const disabled = !data.editable || data.globalOff
-          const checked = disabled ? Boolean(data.shareUsage) : (optimistic ?? Boolean(data.shareUsage))
-          const details = t('details') + (data.globalOff ? ' ' + t('globalOff') : '')
+          const codeModeDisabled = !data.editable
+          const codeModeChecked = codeModeDisabled ? Boolean(data.codeMode) : (optimisticCodeMode ?? Boolean(data.codeMode))
+          const showOnlyTag = data.codeModeMode === 'only' && optimisticCodeMode === null
+          const codeModeDetails = t('codeModeDesc') + (showOnlyTag ? ' ' + t('codeModeOnlyHint') : '')
+
+          const shareDisabled = !data.editable || data.globalOff
+          const shareChecked = shareDisabled ? Boolean(data.shareUsage) : (optimisticShareUsage ?? Boolean(data.shareUsage))
+          const shareDetails = t('details') + (data.globalOff ? ' ' + t('globalOff') : '')
+
           return h('div', { className: 'yxpi-section' },
             h('h4', { className: 'yxpi-heading' }, t('heading')),
-            h('div', { className: 'yxpi-row' },
-              h('div', { className: 'yxpi-copy' },
-                h('span', { id: labelId, className: 'yxpi-label' }, t('share')),
-                h('p', { id: descId, className: 'yxpi-desc' }, details)),
-              h('button', {
-                type: 'button',
-                role: 'switch',
-                className: 'yxpi-switch',
-                'aria-checked': checked,
-                'aria-labelledby': labelId,
-                'aria-describedby': descId,
-                disabled,
-                onClick: () => controller.toggleShareUsage(!checked),
-              }, h('span', { className: 'yxpi-thumb', 'aria-hidden': true }))),
+            h('div', { className: 'yxpi-card' },
+              h('div', { className: 'yxpi-row' },
+                h('div', { className: 'yxpi-copy' },
+                  h('div', { className: 'yxpi-label-row' },
+                    h('span', { id: codeLabelId, className: 'yxpi-label' }, t('codeMode')),
+                    showOnlyTag && h('span', { className: 'yxpi-tag' }, t('codeModeOnlyTag'))),
+                  h('p', { id: codeDescId, className: 'yxpi-desc' }, codeModeDetails)),
+                h('button', {
+                  type: 'button',
+                  role: 'switch',
+                  className: 'yxpi-switch',
+                  'aria-checked': codeModeChecked,
+                  'aria-labelledby': codeLabelId,
+                  'aria-describedby': codeDescId,
+                  disabled: codeModeDisabled,
+                  onClick: () => controller.toggleCodeMode(!codeModeChecked),
+                }, h('span', { className: 'yxpi-thumb', 'aria-hidden': true }))),
+              h('div', { className: 'yxpi-row' },
+                h('div', { className: 'yxpi-copy' },
+                  h('span', { id: shareLabelId, className: 'yxpi-label' }, t('share')),
+                  h('p', { id: shareDescId, className: 'yxpi-desc' }, shareDetails)),
+                h('button', {
+                  type: 'button',
+                  role: 'switch',
+                  className: 'yxpi-switch',
+                  'aria-checked': shareChecked,
+                  'aria-labelledby': shareLabelId,
+                  'aria-describedby': shareDescId,
+                  disabled: shareDisabled,
+                  onClick: () => controller.toggleShareUsage(!shareChecked),
+                }, h('span', { className: 'yxpi-thumb', 'aria-hidden': true })))),
             settingsError === 'save' && h('p', { role: 'alert', className: 'yxpi-error' }, t('error')))
         }
 

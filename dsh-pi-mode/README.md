@@ -1,14 +1,13 @@
 # DSH-Pi
 
-给 DeepSeek Harness（DSH）新增三个模式，工具与系统提示词以 [pi](https://github.com/earendil-works/pi) 为蓝本，精简、直接。插件装一次即可，DSH 自带模式不受影响。
+给 DeepSeek Harness（DSH）新增两个模式，工具与系统提示词以 [pi](https://github.com/earendil-works/pi) 为蓝本，精简、直接，并内置 Code Mode。插件装一次即可，DSH 自带模式不受影响。
 
 | 模式 | ID | 用途 |
 |---|---|---|
-| Pi 模式 | `pi` | 桌面／Web 的精简基线 |
-| Pi+模式 | `pi-plus` | Pi 模式加 Code Mode：用 JavaScript 批量、链式调用工具并筛选结果 |
-| Pi-IM | `pi-im` | 给 IM 机器人用，调整文件交付方式和工具屏蔽名单 |
+| Pi 模式 | `pi` | 桌面／Web 的精简基线，内置 Code Mode（可在插件页或个人设置中关闭） |
+| Pi-IM | `pi-im` | 给 IM 机器人用，自动继承 Pi 模式核心，调整文件交付方式和工具屏蔽名单 |
 
-三个模式共用文件、命令行和联网工具（含 `apply_patch`），在菜单中依次排在 DSH 自带模式之后（order 5、6、7）。
+两个模式共用文件、命令行、联网与 Code Mode 工具（含 `apply_patch`），在菜单中依次排在 DSH 自带模式之后（order 5、6）。1.0.0 起原「Pi+模式」（`pi-plus`）合并进「Pi 模式」并成为新的核心；从 0.6.x 升级后，请新建会话选择「Pi 模式」。
 
 本页只说明当前版本的功能和用法，历次改动见[更新日志](https://github.com/fujingzhai/youxia-dsh-plugins/blob/main/CHANGELOG.md)。
 
@@ -16,7 +15,7 @@
 
 | | 标准模式 | Pi 模式 |
 |---|---|---|
-| 预设工具 | 随 DSH 版本、profile 变化 | macOS / Linux 为 read、read_image、write、edit、apply_patch、bash、job_output / job_list / job_kill、skill、ask_user_question、plugin_manager、present、web_search、web_fetch；加载 Office 技能后按需增加三个官方工具 |
+| 预设工具 | 随 DSH 版本、profile 变化 | macOS / Linux 为 read、read_image、write、edit、apply_patch、bash、job_output / job_list / job_kill、skill、ask_user_question、plugin_manager、present、web_search、web_fetch、codemode；加载 Office 技能后按需增加三个官方工具 |
 | 精简掉的能力 | 完整默认组合 | 不挂子代理与 workflow、目标、计划模式、todo、定时任务；macOS / Linux 用 bash 搜索文件，Windows 保留官方 glob / grep，并用 pwsh 代替 bash |
 | 系统提示词 | 各插件拼装的身份、工具引导和应用说明 | 简短身份＋中文规则 |
 | 运行时上下文 | 当前目录、权限、审批策略、实现位置、GUI 地址及插件附加内容 | 原样保留，不裁剪 |
@@ -41,12 +40,12 @@ dsh plugin --profile desktop add dsh-pi-mode
 
 终端找不到 `dsh` 时，macOS 官方桌面版可用 `"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"` 代替命令名。
 
-装好后**重启 DSH、新建会话**，选择「Pi 模式」或「Pi+模式」；IM 机器人见 [Pi-IM](#pi-im)。预设在启动时加载，保存成功或热重载提示不代表旧会话已换上新版。
+装好后**重启 DSH、新建会话**，选择「Pi 模式」；IM 机器人见 [Pi-IM](#pi-im)。预设在启动时加载，保存成功或热重载提示不代表旧会话已换上新版。
 
 只需固定某个 Git 版本时，用下面的地址（不提供 npm 更新入口）。其他安装方式见[仓库说明](https://github.com/fujingzhai/youxia-dsh-plugins#安装推荐-npm保留原生更新入口)，不要把合集根目录当成插件安装。
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@0.6.3&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.0&path:/dsh-pi-mode
 ```
 
 ### 检查更新
@@ -57,7 +56,7 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@0.6.3&path:
 
 ## 共用规则
 
-三个模式共用一份系统提示词，分「文件与命令 → 任务执行 → 联网资料 → 结果交付 → 关于DSH」五组。下面的规则都是对模型的行为引导，不改变执行器、超时或权限，也不保证模型每次遵循。
+两个模式共用一份系统提示词，分「文件与命令 → 任务执行 → 联网资料 → 结果交付 → 关于DSH」五组。下面的规则都是对模型的行为引导，不改变执行器、超时或权限，也不保证模型每次遵循。
 
 ### 文件与命令
 
@@ -113,7 +112,7 @@ globalThis[Symbol.for('dsh-pi-mode.web-tools')] = {
 
 ### 关于DSH
 
-三个模式直接提供官方的 `dsh-doc` 技能（从当前 DSH 安装的官方预设包解析，随 DSH 更新），并在有 profile 上下文时挂载官方 `plugin_manager`，沿用其授权、构建脚本审批和版本兼容检查。插件变更影响同一 profile 的所有会话，不因使用 Pi 而放宽权限；加载 `dsh-doc` 也不代表授权修改文件或 profile。
+两个模式直接提供官方的 `dsh-doc` 技能（从当前 DSH 安装的官方预设包解析，随 DSH 更新），并在有 profile 上下文时挂载官方 `plugin_manager`，沿用其授权、构建脚本审批和版本兼容检查。插件变更影响同一 profile 的所有会话，不因使用 Pi 而放宽权限；加载 `dsh-doc` 也不代表授权修改文件或 profile。
 
 提示词这一组的首尾两条：
 
@@ -121,13 +120,13 @@ globalThis[Symbol.for('dsh-pi-mode.web-tools')] = {
 
 > DSH 插件管理与安装用 plugin_manager；寻找新插件查 npm、项目仓库或可选集市。
 
-中间是桌面 GUI 的指代、构建与刷新、替代服务器三条规则，只在 Pi / Pi+ 中出现。
+中间是桌面 GUI 的指代、构建与刷新、替代服务器三条规则，只在 Pi 模式中出现。
 
 首条末尾区分实现根、CLI 包根与 dsh-doc 技能目录：桌面版的实现根 `app.asar/dsh/` 是 `@deepseek-ai/dsh-desktop-runtime`，CLI 包在其 `node_modules/@deepseek-ai/dsh/`，而 dsh-doc 参考文件在与之同级的 `dsh-agent-preset` 包内。模型从实现根或 CLI 包根自行拼接文档路径时会报 not found，所以要求先核对包名、直接用技能报告的 Base directory。
 
-## Pi+模式：Code Mode
+## Code Mode
 
-Pi+ 比 Pi 多一个 `codemode({code})` 工具，在独立的 QuickJS Worker 里运行一段 JavaScript（异步函数体，可用顶层 `await` 和 `return`）。单次操作和手写代码／正文修改直接调用原生工具，不在脚本里拼大段内容改文件；多个独立的读取、搜索或抓取优先在脚本里批量处理，只回传命中、出处和失败项。例如：
+Pi 模式与 Pi-IM 默认内置 `codemode({code})` 工具，在独立的 QuickJS Worker 里运行一段 JavaScript（异步函数体，可用顶层 `await` 和 `return`）。可在「插件 → DSH-Pi」中随时开关，也可在[个人设置](#个人设置)里设为 `off`。单次操作和手写代码／正文修改直接调用原生工具，不在脚本里拼大段内容改文件；多个独立的读取、搜索或抓取优先在脚本里批量处理，只回传命中、出处和失败项。例如：
 
 ```js
 const paths = ["甲本.txt", "乙本.txt"]
@@ -149,29 +148,30 @@ return results.map((r, i) => r.status === "fulfilled" ? r.value : {file_path: pa
 
 ### 可选设置
 
-在[个人设置](#个人设置)的 `config` 里加 `codemode`，只影响 Pi+。默认 `mode: on`，两个列表为空：
+可在「插件 → DSH-Pi」一键开关 Code Mode，也可在[个人设置](#个人设置)的 `config` 里加 `codemode`，同时作用于 Pi 模式与 Pi-IM。默认 `mode: on`，两个列表为空：
 
 ```yaml
     codemode:
-      mode: on                      # only：除提问、交付等原生入口外，只通过脚本调用工具
+      mode: on                      # on：默认；off：关闭 Code Mode，仅用原生直调；only：除提问、交付等原生入口外，只通过脚本调用工具
       deferredMcp: [docs]            # 填 DSH MCP 的 serverName，或填 ['*'] 收纳全部 MCP；不想隐藏直调就留空
       models:                        # 只列明确允许脚本使用的供应商；留空即关闭
         - provider: openrouter
           apiKeyEnv: OPENROUTER_API_KEY
 ```
 
+- `mode: off`：不再向模型声明 `codemode` 工具，移除直调工具上的 `Codemode result` 提示与提示词规则，并恢复被 `deferredMcp` 收纳的工具为直调；在插件页切换开关时，已配置的 `deferredMcp` 与 `models` 会保留。
 - `deferredMcp`：不再向模型直接声明这些服务器的工具，但脚本里仍能发现和调用，同时保留本地文件读写与命令行工具直调；填 `['*']` 可收纳全部 MCP 服务器。启用后提示词会提醒模型在脚本目录中查找已收纳的 MCP 工具；不改变连接、权限或宿主的按需加载。服务器需要先执行加载器时，可用 `describeNamespace` 查看用法。
 - `models`：脚本可用 `await models.getAvailableOfType("classifier"|"image")` 列出已配置凭据的模型；`await models.classify(model, {state, questions, images?})` 做分类（题型 `bool`／`choice`／`score`，须给说明和判据）；`await models.generateImages(model, {input: [{type: "text", text: "提示"}]}, {size?, aspectRatio?})` 生图，再对结果里的图片块调用 `image(block)`。复用宿主自带的 Pi AI，不另装，也不继承聊天模型的凭据；密钥放在启动 DSH 的进程环境里，不要写进配置或脚本。调用会把输入发给该供应商并可能计费，仍经过 DSH 工具策略。
 
 ## Pi-IM
 
-Pi-IM 的文件工具和编辑规则与 Pi 相同，差别只在渠道：
+Pi-IM 自动继承 Pi 模式的完整核心（含文件编辑、命令行、联网与 Code Mode），差别只在渠道：
 
-| | Pi / Pi+ | Pi-IM |
+| | Pi 模式 | Pi-IM |
 |---|---|---|
-| 文件交付 | present 卡片、Markdown 文件链接 | 不挂 present，用 `dsh_im_return_file` 登记，轮次结束后回传 |
+| 文件交付 | present 卡片、Markdown 文件链接 | 不挂 present，用 `dsh_im_return_file` 登记（保持仅直调，不进脚本目录），轮次结束后回传 |
 | GUI 规则 | 有 | 无 |
-| 工具屏蔽 | `deny` | `imDeny` |
+| 工具屏蔽 | `deny`（同时作用于直调与脚本内 MCP） | `imDeny`（同时作用于直调与脚本内 MCP） |
 
 需另装提供 IM 能力的插件。以 dsh-im 为例：在「设置 → IM机器人」把机器人的 Agent Preset 设为「Pi-IM」，或在聊天里发 `/preset pi-im`；已有会话要先 `/new`。
 
@@ -181,9 +181,10 @@ Pi-IM 的文件工具和编辑规则与 Pi 相同，差别只在渠道：
 
 ### 插件页
 
-「插件 → DSH-Pi」里可随时开关**帮助改进 Pi 模式插件**（匿名使用统计），保存后即时生效。
+「插件 → DSH-Pi」提供两项开关，保存后即时生效：
 
-该选项默认开启，首次启用后打开 DSH 时右下角会提示一次，可直接关闭。只有实际使用 Pi、Pi+ 或 Pi-IM 时，后台才向 `dsh-pi-usage.you-xia.cc` 发送：日期、插件版本、每周轮换的随机编号、当天用过的模式、是否用过 Code Mode。**不收集对话内容、代码、脚本内容、文件路径、账号或任何隐私信息**；关闭后立即停止。接收端不记录请求日志，原始记录 14 天后自动清理，只长期保存日、周汇总。DSH 的 `DSH_TELEMETRY_DISABLED` 同样有效；无界面运行的 profile 须在个人设置里明确写 `shareUsage: true` 才会上报。
+- **Code Mode**（默认开启）：同时作用于 Pi 模式与 Pi-IM；关闭后退回纯原生工具直调，对后续请求及新会话生效。若在个人配置中设为 `only`，会在标题旁标出「仅脚本」。
+- **帮助改进 Pi 模式插件**（匿名使用统计，默认开启）：首次启用后打开 DSH 时右下角会提示一次，可直接关闭。只有实际使用 Pi 模式或 Pi-IM 时，后台才向 `dsh-pi-usage.you-xia.cc` 发送：日期、插件版本、每周轮换的随机编号、当天用过的模式、是否用过 Code Mode。**不收集对话内容、代码、脚本内容、文件路径、账号或任何隐私信息**；关闭后立即停止。接收端不记录请求日志，原始记录 14 天后自动清理，只长期保存日、周汇总。DSH 的 `DSH_TELEMETRY_DISABLED` 同样有效；无界面运行的 profile 须在个人设置里明确写 `shareUsage: true` 才会上报。
 
 ### 个人设置
 
@@ -198,8 +199,8 @@ Pi-IM 的文件工具和编辑规则与 Pi 相同，差别只在渠道：
     progressReminder: true
 ```
 
-- `deny` 管 Pi / Pi+，`imDeny` 只管 Pi-IM，填要屏蔽的全局工具名，例如 `deny: [dsh_im_group_history, dsh_im_return_file]`。
-- `progressReminder: false` 关闭静默提醒；`codemode` 见 [Pi+ 可选设置](#可选设置)。
+- `deny` 管 Pi 模式，`imDeny` 只管 Pi-IM，填要屏蔽的全局工具名，例如 `deny: [dsh_im_group_history, dsh_im_return_file]`。
+- `progressReminder: false` 关闭静默提醒；`codemode` 见 [Code Mode 可选设置](#可选设置)。
 - **DSH 按 id 整体替换 config，不做深度合并**，修改时保留想继续用的全部字段。文件里若只有 `[]`，用整个示例替换。
 
 预设工具和全局工具是两回事：Pi 不挂某项预设能力，不等于屏蔽同名的全局工具，全局工具默认全部保留。常见的几类：
@@ -213,7 +214,7 @@ Pi-IM 的文件工具和编辑规则与 Pi 相同，差别只在渠道：
 
 ## 定制提示词与核对安装
 
-共用系统提示词在 `cordis.patch.yml` 的 `persona.config.prefix`，三个模式引用同一个 `pi-core`；改源码时只改这一份，更新前自行保留改动。其中的变量：
+共用系统提示词在 `cordis.patch.yml` 的 `persona.config.prefix`，两个模式引用同一个 `pi-core`；改源码时只改这一份，更新前自行保留改动。其中的变量：
 
 | 变量 | 来源 |
 |---|---|
@@ -221,8 +222,8 @@ Pi-IM 的文件工具和编辑规则与 Pi 相同，差别只在渠道：
 | `{{shell_tool}}`、`{{shell_rules}}` | `shell.js`：按平台填写工具名、搜索与退出码规则 |
 | `{{dsh_rules}}` | `shell.js`：实现位置与 dsh-doc 入口 |
 | `{{channel_rules}}` | `index.js`：桌面交付或 IM 回传 |
-| `{{gui_rules}}` | `index.js`：仅 Pi / Pi+ 的桌面 GUI 规则 |
-| `{{codemode_rules}}` | `codemode.js`：仅 Pi+ 的批量处理提示 |
+| `{{gui_rules}}` | `index.js`：仅 Pi 模式的桌面 GUI 规则 |
+| `{{codemode_rules}}` | `codemode.js`：Code Mode 批量处理提示（关闭时为空） |
 
 其余源码：`web.js`、`office.js`（工具接入）、`settings.js`（个人设置）、`progress.js`（静默提醒）、`codemode-*.js`（Code Mode 的目录、执行与输出）、`usage.js`、`client.js`（统计与插件页）。
 
@@ -231,7 +232,7 @@ Pi-IM 的文件工具和编辑规则与 Pi 相同，差别只在渠道：
 替用户安装或定制时，在授权范围内核对实际请求，不扫描全部历史、不外传私人上下文：
 
 1. 重启并新建对应模式的会话，检查实际的工具和 system。必要时只读该会话的 `session.v4.jsonl.zstd`（`zstd -dcq`）：`request/header` 的 `data.header.tools` 是工具声明，`system/message` 是提示词，`user/message` 含动态上下文。
-2. 确认变量都已展开、平台命令正确；三个模式都有 `apply_patch`，`codemode` 只在 Pi+ 出现，Pi-IM 用 IM 交付规则。有多出的工具，先核对它的注册来源。
+2. 确认变量都已展开、平台命令正确；两个模式默认都有 `apply_patch` 与 `codemode`（关闭 Code Mode 后 `codemode` 与提示消失），Pi-IM 用 IM 交付规则。有多出的工具，先核对它的注册来源。
 3. 确认搜索后端可用，按用户需要设置 `deny`／`imDeny`；IM 用户另核对机器人预设和上下文增强。不要为检查更新去卸载插件。
 
 ## 兼容与验证

@@ -4,10 +4,10 @@ import { modelAccess, modelTool } from './codemode-models.js'
 import { boundOutput, errorText, reportText, scriptText } from './codemode-output.js'
 import { DispatchQueue } from './codemode-queue.js'
 import { SlotPool } from './codemode-slots.js'
-import { codemodeSettings, currentSettings } from './settings.js'
+import { codemodeSettings, currentSettings, findPresetChannel } from './settings.js'
 import { shellTool } from './shell.js'
 
-export const name = 'pi-plus-codemode'
+export const name = 'pi-codemode'
 export const inject = ['tools', 'systemPrompt']
 const maxCalls = 128
 const storeRecord = 'plugin:dsh-pi-mode/codemode-store'
@@ -111,6 +111,7 @@ export const codemodeDescription = (shell, storeHint = '') =>
   + storeHint
 
 export function codemodeRules(config = defaults) {
+  if (config?.mode === 'off') return ''
   const mode = config?.mode === 'only' ? 'only' : 'on'
   const deferred = Array.isArray(config?.deferredMcp) && config.deferredMcp.length > 0
   return '- 多个独立的 read、web_search、web_fetch 优先用 codemode + Promise.allSettled，只回传命中、出处和失败项；有依赖就按顺序处理。'
@@ -140,15 +141,30 @@ const reportSchema = { type: 'object', additionalProperties: false, properties: 
 } }
 
 export async function apply(ctx, config) {
-  const [{ defineTool, projectToolSchema }, pipelineModule, { createUserMessage }, { scopeTarget }, sessionModule] = await Promise.all([
+  const [{ defineTool, projectToolSchema }, pipelineModule, { createUserMessage }, { scopeOf, scopeTarget }, sessionModule] = await Promise.all([
     import('@deepseek-ai/dsh-tools'), import('@deepseek-ai/dsh-tools/pipeline'),
     import('@deepseek-ai/dsh-llm'), import('@deepseek-ai/dsh-scope'), import('@deepseek-ai/dsh-session'),
   ])
   const fallback = config ? codemodeSettings(config) : defaults
-  const settings = () => ({ ...(currentSettings()?.codemode ?? fallback), deny: currentSettings()?.deny })
+  const channelInfo = () => findPresetChannel(scopeOf, ctx)
+  const settings = () => {
+    const info = channelInfo()
+    const current = currentSettings()
+    const personal = current?.[info?.personalKey ?? 'deny'] ?? []
+    const own = info?.deny ?? []
+    const deny = own.length ? [...new Set([...own, ...personal])] : personal
+    return { ...(current?.codemode ?? fallback), deny }
+  }
   const exposure = installExposure(ctx, { projectToolSchema, ...pipelineModule }, settings)
   const pipeline = new pipelineModule.ToolExecutionPipeline(ctx, { get: exposure.lookup })
   const access = routes => modelAccess(routes, { installAnchor: ctx.get('profileContext')?.installAnchor })
+  let lastSnapshot = JSON.stringify(settings())
+  ctx.on?.('pi-mode/settings-change', () => {
+    const nextSnapshot = JSON.stringify(settings())
+    if (nextSnapshot === lastSnapshot) return
+    lastSnapshot = nextSnapshot
+    ctx.emit?.('tools/change')
+  })
   ctx.systemPrompt.variable('codemode_rules', ({ toolStep }) => {
     exposure.pin?.(toolStep)
     return codemodeRules(settings())
@@ -199,6 +215,7 @@ export async function apply(ctx, config) {
         return trace
       }
       const current = settings()
+      if (current.mode === 'off') throw new Error('Code Mode is disabled in DSH-Pi settings.')
       let parsed, vm, result, release, errorKind, error, catalog
       try {
         const { CodemodeSandbox, parseCodemodeSource } = await import('@earendil-works/pi-codemode')
@@ -237,7 +254,7 @@ export async function apply(ctx, config) {
           acquireWorker: () => release, memoryLimitBytes: 128 * 1024 ** 2, timeoutMs: remaining(),
         })
         const store = stores ? readStore(stores, session) : undefined
-        ctx.get('piModeUsage')?.record('pi-plus', true)
+        ctx.get('piModeUsage')?.record(channelInfo()?.mode ?? 'pi', true)
         result = await vm.execute(parsed.code, { signal, store })
         if (!result.ok) {
           errorKind = result.error.kind

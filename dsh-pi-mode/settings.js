@@ -6,20 +6,43 @@
  *     config:
  *       deny: [要在 Pi 模式里屏蔽的全局工具名, ...]
  *       imDeny: [要在 Pi-IM 里屏蔽的全局工具名, ...]
- *       codemode: { mode: on } # Pi+ 可选 only、deferredMcp、models；详见 README
+ *       codemode: { mode: on } # 同时作用于 Pi 与 Pi-IM；可选 on / only / off、deferredMcp、models；详见 README
  *       progressReminder: false # 可选：关闭内置的低频静默提醒，默认开启
  *       shareUsage: false       # 可选：关闭匿名使用统计，默认开启
  *
- * 预设里的全局工具屏蔽（index.js）随这里的名单变化更新，改完无需重启。
- * DSH 的用户补丁按 id 整体替换配置、不做深度合并，所以个人名单放在这个顶层条目，而不是预设内部那一行。
+ * 预设里的全局工具屏蔽（index.js）与 Code Mode 暴露策略随这里的设置变化更新，改完无需重启。
+ * DSH 的用户补丁按 id 整体替换配置、不做深度合并，所以个人设置放在这个顶层条目，而不是预设内部那一行。
  */
 export const name = 'pi-mode-settings'
 
 const KEY = Symbol.for('dsh-pi-mode.settings')
+const CHANNELS = Symbol.for('dsh-pi-mode.channels')
 
 const names = list => Object.freeze(Array.isArray(list) ? list.filter(item => typeof item === 'string' && item !== '') : [])
+const channels = () => (globalThis[CHANNELS] ??= new Set())
 
 export const currentSettings = () => globalThis[KEY]
+
+export function registerPresetChannel(ctx, info) {
+  const entry = Object.freeze({ ctx, ...info })
+  channels().add(entry)
+  ctx.effect(() => () => { channels().delete(entry) })
+}
+
+export function findPresetChannel(scopeOf, ctx) {
+  const list = globalThis[CHANNELS]
+  if (!list?.size) return undefined
+  const target = typeof scopeOf === 'function' ? scopeOf(ctx) : undefined
+  if (target !== undefined) {
+    for (const entry of list) {
+      if (scopeOf(entry.ctx) === target) return entry
+    }
+  }
+  for (const entry of list) {
+    if (entry.ctx === ctx) return entry
+  }
+  return undefined
+}
 
 export function codemodeSettings(input) {
   const providers = new Map()
@@ -30,7 +53,7 @@ export function codemodeSettings(input) {
     }
   }
   return Object.freeze({
-    mode: input?.mode === 'only' ? 'only' : 'on',
+    mode: input?.mode === 'only' ? 'only' : input?.mode === 'off' ? 'off' : 'on',
     deferredMcp: Object.freeze([...new Set(input?.deferredMcp === '*' ? ['*'] : names(input?.deferredMcp))]
       .filter(name => name === '*' || /^[A-Za-z0-9_-]{1,32}$/.test(name))),
     models: Object.freeze([...providers.values()]),
@@ -48,7 +71,10 @@ export function apply(ctx, config) {
     get edit() {
       const editor = ctx.get?.('configEditor')
       const entry = editor?.entries?.().find(row => row.options.id === 'pi-mode-settings' && row.options.name === 'dsh-pi-mode/settings.js')
-      return entry && (change => editor.edit(entry, current => ({ ...current, ...change })))
+      return entry && (change => editor.edit(entry, current => {
+        const base = current && typeof current === 'object' ? current : {}
+        return typeof change === 'function' ? change(base) : { ...base, ...change }
+      }))
     },
   })
   ctx.effect(() => {

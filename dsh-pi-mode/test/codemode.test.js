@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { apply as applyChannel } from '../index.js'
 import { apply, bareToolHint, codemodeDescription, codemodeRules } from '../codemode.js'
 import { hintedDescription, isScriptOnly, mcpNamespace } from '../codemode-catalog.js'
 import { modelTool } from '../codemode-models.js'
-import { codemodeSettings } from '../settings.js'
+import { apply as applySettings, codemodeSettings } from '../settings.js'
 import * as fileTools from '../files.js'
 
 test('DSH-Pi 插件列表显示名和导出的本地化文件', () => {
@@ -63,7 +64,7 @@ test('直调文件编辑工具不追加 Codemode result 诱导后缀，脚本目
   }
 })
 
-test('Pi+ 提示词划清原生改文件边界，并在启用 deferredMcp 时提示脚本目录', () => {
+test('Code Mode 提示词划清原生改文件边界，支持 off 关闭与 deferredMcp 提示', () => {
   const normal = codemodeRules(codemodeSettings())
   assert.match(normal, /手写代码／正文修改直接调用原生工具，不在脚本里拼大段内容改文件/)
   assert.doesNotMatch(normal, /已收纳的 MCP 工具/)
@@ -75,6 +76,13 @@ test('Pi+ 提示词划清原生改文件边界，并在启用 deferredMcp 时提
   const only = codemodeRules(codemodeSettings({ mode: 'only', deferredMcp: ['*'] }))
   assert.match(only, /除独立声明的工具外，用脚本的工具目录查找和调用/)
   assert.doesNotMatch(only, /不在脚本里拼大段内容改文件/)
+
+  const off = codemodeSettings({ mode: 'off', deferredMcp: ['*'] })
+  assert.equal(off.mode, 'off')
+  assert.equal(codemodeRules(off), '')
+  assert.equal(isScriptOnly('read', off), false)
+  assert.equal(isScriptOnly('mcp__docs__find', off), false)
+  assert.equal(isScriptOnly(modelTool, off), false)
 })
 
 test('裸用目录里的工具名时，报错提示改用 tools.<name>', () => {
@@ -85,7 +93,7 @@ test('裸用目录里的工具名时，报错提示改用 tools.<name>', () => {
   assert.equal(bareToolHint('ReferenceError: read is not defined', undefined), '')
 })
 
-test('Pi+ Code Mode 在真实 DSH 步骤中执行、筛选与取消', { skip: process.env.DSH_PI_CODEMODE_TEST !== '1', timeout: 30_000 }, async t => {
+test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔离', { skip: process.env.DSH_PI_CODEMODE_TEST !== '1', timeout: 30_000 }, async t => {
   const { Context } = await import('@deepseek-ai/cordis')
   const { defineTool } = await import('@deepseek-ai/dsh-tools')
   const { ToolStep, AgentToolRegistry } = await import('@deepseek-ai/dsh-tools/pipeline')
@@ -360,10 +368,97 @@ test('Pi+ Code Mode 在真实 DSH 步骤中执行、筛选与取消', { skip: pr
         assert.equal((await run('return load("hits")[0].line')).value.output, '42')
       } finally { await restored.dispose() }
 
-      const fresh = await root.agents.create({ sessionId: 'pi-plus-new', agentOptions: agent.options, setup: apply })
+      const fresh = await root.agents.create({ sessionId: 'pi-new', agentOptions: agent.options, setup: apply })
       try {
         assert.equal((await run('return load("hits") === undefined', undefined, fresh.agent)).value.output, 'true')
       } finally { await fresh.dispose() }
+    })
+    await t.test('Code Mode 支持 off 关闭与实时切换，且 Pi-IM 独立使用 imDeny、保留直调回传并按 pi-im 上报统计', async () => {
+      const signal = new AbortController().signal
+      const recorded = []
+      root.provide('piModeUsage', { record: (mode, used) => recorded.push({ mode, used }) })
+      for (const name of ['dsh_im_return_file', 'im_only_tool', 'desktop_only_tool', 'mcp__im_only__ping', 'mcp__desk_only__ping']) {
+        root.tools.register(defineTool({ name, description: name, parameters: {}, output, execute: () => name }))
+      }
+      const directDecls = async target => {
+        const selected = await admission(target, signal)
+        try {
+          if (modern) return selected.toolStep.declarations
+          return (await target.ctx.systemPrompt.assemble({ scope: target, toolSet: selected.toolSet })).tools
+        } finally { selected.toolSet?.dispose() }
+      }
+      const desktopHandle = await root.agents.create({
+        sessionId: 'pi-desktop-channel',
+        agentOptions: agent.options,
+        async setup(ctx) {
+          applyChannel(ctx, { channel: 'desktop', deny: [] })
+          await apply(ctx)
+        },
+      })
+      const imHandle = await root.agents.create({
+        sessionId: 'pi-im-channel',
+        agentOptions: agent.options,
+        async setup(ctx) {
+          applyChannel(ctx, { channel: 'im', deny: [] })
+          await apply(ctx)
+        },
+      })
+      let settingsFiber
+      const mountSettings = async cfg => {
+        if (settingsFiber) await settingsFiber.dispose()
+        settingsFiber = root.plugin(applySettings, cfg)
+      }
+      try {
+        await mountSettings({
+          deny: ['im_only_tool', 'mcp__im_only__ping'],
+          imDeny: ['desktop_only_tool', 'mcp__desk_only__ping'],
+          codemode: { mode: 'on', deferredMcp: ['*'] },
+        })
+        const deskTools = JSON.parse((await run('return ALL_TOOLS.map(t => t.name)', signal, desktopHandle.agent)).value.output)
+        const imTools = JSON.parse((await run('return ALL_TOOLS.map(t => t.name)', signal, imHandle.agent)).value.output)
+        assert(deskTools.includes('desktop_only_tool') && deskTools.includes('mcp__desk_only__ping'))
+        assert(!deskTools.includes('im_only_tool') && !deskTools.includes('mcp__im_only__ping'))
+        assert(imTools.includes('im_only_tool') && imTools.includes('mcp__im_only__ping'))
+        assert(!imTools.includes('desktop_only_tool') && !imTools.includes('mcp__desk_only__ping'))
+        assert(!imTools.includes('dsh_im_return_file'), 'Pi-IM 的 dsh_im_return_file 应保持仅直调，不进脚本目录')
+        assert.deepEqual(recorded, [{ mode: 'pi', used: true }, { mode: 'pi-im', used: true }])
+
+        // Pi-IM 在 only 模式下仍保留 dsh_im_return_file 直调
+        await mountSettings({
+          deny: ['im_only_tool'],
+          imDeny: ['desktop_only_tool'],
+          codemode: { mode: 'only' },
+        })
+        const imOnlyNames = (await directDecls(imHandle.agent)).map(d => d.name)
+        assert(imOnlyNames.includes('codemode') && imOnlyNames.includes('dsh_im_return_file'))
+        assert(!imOnlyNames.includes('read'))
+
+        // 关闭 Code Mode：即时隐藏 codemode、去掉 Codemode result 提示、恢复被 deferredMcp 收纳的 MCP 工具、拒绝执行
+        await mountSettings({
+          deny: ['im_only_tool', 'mcp__im_only__ping'],
+          imDeny: ['desktop_only_tool', 'mcp__desk_only__ping'],
+          codemode: { mode: 'off', deferredMcp: ['*'] },
+        })
+        const imOffDecls = await directDecls(imHandle.agent)
+        const imOffMap = new Map(imOffDecls.map(d => [d.name, d.description]))
+        assert(!imOffMap.has('codemode'), '关闭后不得再向模型声明 codemode')
+        assert(imOffMap.has('mcp__im_only__ping'), '关闭后原被 deferredMcp 收纳的工具应恢复直调')
+        assert(!imOffMap.has('mcp__desk_only__ping'), '关闭后 imDeny 里的 MCP 工具仍保持屏蔽')
+        assert.doesNotMatch(imOffMap.get('read') ?? '', /Codemode result:/)
+        assert((await run('return 1', signal, imHandle.agent)).isError)
+
+        // 重新打开 Code Mode：立即恢复
+        await mountSettings({
+          deny: ['im_only_tool', 'mcp__im_only__ping'],
+          imDeny: ['desktop_only_tool', 'mcp__desk_only__ping'],
+          codemode: { mode: 'on' },
+        })
+        assert.equal((await run('return await tools.im_only_tool({})', signal, imHandle.agent)).value.output, 'im_only_tool')
+      } finally {
+        if (settingsFiber) await settingsFiber.dispose()
+        await desktopHandle.dispose()
+        await imHandle.dispose()
+      }
     })
   } finally { await handle?.dispose(); await root.fiber.dispose() }
 })

@@ -14,7 +14,7 @@ export function mcpNamespace(name, servers = []) {
 }
 
 export function isScriptOnly(name, settings) {
-  if (!isCallable(name)) return false
+  if (!isCallable(name) || settings?.mode === 'off') return false
   if (name === modelTool || settings.mode === 'only') return true
   if (name.endsWith('__load_tools')) return false
   const deferred = settings.deferredMcp ?? []

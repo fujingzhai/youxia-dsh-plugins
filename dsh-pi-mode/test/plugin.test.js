@@ -4,7 +4,7 @@ import test from 'node:test'
 import { apply } from '../index.js'
 import { apply as applyShell, dshRules, shellRules, shellTool } from '../shell.js'
 import { apply as applyWeb } from '../web.js'
-import { apply as applySettings } from '../settings.js'
+import { apply as applySettings, findPresetChannel } from '../settings.js'
 import { FILE_RULES } from '../files.js'
 
 function mask(config, globals = []) {
@@ -185,11 +185,29 @@ test('组合补丁保持通用默认值，不带 IM 定制名单', () => {
   assert(patch.includes("process.platform !== 'win32'"))
 })
 
-test('Pi-IM 原样引用 Pi 模式的 pi-core，只另带自己的 channel 行', () => {
+test('desktop 与 im 登记各自预设渠道元数据，卸载后清理', () => {
+  const desktop = mask({ channel: 'desktop', deny: ['preset_a'] })
+  const im = mask({ channel: 'im', deny: ['preset_b'] })
+  assert.deepEqual(findPresetChannel(undefined, desktop.ctx), {
+    ctx: desktop.ctx, channel: 'desktop', mode: 'pi', personalKey: 'deny', deny: ['preset_a'],
+  })
+  assert.deepEqual(findPresetChannel(undefined, im.ctx), {
+    ctx: im.ctx, channel: 'im', mode: 'pi-im', personalKey: 'imDeny', deny: ['preset_b'],
+  })
+  const scopeOf = ctx => ctx === desktop.ctx ? 'scope-desktop' : ctx === im.ctx ? 'scope-im' : undefined
+  assert.equal(findPresetChannel(scopeOf, desktop.ctx).personalKey, 'deny')
+  assert.equal(findPresetChannel(scopeOf, im.ctx).personalKey, 'imDeny')
+  desktop.dispose()
+  im.dispose()
+  assert.equal(findPresetChannel(undefined, desktop.ctx), undefined)
+  assert.equal(findPresetChannel(undefined, im.ctx), undefined)
+})
+
+test('Pi-IM 原样引用 Pi 模式的 pi-core（含 codemode），只另带自己的 channel 行', () => {
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-  const [pi, remainder] = patch.split(/- id: preset-pi-im\r?\n/)
-  const [im] = remainder.split(/- id: preset-pi-plus\r?\n/)
+  const [pi, im] = patch.split(/- id: preset-pi-im\r?\n/)
   assert(im, '缺少 preset-pi-im')
+  assert.doesNotMatch(patch, /preset-pi-plus|id: pi-plus|Pi\+模式/)
   assert.match(pi, /- &pi-core\r?\n\s+id: pi-core/)
   assert.match(im, /plugins:\r?\n(\s+#.*\r?\n)*\s+- \*pi-core\r?\n/)
   assert.match(pi, /channel: desktop/)
@@ -199,15 +217,13 @@ test('Pi-IM 原样引用 Pi 模式的 pi-core，只另带自己的 channel 行',
   assert.equal((body.match(/\{\{channel_rules\}\}/g) ?? []).length, 1, '提示词里只引用一次')
 })
 
-test('官方插件管理工具只在共用核心注册一次，三个预设共用且不重复授权说明', () => {
+test('官方插件管理工具只在共用核心注册一次，两个预设共用且不重复授权说明', () => {
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-  const [base, remainder] = patch.split(/- id: preset-pi-im\r?\n/)
-  const [im, plus] = remainder.split(/- id: preset-pi-plus\r?\n/)
+  const [base, im] = patch.split(/- id: preset-pi-im\r?\n/)
   const core = base.split(/^ {10}- id: usage$/m)[0]
   assert.match(core, /- id: tool-plugin-manager\r?\n\s+name: '@deepseek-ai\/dsh-plugin-manager\/tools'\r?\n\s+disabled: !!js "!ctx\.get\('profileContext'\)"/)
   assert.equal((patch.match(/- id: tool-plugin-manager\r?\n/g) ?? []).length, 1)
   assert.match(im, /- \*pi-core\r?\n/)
-  assert.match(plus, /- \*pi-core\r?\n/)
   const prefix = core.match(/prefix: \|-\r?\n([\s\S]*?)(?=\r?\n {14}- id: agent-instructions)/)?.[1]
   assert(prefix, '缺少共用核心提示词')
   assert.equal((prefix.match(/plugin_manager/g) ?? []).length, 1)
@@ -235,7 +251,7 @@ test('共用技能目录从当前安装包解析，提供官方 dsh-doc 而不�
   assert.doesNotMatch(patch, /\/Users\/|\.agents\/skills|\.dsh\/skills|cordis-plugin-development/)
 })
 
-test('三个模式只在自己的技能行排除官方推荐技能，不靠工具屏蔽名单', () => {
+test('两个模式只在自己的技能行排除官方推荐技能，不靠工具屏蔽名单', () => {
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   const core = patch.split(/^ {10}- id: usage$/m)[0]
   assert.match(core, /- id: tool-skill\r?\n\s+name: '@deepseek-ai\/dsh-tool-skill'\r?\n\s+config:\r?\n\s+excludedSkills: \[official-plugins, personalized-pages\]/)
@@ -243,15 +259,13 @@ test('三个模式只在自己的技能行排除官方推荐技能，不靠工�
   assert.doesNotMatch(patch, /- (official-plugins|personalized-pages)\r?\n/)
 })
 
-test('三个模式共用官方按需 Office 工具，不复制工具、技能或宿主引擎', () => {
+test('两个模式共用官方按需 Office 工具，不复制工具、技能或宿主引擎', () => {
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-  const [base, remainder] = patch.split(/- id: preset-pi-im\r?\n/)
-  const [im, plus] = remainder.split(/- id: preset-pi-plus\r?\n/)
+  const [base, im] = patch.split(/- id: preset-pi-im\r?\n/)
   const core = base.split(/^ {10}- id: usage$/m)[0]
   assert.match(core, /- id: tool-skill\r?\n\s+name: '@deepseek-ai\/dsh-tool-skill'[\s\S]*?- id: tool-document\r?\n\s+name: 'dsh-pi-mode\/office\.js'/)
   assert.equal((patch.match(/- id: tool-document\r?\n/g) ?? []).length, 1)
   assert.match(im, /- \*pi-core\r?\n/)
-  assert.match(plus, /- \*pi-core\r?\n/)
   const prefix = core.match(/prefix: \|-\r?\n([\s\S]*?)(?=\r?\n {14}- id: agent-instructions)/)?.[1]
   assert.doesNotMatch(prefix, /(?:office|document)_(?:render|convert|recalculate)|LibreOffice/)
   assert.doesNotMatch(patch, /name: '@deepseek-ai\/dsh-(?:office-kit|skill-office)'/)
@@ -348,8 +362,7 @@ test('联网规矩合并到共用核心，不受旧 web_rules hook 影响', () =
 
 test('桌面交付保留结果、成品、链接与 GUI 边界，Pi-IM 不带桌面规则', () => {
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-  const [desktop, rest] = patch.split(/- id: preset-pi-im\r?\n/)
-  const [im] = rest.split(/- id: preset-pi-plus\r?\n/)
+  const [desktop, im] = patch.split(/- id: preset-pi-im\r?\n/)
   for (const phrase of [
     '优先在最终回复直接展示主要结果并简述', '图片、Office 文档、表格、幻灯片等完整成品',
     '支持卡片的宿主可预览、打开', '勿仅为列改动源码调用 present', '勿为确认 diff 视图是否出现而运行命令',
@@ -464,22 +477,19 @@ test('glob/grep 与提示词变量随系统开关，两边不混用', () => {
   assert.equal((body.match(/\{\{shell_rules\}\}/g) ?? []).length, 1, '提示词里只引用一次')
 })
 
-test('文件工具在三个预设共用的核心内，Pi+ 独有 codemode', () => {
+test('文件工具与 codemode 均在共用核心内，Pi 与 Pi-IM 自动继承且不再有独立 Pi+', () => {
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-  const [pi, remainder] = patch.split(/- id: preset-pi-im\r?\n/)
-  const [im, plus] = remainder.split(/- id: preset-pi-plus\r?\n/)
+  const [pi, im] = patch.split(/- id: preset-pi-im\r?\n/)
   const core = pi.split(/^ {10}- id: usage$/m)[0]
   assert.match(core, /^ {14}- id: file-rules\r?\n {16}name: 'dsh-pi-mode\/files\.js'$/m)
+  assert.match(core, /^ {14}- id: codemode\r?\n {16}name: 'dsh-pi-mode\/codemode\.js'$/m)
   assert.equal((patch.match(/- id: file-rules\r?\n/g) ?? []).length, 1)
-  assert.equal((patch.match(/\{\{file_rules\}\}/g) ?? []).length, 1)
+  assert.equal((patch.match(/- id: codemode\r?\n/g) ?? []).length, 1)
+  const body = patch.split(/\r?\n/).filter(line => !/^\s*#/.test(line)).join('\n')
+  assert.equal((body.match(/\{\{file_rules\}\}/g) ?? []).length, 1)
+  assert.equal((body.match(/\{\{codemode_rules\}\}/g) ?? []).length, 1)
   assert.match(im, /- \*pi-core\r?\n/)
-  assert.match(plus, /id: pi-plus\r?\n\s+name: Pi\+模式/)
-  assert.match(plus, /plugins:\r?\n\s+- \*pi-core/)
-  assert.match(plus, /- \*pi-present\r?\n\s+- id: channel/)
-  assert.match(plus, /codemode: true\r?\n\s+rules: \*pi-desktop-rules\r?\n\s+guiRules: \*pi-desktop-gui/)
-  assert.doesNotMatch(pi + im, /codemode: true/)
-  assert.match(plus, /name: dsh-pi-mode\/codemode\.js/)
-  assert.doesNotMatch(pi + im, /name: dsh-pi-mode\/codemode\.js/)
+  assert.doesNotMatch(patch, /preset-pi-plus|id: pi-plus|Pi\+模式|codemode: true/)
 })
 
 test('共用文件规则包含修改前读取、补丁预检及失败后的恢复', () => {
@@ -494,14 +504,14 @@ test('共用文件规则包含修改前读取、补丁预检及失败后的恢�
   assert.doesNotMatch(FILE_RULES, /codemode/)
 })
 
-test('模式菜单顺序固定：order 5 / 6 / 7，Pi-IM 最后，且不与 DSH 内置值 1–4 相同', () => {
+test('模式菜单顺序固定：order 5 / 6，Pi-IM 最后，且不与 DSH 内置值 1–4 相同', () => {
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   const body = patch.split(/\r?\n/).filter(line => !/^\s*#/.test(line)).join('\n')
   const orders = new Map()
   for (const [, id, order] of body.matchAll(/^\s+id: (pi(?:-im|-plus)?)\r?\n(?:.*\r?\n)*?\s+order: (\d+)/gm)) {
     orders.set(id, Number(order))
   }
-  assert.deepEqual([...orders.entries()], [['pi', 5], ['pi-im', 7], ['pi-plus', 6]])
+  assert.deepEqual([...orders.entries()], [['pi', 5], ['pi-im', 6]])
   // DSH 内置预设占用 1–4（standard / ptc / minimal / cordis）；同值会被 id 字典序打散。
   for (const order of orders.values()) assert(order > 4, 'order 须大于内置最大值 4，避免与其他预设同值')
 })

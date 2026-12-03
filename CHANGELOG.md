@@ -4,6 +4,14 @@
 
 ## 2026-12-03
 
+### dsh-pi-mode 1.0.0
+
+- **架构精简：合并 Pi 与 Pi+，Code Mode 成为新的核心**：移除旧的纯 Pi 基线与独立的「Pi+模式」（`pi-plus`），将 Code Mode（工具、暴露控制与提示词规则）并入公共核心 `*pi-core`，直接取代成为新版「Pi 模式」（ID 仍为 `pi`，`order: 5`）。从 0.6.x 升级且此前使用 `pi-plus` 的用户，更新并重启后新建会话选择「Pi 模式」即可。
+- **Pi-IM 自动继承新核心**：保留「Pi-IM」（`pi-im`，`order` 顺移为 `6`），通过复用 `*pi-core` 自动获得 Code Mode；与桌面版 Pi 的差异继续只留在渠道层（无 `present` 与 GUI 规则、交付走 `dsh_im_return_file` 且保持仅直调）。补齐按预设作用域区分渠道元数据，确保 `Pi-IM` 在 Code Mode 下严格遵循 `imDeny`（而非桌面 `deny`）并按 `pi-im` 上报使用统计，与桌面端互不串线。
+- **插件页新增 Code Mode 开关与 `mode: off`**：在「插件 → DSH-Pi」设置卡片首位新增 **Code Mode** 开关（默认开启，同时作用于 Pi 模式与 Pi-IM，独立乐观更新且保留配置中已有的 `deferredMcp` 与 `models`；若在个人配置中设为 `only` 则显示「仅脚本」标记）。关闭后不再向模型声明 `codemode`、去掉直调工具上的 `Codemode result` 提示及规则，并恢复被 `deferredMcp` 收纳的工具为直调，对后续请求生效，无需重启。
+- **统计接收端同步兼容**：匿名统计客户端与 Worker 放开对 `pi`、`pi-im` 上报 `codeMode: true` 的支持，同时保留对 0.6.x 及更早客户端 `pi-plus` 上报的兼容。最低 DSH 版本仍为 `>=0.2.2-rc.2`。
+- 在 macOS 上通过全套离线单测、DSH 0.2.3-alpha.3 真实管线集成测试（含 Pi 与 Pi-IM 并发隔离、Code Mode 实时开关及 `imDeny` 验证）及隔离 profile 完整预设加载核验；未做 Windows／Linux 与实际界面渲染实测。
+
 ### dsh-session-history 0.5.1
 
 - **修复插件页点击「收录」勾选时「建软链」等无关按钮跟着瞬间闪烁／抖动的问题**：原面板所有操作共用单个全局 `pending` 态并绑定 `disabled: !!pending`，点击「收录」会使全页按钮在请求往返的几十毫秒内同时置灰再恢复；同时 `<Settings>` 以全量 `JSON.stringify(data.config)` 作为 React `key`，切换 `agents` 收录状态会连带卸载重建整个设置区域并清掉未保存草稿。
