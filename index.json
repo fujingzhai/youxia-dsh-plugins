@@ -224,8 +224,8 @@
         "zh": "设置菜单"
       },
       "description": {
-        "en": "Reorder the DSH settings menu and choose its icons.",
-        "zh": "调整 DSH 设置菜单的顺序和图标。"
+        "en": "Reorder or rename DSH settings menu items and choose their icons.",
+        "zh": "调整 DSH 设置菜单的顺序、名称和图标。"
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgZmlsbD0ibm9uZSI+CiAgPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMjgiIGZpbGw9IiM3QzNBRUQiLz4KICA8ZyBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj4KICAgIDxwYXRoIGQ9Ik0xNyAyMUg0N00xNyAzMkg0N00xNyA0M0g0NyIvPgogIDwvZz4KICA8ZyBmaWxsPSIjRkZGRkZGIiBzdHJva2U9IiM3QzNBRUQiIHN0cm9rZS13aWR0aD0iMiI+CiAgICA8Y2lyY2xlIGN4PSIyNiIgY3k9IjIxIiByPSI1Ii8+CiAgICA8Y2lyY2xlIGN4PSIzOSIgY3k9IjMyIiByPSI1Ii8+CiAgICA8Y2lyY2xlIGN4PSIyNSIgY3k9IjQzIiByPSI1Ii8+CiAgPC9nPgo8L3N2Zz4K",
       "author": "youxia",
@@ -243,12 +243,12 @@
         ]
       },
       "dist-tags": {
-        "latest": "0.4.3"
+        "latest": "0.5.0"
       },
       "versions": [
         {
-          "version": "0.4.3",
-          "publishTimestamp": 1796356862,
+          "version": "0.5.0",
+          "publishTimestamp": 1796369818,
           "source": {
             "type": "npm"
           },
