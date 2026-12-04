@@ -11,7 +11,7 @@
 | [dsh-session-fee](dsh-session-fee) | 1.0.2 | 按原厂 API 价格估算会话及子代理费用，在详情页编辑模型价格与排序 |
 | [dsh-default-reasoning](dsh-default-reasoning) | 0.1.2 | 在「设置 → 模型」统一选择默认推理档位，并按各模型的可用档位映射 |
 | [dsh-session-labels](dsh-session-labels) | 0.1.5 | Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选 |
-| [dsh-settings-customizer](dsh-settings-customizer) | 0.3.2 | 用个人配置覆盖设置导航的顺序、名称、图标；公共默认为空 |
+| [dsh-settings-customizer](dsh-settings-customizer) | 0.4.3 | 设置菜单，调整 DSH 设置页的菜单顺序和图标 |
 | [dsh-speed-pair](dsh-speed-pair) | 0.1.0 | 输出速度改双口径 `X(Y) tok/s`：括号外是首字后的解码速度，括号内是含首字延迟的整段速度 |
 | [dsh-zh-slash](dsh-zh-slash) | 0.1.1 | 用「、」唤出原生 `/` 命令菜单 |
 | [dsh-quick-chat](dsh-quick-chat) | 0.1.6 | DSH 主面板里的 DeepSeek 官方网页：复用原生浏览器，登录跨重启恢复 |
@@ -107,7 +107,7 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.6
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@1.0.2&path:/dsh-session-fee
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.2&path:/dsh-default-reasoning
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-labels@0.1.5&path:/dsh-session-labels
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@0.3.2&path:/dsh-settings-customizer
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@0.4.3&path:/dsh-settings-customizer
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-speed-pair@0.1.0&path:/dsh-speed-pair
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-zh-slash@0.1.1&path:/dsh-zh-slash
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-quick-chat@0.1.6&path:/dsh-quick-chat
@@ -128,7 +128,7 @@ dsh plugin --profile desktop add "link:$PWD/dsh-pi-mode"
 
 链接依赖本地目录，请勿移走或删除。更新前保存自己的改动，再 `git pull --ff-only`；有冲突先合并，不强制重置。
 
-个人定制与公共默认值分开：Pi 的工具屏蔽名单写在自己 profile 的 `pi-mode-settings`；在 Session 费用详情页编辑的价格和顺序保存在 profile；另有基础价格表可用 `priceBook` 指定；设置导航规则写在自己 profile 的 `settings-customizer`（各见对应 README）。
+Pi 的工具屏蔽名单、Session 费用和设置导航的个人规则均保存在各自的 profile 配置中。参数和使用方法见各插件 README。
 
 ## 卸载
 

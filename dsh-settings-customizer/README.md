@@ -1,8 +1,8 @@
-# dsh-settings-customizer · 设置导航定制
+# 设置菜单 · Settings Menu
 
 统一覆盖 DSH 设置导航的**顺序、名称、图标**，不修改其他插件源码，不改设置页内部标题或内容。原名 `dsh-settings-order`。
 
-**公共默认不含任何个人规则，安装后不改变界面。** 每个人的配置留在自己的 DSH profile，更新插件不会覆盖；无需编辑 `client.js`。
+安装后沿用 DSH 和各插件注册的菜单顺序与图标。修改会保存到当前 DSH profile。
 
 ## 安装
 
@@ -21,7 +21,7 @@ dsh plugin --profile desktop add dsh-settings-customizer
 仅需固定 Git 版本时使用下面地址；Git 安装不显示原生 npm 更新入口：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@0.3.2&path:/dsh-settings-customizer
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@0.4.3&path:/dsh-settings-customizer
 ```
 
 ### 检查更新
@@ -30,9 +30,17 @@ DSH 0.2.2-rc.1 已支持 npm 插件原生更新：打开「插件」点「刷新
 
 Web 版把 `desktop` 换成 `web`。首次安装后重启 DSH。
 
-要求 Node ≥24.9、DSH ≥0.2.2-rc.1。新增依赖 `@deepseek-ai/schemastery ~3.19.0`，用于 DSH 原生配置 schema 与 live 配置投影。macOS 0.2.2-rc.1 的验证范围见仓库变更记录；其他系统未做 GUI 实测。
+要求 Node ≥24.9、DSH ≥0.2.2-rc.1。配置通过 DSH 原生 schema 和配置投影同步。本版界面在 macOS 的 DSH 0.2.3-alpha.3 上通过实测。
 
-## 个人配置
+## 插件页设置
+
+打开「插件 → 已安装插件 → 设置菜单」，点详情页顶部的「编辑菜单」。
+
+- 拖动把手或点上下箭头调整顺序。列表跟随 DSH 注册的新菜单。「恢复默认顺序」清除个人排序并关闭旧版自动排序。
+- 点菜单旁的图标，选择预设图标或恢复原图标。「＋ 自定义图标」会打开对话并预填请求，发送后由 Agent 设计图标并把它写到当前 profile 对应菜单的图标字段。
+- 排序和预设图标选定后，点「保存」应用到设置导航。
+
+## YAML 配置
 
 编辑自己的 profile `cordis.patch.yml`（默认 `~/.dsh/profiles/desktop/cordis.patch.yml`；自定义 `DSH_HOME` 时在其下寻找），追加／修改以下条目。**不要改插件自带的 `cordis.patch.yml`**。以下 id 和名称均为虚构示例，不会自动应用：
 
@@ -59,13 +67,13 @@ Web 版把 `desktop` 换成 `web`。首次安装后重启 DSH。
 - `rules` 的键是 **`settings.section` 的 id**，不一定等于包名。可查目标插件的注册代码；未知 id 无界面效果。
 - `order` 越小越靠前。不填时保留原值，除非主动开启 `autoOrder`。
 - `label` 只覆盖导航名称；不填就保留原名称及其语言切换行为。固定字符串不随语言切换；个人配置不支持执行 JavaScript。
-- `icon` 不填就保留原图标。内置名称：`credit-card`、`code`、`bot`、`globe`、`star`。
+- `icon` 不填就保留原图标。可使用 `credit-card`、`code`、`bot`、`globe`、`star`，或使用插件页中的 DSH 描边图标（如 `dsh:settings`）。
 - 官方页也可以显式写入规则；不写就保持原样。
 - `autoOrder: true` 时，未指定 order 的第三方页从 `extraStart` 起按本次加载首次遇到的顺序分配；官方页仍不动。默认 `false`，不会替用户擅自排序。
 - 自动排序不是动态计算“全部官方页之后”：起点由用户选定，归档会话等官方尾部项仍保持原位置。DSH 增加新的官方页时，可能需要更新插件的官方 id 列表。
 - 清除某项覆盖，删除该项对应字段并保存即可。整个 `rules` 清空且 `autoOrder: false` 时恢复原样。
 
-保存 YAML 后，DSH 重新加载 profile 并接受配置，已连接的客户端通过原生配置投影同步，无需修改／重新打包插件。未同步时可重启 DSH；初次迁移旧版必须重启。此版不另建可视化规则编辑器。
+保存 YAML 后，DSH 重新加载 profile 并接受配置，已连接的客户端通过原生配置投影同步。未同步时可重启 DSH；初次迁移旧版必须重启。
 
 ### 自定义 SVG 图标
 

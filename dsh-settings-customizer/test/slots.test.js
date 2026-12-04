@@ -11,7 +11,7 @@ function load() {
       assert.equal(id, "dsh-settings-customizer");
       plugin = factory(name => {
         assert.equal(name, "react");
-        return { createElement: (type, props, ...children) => ({ type, props, children }) };
+        return { Component: class {}, createElement: (type, props, ...children) => ({ type, props, children }) };
       });
     } } },
     globalThis: { __DSH_SETTINGS_CUSTOMIZER_TEST__: hook }
@@ -57,7 +57,7 @@ function ledger({ declared = true, batched = false } = {}) {
       assert.ok(record.declared, `${name} must be declared`);
       assert.equal(record.entries.some(entry => entry.options.id === options.id
         && (entry.options.priority ?? 0) === (options.priority ?? 0)), false, "duplicate priority");
-      const entry = { component, options: Object.fromEntries(["id", "order", "label", "priority"]
+      const entry = { component, options: Object.fromEntries(["id", "key", "order", "label", "priority"]
         .filter(key => options[key] !== undefined).map(key => [key, options[key]])) };
       record.entries = [...record.entries, entry].sort((a, b) =>
         (a.options.priority ?? 0) - (b.options.priority ?? 0) || (a.options.order ?? 0) - (b.options.order ?? 0));
@@ -375,7 +375,62 @@ test("Cordis apply 从固定的个人 namespace 读配置并注册清理", () =>
   plugin.apply({ slots, configForms: { get(ns) { assert.equal(ns, "settings-customizer"); return source; } },
     effect(setup) { dispose = setup(); } });
   section(slots, "sample-code", 15);
+  assert.equal(entries("plugins.bundle.config")[0].options.key, "dsh-settings-customizer");
   assert.equal(entries(SECTION)[0].options.order, 31);
   dispose();
   assert.equal(entries(SECTION)[0].options.order, 15);
+});
+
+test("编辑器识别后来安装的菜单、其原始顺序和原图标", () => {
+  const { install, menuRows } = load();
+  const { slots, entries } = ledger();
+  const rules = { sample: { order: 4, icon: "star" }, later: { icon: "dsh:globe" } };
+  section(slots, "sample", 80);
+  install(slots, rules);
+  const laterIcon = () => null;
+  section(slots, "later", 15, () => "后来安装");
+  slots.register({ name: ICON, id: "later", priority: -5 }, laterIcon);
+  const rows = reset => menuRows(entries(SECTION), entries(ICON), rules, new Map(), reset);
+  assert.deepEqual(Array.from(rows(false), row => [row.id, row.order]), [["sample", 4], ["later", 15]]);
+  assert.deepEqual(Array.from(rows(true), row => [row.id, row.order]), [["later", 15], ["sample", 80]]);
+  assert.equal(rows(false)[1].originalIcon.component, laterIcon);
+  assert.equal(rows(false)[1].icon, "dsh:globe");
+});
+
+test("移动可穿过相同顺序及边界，只在同序时调整相邻项", () => {
+  const { moveOrders } = load();
+  const rows = ["a", "b", "c", "d"].map((id, i) => ({ id, order: [-1000000, -1000000, -1000000, 1000000][i] }));
+  for (const [from, to, expected] of [[3, 1, "adbc"], [1, 0, "bacd"], [0, 3, "bcda"], [3, 3, "abcd"]]) {
+    const edits = new Map(moveOrders(rows, from, to));
+    assert.ok([...edits.values()].every(value => value >= -1000000 && value <= 1000000));
+    assert.equal([...rows].sort((l, r) => (edits.get(l.id) ?? l.order) - (edits.get(r.id) ?? r.order))
+      .map(row => row.id).join(""), expected);
+  }
+  const unique = rows.map((row, i) => ({ ...row, order: i * 5 }));
+  assert.deepEqual(Array.from(moveOrders(unique, 3, 1), edit => [...edit]), [["d", 2.5]]);
+});
+
+test("保存只改指定字段，恢复顺序时保留已停用菜单的名称和图标", () => {
+  const { writeOps } = load();
+  const value = { autoOrder: true, rules: {
+    current: { order: 15, label: "当前", icon: "star" }, disabled: { order: 20, label: "已停用", icon: "bot" }
+  } };
+  const edits = new Map([["current", { order: 18, icon: null }]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(writeOps(value, { edits, resetOrder: true }))), [
+    { op: "set", path: ["autoOrder"], value: false },
+    { op: "unset", path: ["rules", "disabled", "order"] },
+    { op: "set", path: ["rules", "current", "order"], value: 18 },
+    { op: "unset", path: ["rules", "current", "icon"] }
+  ]);
+});
+
+test("自定义图标请求以菜单 ID 定位图标字段", () => {
+  const { iconPrompt } = load();
+  for (const zh of [true, false]) {
+    const prompt = iconPrompt({ id: "demo-menu", label: "Demo menu" }, zh);
+    assert.ok(prompt.includes('"label":"Demo menu"'));
+    assert.ok(prompt.includes('["rules","demo-menu","icon"]'));
+    assert.ok(prompt.includes("cordis.patch.yml"));
+    assert.ok(prompt.includes('"viewBox":"0 0 16 16"'));
+  }
 });

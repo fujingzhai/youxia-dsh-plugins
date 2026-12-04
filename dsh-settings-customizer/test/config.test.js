@@ -24,6 +24,7 @@ test("只填某一个字段不会给未填字段增加默认覆盖", () => {
 
 test("接受内置图标及数据式 SVG，不执行脚本或加载网络图标", () => {
   assert.equal(values({ rules: { sample: { icon: "bot" } } }).rules.sample.icon, "bot");
+  assert.equal(values({ rules: { sample: { icon: "dsh:agent-preset" } } }).rules.sample.icon, "dsh:agent-preset");
   assert.deepEqual(values({ rules: { sample: { icon: { paths: ["M3 5h18v14H3z"] } } } }).rules.sample.icon,
     { paths: ["M3 5h18v14H3z"], viewBox: "0 0 24 24" });
   for (const icon of ["unknown", "https://example.com/icon.svg", { paths: [] }, { paths: [" "] },

@@ -11,7 +11,7 @@ const svg = z.object({
 const rule = z.object({
   order: z.number().min(-1000000).max(1000000),
   label: z.string(),
-  icon: z.union([z.union(iconNames), svg])
+  icon: z.union([z.union(iconNames), z.string().max(68).pattern(/^dsh:[a-z][a-z0-9-]{0,63}$/), svg])
 });
 
 // 仅配置字段使用 volatile；设置服务按 entry id 投影，浏览器不读取作者源码配置。

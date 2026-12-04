@@ -1,7 +1,7 @@
 {
   "name": "dsh-settings-customizer",
-  "version": "0.3.2",
-  "description": "通过个人 DSH 配置统一定制设置导航的顺序、名称和图标，公共默认不含作者规则。",
+  "version": "0.4.3",
+  "description": "在插件详情页定制 DSH 设置菜单的顺序与图标。",
   "author": "youxia",
   "repository": {
     "type": "git",
@@ -15,16 +15,17 @@
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "client.js", "icon.svg", "cordis.patch.yml", "README.md", "LICENSE"],
+  "files": ["index.js", "client.js", "locale/*.json", "icon.svg", "cordis.patch.yml", "README.md", "LICENSE"],
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-settings"]
+      "inject": ["@deepseek-ai/dsh-client-ui-settings", "@deepseek-ai/dsh-client-ui-plugin-manager"]
     }
   },
   "dependencies": { "@deepseek-ai/schemastery": "~3.19.0" },
