@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
 import type { SettingsSectionOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { isEnvironmentCredentialSource } from '../dsh/credential-contract.ts'
 import type { QoderAccountInfo, QoderResourcePackage } from '../qoder/account.ts'
+import type { QoderRegion } from '../qoder/region.ts'
 import {
   modelsOf,
   regionOf,
@@ -9,7 +11,9 @@ import {
   type QoderCredentialStatus,
   type QoderModelSettingsSnapshot,
 } from './credential-operations.ts'
-import { resolveLocalizedText } from './locales.ts'
+import { resolveLocalizedText, type QoderCredentialCopy } from './locales.ts'
+import { operationNotice } from './operation-result.ts'
+import { QoderBrowserLogin } from './QoderBrowserLogin.tsx'
 import { QoderModelCatalog } from './QoderModelCatalog.tsx'
 import { QoderFeatureSettings } from './QoderFeatureSettings.tsx'
 import css from './QoderCredentialCard.module.css'
@@ -43,16 +47,54 @@ function formatAccountDate(locale: string, dateStr?: string): string | undefined
  * the account state before any old profile can be displayed.
  */
 export function QoderAccountCard(props: QoderAccountCardProps) {
+  const { operations, t } = props
   const modelSnapshot = useSyncExternalStore(
-    props.operations.subscribeModels,
-    props.operations.getModelSnapshot,
-    props.operations.getModelSnapshot,
+    operations.subscribeModels,
+    operations.getModelSnapshot,
+    operations.getModelSnapshot,
   )
-  return <RegionAccountCard key={regionOf(modelSnapshot.value)} {...props} modelSnapshot={modelSnapshot} />
+  const region = regionOf(modelSnapshot.value)
+  const [changing, setChanging] = useState(false)
+  const [accountBusy, setAccountBusy] = useState(false)
+  const [notice, setNotice] = useState<QoderCredentialCopy>()
+  const mutating = useRef(false)
+  const canChange = modelSnapshot.status === 'ready' && modelSnapshot.writable && !changing && !accountBusy
+
+  const changeRegion = async (next: QoderRegion) => {
+    if (!canChange || next === region || mutating.current) return
+    mutating.current = true
+    setChanging(true)
+    setNotice(undefined)
+    try {
+      const result = await operations.storeRegion(next)
+      setNotice(result.ok ? 'regionChanged' : operationNotice(result.error, 'regionChangeFailed'))
+    } catch {
+      setNotice('regionChangeFailed')
+    } finally {
+      mutating.current = false
+      setChanging(false)
+    }
+  }
+
+  return <RegionAccountCard key={region} {...props} region={region} modelSnapshot={modelSnapshot} onBusyChange={setAccountBusy}>
+    <div className={css.connectionHead}>
+      <h2 className={css.heading}>{t('accountConnectionTitle')}</h2>
+      <div className={css.regionGroup} role="radiogroup" aria-label={t('regionLabel')}>
+        {(['global', 'china'] as const).map(value => <button key={value} type="button" role="radio"
+          aria-checked={region === value} disabled={!canChange}
+          className={`${css.regionOption} ${region === value ? css.regionOptionActive : ''}`}
+          onClick={() => { void changeRegion(value) }}>{t(value === 'china' ? 'regionChina' : 'regionGlobal')}</button>)}
+      </div>
+    </div>
+    {notice ? <p role="status" className={notice !== 'regionChanged' ? css.error : css.label}>{t(notice)}</p> : null}
+  </RegionAccountCard>
 }
 
-function RegionAccountCard({ operations, t, activeLocale, modelSnapshot }: QoderAccountCardProps & {
+function RegionAccountCard({ operations, t, activeLocale, modelSnapshot, region, onBusyChange, children }: QoderAccountCardProps & {
   modelSnapshot: QoderModelSettingsSnapshot
+  region: QoderRegion
+  onBusyChange(busy: boolean): void
+  children: ReactNode
 }) {
   const [credentialState, setCredentialState] = useState<CredentialViewState>({ status: 'loading' })
   const [accountState, setAccountState] = useState<AccountViewState>({ status: 'idle' })
@@ -120,20 +162,6 @@ function RegionAccountCard({ operations, t, activeLocale, modelSnapshot }: Qoder
     && credentialState.info.configured
     && !isEnvironmentCredentialSource(credentialState.info.source)
 
-  if (credentialState.status === 'loading') {
-    return <section className={css.credential}><p>{t('loading')}</p></section>
-  }
-  if (credentialState.status === 'failed') {
-    return (
-      <section className={css.credential}>
-        <p className={css.error} role="alert">{t('loadFailed')}</p>
-        <button type="button" className={css.secondary} onClick={() => { void loadCredential() }}>
-          {t('retry')}
-        </button>
-      </section>
-    )
-  }
-
   const locale = activeLocale()
   const formatCredits = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format
   const renderQuota = (
@@ -197,13 +225,19 @@ function RegionAccountCard({ operations, t, activeLocale, modelSnapshot }: Qoder
   }
 
   const renderAccount = () => {
-    if (!configured) {
+    if (credentialState.status === 'failed') {
       return (
         <div className={css.accountSection}>
-          <div className={css.accountEmptyText}>{t('accountCredentialHint')}</div>
+          <div className={css.accountHead}>
+            <span className={css.error} role="alert">{t('loadFailed')}</span>
+            <button type="button" className={css.refreshBtn} onClick={() => { void loadCredential() }}>
+              {t('retry')}
+            </button>
+          </div>
         </div>
       )
     }
+    if (!configured) return null
     if (accountState.status === 'loading') {
       return <div className={css.accountSection}><p className={css.accountLoadingText}>{t('accountLoading')}</p></div>
     }
@@ -212,8 +246,8 @@ function RegionAccountCard({ operations, t, activeLocale, modelSnapshot }: Qoder
         <div className={css.accountSection}>
           <div className={css.accountHead}>
             <span className={css.error}>{t('accountFailed')}</span>
-            <button type="button" className={css.refreshBtn} onClick={() => { void loadAccount(true) }}>
-              {t('retry')}
+            <button type="button" className={css.refreshBtn} disabled={refreshing} onClick={() => { void loadAccount(true) }}>
+              {refreshing ? t('refreshing') : t('retry')}
             </button>
           </div>
         </div>
@@ -221,8 +255,7 @@ function RegionAccountCard({ operations, t, activeLocale, modelSnapshot }: Qoder
     }
     if (accountState.status !== 'ready') return null
 
-    const { profile, usage, plan, updatedAt } = accountState.account
-    const avatarInitial = (profile.name || profile.email || 'Q').charAt(0).toUpperCase()
+    const { usage, plan, updatedAt } = accountState.account
     const planExpiry = formatAccountDate(locale, plan?.endDate)
     const lastUpdated = formatAccountDate(locale, updatedAt)
     const isSuspended = plan?.organization?.isSuspended === true
@@ -244,25 +277,15 @@ function RegionAccountCard({ operations, t, activeLocale, modelSnapshot }: Qoder
           </div>
         ) : null}
         <div className={css.accountHead}>
-          <div className={css.userInfo}>
-            <div className={css.avatar} aria-hidden="true">{avatarInitial}</div>
-            <div className={css.userDetails}>
-              <div className={css.userNameRow}>
-                <span className={css.userName}>{profile.name || 'Qoder Subscriber'}</span>
-                {plan?.planTierName ? (
-                  <span className={css.planBadge}>
-                    {plan.planTierName}
-                  </span>
-                ) : null}
-              </div>
-              {profile.email ? <span className={css.userEmail}>{profile.email}</span> : null}
-              {planExpiry ? <span className={css.quotaMeta}>{t('planExpiresAt', { value: planExpiry })}</span> : null}
-              {plan?.organization?.orgName ? (
-                <span className={css.orgTag}>
-                  {t('organization', { name: plan.organization.orgName })}
-                </span>
-              ) : null}
+          <div className={css.subscriptionInfo}>
+            <div className={css.subscriptionTitle}>
+              <strong>{t('subscriptionTitle')}</strong>
+              {plan?.planTierName ? <span className={css.planBadge}>{plan.planTierName}</span> : null}
             </div>
+            {planExpiry ? <span className={css.quotaMeta}>{t('planExpiresAt', { value: planExpiry })}</span> : null}
+            {plan?.organization?.orgName ? (
+              <span className={css.quotaMeta}>{t('organization', { name: plan.organization.orgName })}</span>
+            ) : null}
           </div>
           <button
             type="button"
@@ -285,8 +308,7 @@ function RegionAccountCard({ operations, t, activeLocale, modelSnapshot }: Qoder
     )
   }
 
-  const currentRegion = regionOf(modelSnapshot.value)
-  const currentModels = modelsOf(modelSnapshot.value, currentRegion)
+  const currentModels = modelsOf(modelSnapshot.value, region)
   const canModifyModels = modelSnapshot.status === 'ready' && modelSnapshot.writable
 
   const renderModelCatalogSection = () => {
@@ -305,7 +327,7 @@ function RegionAccountCard({ operations, t, activeLocale, modelSnapshot }: Qoder
               ? <p className={css.error}>{t('modelsUnavailable')}</p>
               : (
                 <QoderModelCatalog
-                  region={currentRegion}
+                  region={region}
                   operations={operations}
                   models={currentModels}
                   disabled={!canModifyModels}
@@ -320,16 +342,17 @@ function RegionAccountCard({ operations, t, activeLocale, modelSnapshot }: Qoder
   }
 
   return (
-    <section className={css.credential} aria-label={t('accountTitle')}>
-      <div className={css.head}>
-        <h2 className={css.heading}>{t('accountTitle')}</h2>
-        <span className={configured ? `${css.status} ${css.configured}` : css.status}>
-          {configured ? t('configured') : t('missing')}
-        </span>
-      </div>
-      {renderAccount()}
-      <QoderFeatureSettings operations={operations} snapshot={modelSnapshot} t={t} />
-      {renderModelCatalogSection()}
-    </section>
+    <div className={css.credential}>
+      <section className={css.credentialEditor} aria-label={t('accountConnectionTitle')}>
+        {children}
+        <QoderBrowserLogin region={region} operations={operations.authorization} credentials={operations} onBusyChange={onBusyChange} t={t} />
+        {renderAccount()}
+        <p className={css.sharedNote}>{t('sharedAuthorization')}</p>
+      </section>
+      {credentialState.status === 'ready' ? <>
+        <QoderFeatureSettings operations={operations} snapshot={modelSnapshot} t={t} />
+        {renderModelCatalogSection()}
+      </> : null}
+    </div>
   )
 }

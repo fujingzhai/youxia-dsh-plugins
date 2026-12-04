@@ -125,7 +125,7 @@ test('client registers the Qoder navigation icon only when the host declares its
 })
 
 const modelLabelSlot = 'conversation.input.model.label'
-const coreSlots = ['settings.section', 'settings.section.icon', 'settings.models.footer', 'conversation.input.dock', 'conversation.input.right']
+const coreSlots = ['settings.section', 'settings.section.icon', 'conversation.input.dock', 'conversation.input.right']
 
 async function mountWithModelLabel(
   registerLabel: (priority: number) => void,
@@ -535,6 +535,7 @@ test('client settings mounts with declared services and reports rejected writes'
     storeWebSearchMode(mode: string): Promise<OperationResult<void>>
     storeImageSearchEnabled(enabled: boolean): Promise<OperationResult<void>>
     storeImageGenEnabled(enabled: boolean): Promise<OperationResult<void>>
+    storeShowContextWindowButton(enabled: boolean): Promise<OperationResult<void>>
   }
   let accepted: boolean | undefined
   const writes: unknown[] = []
@@ -587,7 +588,7 @@ test('client settings mounts with declared services and reports rejected writes'
   ctx.remote.credentials = validCredentials
   await plugin.apply(guardedContext(declared))
   assert.equal(namespace, 'provider-qoder')
-  assert.deepEqual(registeredSlots, ['settings.section', 'settings.models.footer', 'conversation.input.dock'])
+  assert.deepEqual(registeredSlots, ['settings.section', 'conversation.input.dock'])
   assert.equal((await operations.storeRegion('china')).ok, true)
   accepted = false
   assert.equal((await operations.storeRegion('global')).ok, false)
@@ -595,14 +596,16 @@ test('client settings mounts with declared services and reports rejected writes'
   assert.equal((await operations.storeWebSearchMode('disabled')).ok, false)
   assert.equal((await operations.storeImageSearchEnabled(false)).ok, false)
   assert.equal((await operations.storeImageGenEnabled(false)).ok, false)
+  assert.equal((await operations.storeShowContextWindowButton(false)).ok, false)
   accepted = true
   assert.equal((await operations.storeImageSearchEnabled(true)).ok, true)
   assert.equal((await operations.storeImageGenEnabled(true)).ok, true)
+  assert.equal((await operations.storeShowContextWindowButton(true)).ok, true)
   assert.deepEqual(JSON.parse(JSON.stringify(writes.slice(4))), [
-    ['imageSearchEnabled', false], ['imageGenEnabled', false],
-    ['imageSearchEnabled', true], ['imageGenEnabled', true],
+    ['imageSearchEnabled', false], ['imageGenEnabled', false], ['showContextWindowButton', false],
+    ['imageSearchEnabled', true], ['imageGenEnabled', true], ['showContextWindowButton', true],
   ])
-  assert.equal(writes.length, 8)
+  assert.equal(writes.length, 10)
   assert.deepEqual(JSON.parse(JSON.stringify(writes[2])), [{
     op: 'set', path: ['modelsByRegion', 'china'], value: [],
   }])

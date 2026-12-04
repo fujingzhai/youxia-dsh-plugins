@@ -26,7 +26,7 @@ test('scoped catalogs never fall back to another region or repopulate an empty c
   assert.deepEqual(modelsOf({ ...section, modelsByRegion: { china: [] } }, 'china'), [])
 })
 
-test('composer keeps projection hook order stable across unresolved, foreign, single and multi-tier models', async () => {
+test('composer preserves hook order and respects context selector visibility', async () => {
   const filename = new URL('../src/client/QoderContextSelect.tsx', import.meta.url)
   const source = ts.transpileModule(await readFile(filename, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
@@ -44,13 +44,22 @@ test('composer keeps projection hook order stable across unresolved, foreign, si
     } : id.endsWith('.css') ? {} : require(id),
   })
   const single = { id: 'single', name: 'Single' }
-  for (const current of [null, { provider: 'other', model: 'a' }, { provider: QODER_PROVIDER_ID, model: 'single' }, { provider: QODER_PROVIDER_ID, model: 'a' }]) {
+  const multi = { provider: QODER_PROVIDER_ID, model: 'a' }
+  const cases = [
+    { current: null, visible: false },
+    { current: { provider: 'other', model: 'a' }, visible: false },
+    { current: { provider: QODER_PROVIDER_ID, model: 'single' }, visible: false },
+    { current: multi, visible: true },
+    { current: multi, showContextWindowButton: false, visible: false },
+    { current: multi, showContextWindowButton: true, visible: true },
+  ]
+  for (const { current, showContextWindowButton, visible } of cases) {
     const hooks: string[] = []
     const output = exports.QoderContextSelect({
       sessionId: 's',
       directory: { getSnapshot: () => ({ current }), subscribe: () => () => {} },
       operations: {
-        getModelSnapshot: () => ({ value: { modelsByRegion: { global: [model, single] } } }),
+        getModelSnapshot: () => ({ value: { modelsByRegion: { global: [model, single] }, showContextWindowButton } }),
         subscribeModels: () => () => {},
       },
       useProjection: (key: string) => {
@@ -60,7 +69,7 @@ test('composer keeps projection hook order stable across unresolved, foreign, si
       },
     })
     assert.deepEqual(hooks, ['modelSelection', 'contextPressure'])
-    assert.equal(output !== null, current?.provider === QODER_PROVIDER_ID && current.model === 'a')
+    assert.equal(output !== null, visible)
   }
 })
 

@@ -14,7 +14,7 @@ Open **Plugins → Add plugin** and enter `dsh-subscription-qoder` to install fr
 dsh plugin --profile desktop add dsh-subscription-qoder
 ```
 
-For Web, replace `desktop` with `web`. Under **Settings → Models → Qoder Account**, select the region and sign in through the browser (recommended) or use a personal access token (PAT). Pick a Qoder model in the conversation model selector; choose one that supports image input when attaching pictures. **Settings → Qoder** shows quota and lets you configure enabled models and search behavior.
+For Web, replace `desktop` with `web`. Under **Settings → Qoder**, select the region and sign in through the browser (recommended) or use a personal access token (PAT). The same page shows quota and lets you configure enabled models and search behavior. Pick a Qoder model in the conversation model selector and choose one that supports image input when attaching pictures.
 
 ### Migrate from the upstream package
 
@@ -27,7 +27,7 @@ Refresh the Plugins page or recheck from the plugin details. When an update is o
 ### Pinned Git version (alternative)
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.6&path:/dsh-subscription-qoder
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.7&path:/dsh-subscription-qoder
 ```
 
 Git installs may require a build and approval of build scripts. Prefer the prebuilt npm package.

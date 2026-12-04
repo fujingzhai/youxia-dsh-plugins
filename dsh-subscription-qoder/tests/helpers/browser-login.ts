@@ -1,12 +1,10 @@
 import { success, accepted } from './operation-result.ts'
-import type { OperationResult } from '../../src/client/operation-result.ts'
 /** Minimal stateful renderer for the actual sign-in component and its asynchronous effects. */
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import type { QoderAuthorizationOperations, QoderModelSettingsSnapshot } from '../../src/client/credential-operations.ts'
-import type { QoderRegion } from '../../src/qoder/region.ts'
+import type { QoderAuthorizationOperations } from '../../src/client/credential-operations.ts'
 import { en } from '../../src/client/locales.ts'
 import type { QoderBrowserLoginProps } from '../../src/client/QoderBrowserLogin.tsx'
 
@@ -26,9 +24,8 @@ export function text(value: unknown): string {
 
 export async function mountBrowserLogin(operations: QoderAuthorizationOperations, options: {
   popup?: boolean; credentials?: Partial<QoderBrowserLoginProps['credentials']>; onBusyChange?(busy: boolean): void
-  card?: boolean; snapshot?(): QoderModelSettingsSnapshot; storeRegion?(region: QoderRegion): Promise<OperationResult<void>>
 } = {}) {
-  const file = new URL(options.card ? '../../src/client/QoderCredentialCard.tsx' : '../../src/client/QoderBrowserLogin.tsx', import.meta.url)
+  const file = new URL('../../src/client/QoderBrowserLogin.tsx', import.meta.url)
   const source = ts.transpileModule(await readFile(file, 'utf8'), { compilerOptions: {
     module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
   } }).outputText
@@ -46,7 +43,6 @@ export async function mountBrowserLogin(operations: QoderAuthorizationOperations
   const popup = { opener: {} as unknown, closed: false, url: '', close() { this.closed = true }, location: { replace(url: string) { popup.url = url } } }
   let opens = 0
   const hooks = {
-    useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
     useState(initial: unknown) {
       const cell = cells[cursor++] ?? (cells[cursor - 1] = { value: initial })
       return [cell.value, (value: unknown) => {
@@ -70,7 +66,7 @@ export async function mountBrowserLogin(operations: QoderAuthorizationOperations
   runInNewContext(source, { exports,
     require: (id: string) => id === 'react' ? hooks : id.endsWith('.css')
       ? { __esModule: true, default: new Proxy({}, { get: (_, prop) => String(prop) }) }
-      : id.endsWith('/QoderBrowserLogin.tsx') ? { QoderBrowserLogin: () => null } : require(id),
+      : require(id),
     setTimeout: (callback: () => void) => { timers.set(++timerId, callback); return timerId },
     clearTimeout: (id: number) => timers.delete(id),
     window: { open: () => { opens++; return options.popup === false ? null : popup }, confirm: () => true }, navigator: {},
@@ -80,13 +76,9 @@ export async function mountBrowserLogin(operations: QoderAuthorizationOperations
     getAccount: async () => undefined,
     ...options.credentials,
   }
-  const cardOperations = { ...credentials, authorization: operations,
-    getModelSnapshot: options.snapshot ?? (() => ({ status: 'ready', writable: true, value: { region: 'global' } })),
-    subscribeModels: () => () => {}, storeRegion: options.storeRegion ?? (async () => accepted(true)),
-  }
   const render = () => {
     dirty = false; cursor = 0; effects = []
-    tree = exports[options.card ? 'QoderCredentialCard' : 'QoderBrowserLogin']({ region: 'global', operations: options.card ? cardOperations : operations, credentials, onBusyChange: options.onBusyChange,
+    tree = exports.QoderBrowserLogin({ region: 'global', operations, credentials, onBusyChange: options.onBusyChange,
       t: (key: keyof typeof en, values?: Record<string, string | number>) => Object.entries(values ?? {}).reduce((copy, [key, value]) => copy.replaceAll(`{${key}}`, String(value)), en[key]) })
     for (const effect of effects) effect()
   }
@@ -108,11 +100,6 @@ export async function mountBrowserLogin(operations: QoderAuthorizationOperations
       const field = nodes(tree).find(node => node.type === 'input')
       if (!field) throw new Error('Missing PAT input')
       ;(field.props.onChange as (event: unknown) => void)({ currentTarget: { value } })
-    },
-    childBusy(value: boolean) {
-      const child = nodes(tree).find(node => typeof node.type === 'function' && typeof node.props.onBusyChange === 'function')
-      if (!child) throw new Error('Missing account body')
-      ;(child.props.onBusyChange as (value: boolean) => void)(value)
     },
     unmount() { mounted = false; for (const cell of cells) cell.cleanup?.() },
   }

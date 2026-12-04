@@ -16,7 +16,7 @@
 | [dsh-zh-slash](dsh-zh-slash) | 0.1.1 | 用「、」唤出原生 `/` 命令菜单 |
 | [dsh-quick-chat](dsh-quick-chat) | 0.1.6 | DSH 主面板里的 DeepSeek 官方网页：复用原生浏览器，登录跨重启恢复 |
 | [dsh-agents-cli](dsh-agents-cli) | 0.1.8 | 在主面板使用本机 CLI Agents：持久终端、后台工作／完成提醒、可编辑入口 |
-| [dsh-subscription-qoder](dsh-subscription-qoder) | 0.6.6 | Qoder：在 DSH 中使用 Qoder 订阅，支持带图续聊 |
+| [dsh-subscription-qoder](dsh-subscription-qoder) | 0.6.7 | Qoder：在 DSH 中使用 Qoder 订阅，支持带图续聊 |
 
 兼容要求与使用说明见各插件目录；当前 Pi 模式要求 DSH 0.2.2-rc.2 或更新版本。
 
@@ -112,7 +112,7 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-speed-pair@0.1.0&pa
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-zh-slash@0.1.1&path:/dsh-zh-slash
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-quick-chat@0.1.6&path:/dsh-quick-chat
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-agents-cli@0.1.8&path:/dsh-agents-cli
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.6&path:/dsh-subscription-qoder
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.7&path:/dsh-subscription-qoder
 ```
 
 固定标签不会跟随 `main`；新版见 [Releases](https://github.com/fujingzhai/youxia-dsh-plugins/releases)。将标签换成 `#main` 只是滚动开发来源，不保证 DSH 自动刷新分支。

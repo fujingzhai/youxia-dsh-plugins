@@ -5,7 +5,6 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
-import type {} from '@deepseek-ai/dsh-client-ui-settings-models/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-api-settings-controller/remote'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -13,7 +12,6 @@ import { qoderCredentialRef } from '../dsh/credential-contract.ts'
 import { createSettingsOperations, type ModelForm } from './settings-operations.ts'
 import { QoderQueueStatus } from './QoderQueueStatus.tsx'
 import { QoderAccountCard } from './QoderAccountCard.tsx'
-import { QoderCredentialCard } from './QoderCredentialCard.tsx'
 import { QoderContextSelect } from './QoderContextSelect.tsx'
 import { regionOf } from './credential-operations.ts'
 import type {
@@ -153,13 +151,6 @@ function mount(ctx: ClientContext, modelScope: ModelForm, rpc: ReturnType<typeof
     name: 'settings.section.icon',
     id: settingsSectionId,
   }, QoderSettingsNavIcon))
-  ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
-    name: 'settings.models.footer',
-    id: 'qoder-credential',
-    order: 15,
-    inject: () => ({ operations, t, activeLocale }),
-  }, QoderCredentialCard))
-
   const modelLabelSlot = 'conversation.input.model.label'
   ctx.slots.inject(modelLabelSlot, function* () {
     const occupied = new Set(ctx.slots.entries?.(modelLabelSlot).map(entry => entry.options?.priority ?? 0))

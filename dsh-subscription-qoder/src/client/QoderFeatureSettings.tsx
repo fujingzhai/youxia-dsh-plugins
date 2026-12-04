@@ -88,6 +88,15 @@ export function QoderFeatureSettings({ operations, snapshot, t }: Pick<QoderCred
         checked={snapshot.value?.imageGenEnabled ?? true} disabled={!writable}
         onChange={enabled => { void save(() => operations.storeImageGenEnabled(enabled)) }} />
     </div>
+    <div className={`${css.featureSetting} ${css.featureToggleRow}`}>
+      <span className={css.featureDescription}>
+        <span className={css.featureTitle}>{t('showContextWindowButtonLabel')}</span>
+        <span className={css.featureHint}>{t('showContextWindowButtonHint')}</span>
+      </span>
+      <Switch label={t('showContextWindowButtonLabel')} title={t('showContextWindowButtonHint')}
+        checked={snapshot.value?.showContextWindowButton ?? true} disabled={!writable}
+        onChange={enabled => { void save(() => operations.storeShowContextWindowButton(enabled)) }} />
+    </div>
     {failed ? <p className={css.error} role="alert">{t(failed)}</p> : null}
   </section>
 }

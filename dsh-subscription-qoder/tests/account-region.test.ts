@@ -1,4 +1,4 @@
-import { success } from './helpers/operation-result.ts'
+import { accepted, success } from './helpers/operation-result.ts'
 import { deferred } from './helpers/timing.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -6,12 +6,15 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import type { QoderAccountInfo } from '../src/qoder/account.ts'
 import type { QoderAccountResult, QoderCredentialStatus, QoderModelSettingsSnapshot } from '../src/client/credential-operations.ts'
 import type { QoderRegion } from '../src/qoder/region.ts'
 
-function account(name: string): QoderAccountResult {
-  return { ok: true, value: { profile: { id: name, name, email: `${name}@example.test` } } as QoderAccountInfo }
+function account(planTierName: string): QoderAccountResult {
+  return { ok: true, value: {
+    profile: { id: 'fixture', name: 'Fixture subscriber', email: 'fixture@example.test' },
+    plan: { planTierName, userType: 'personal', isPersonalVersion: true },
+    updatedAt: '2026-11-26T00:00:00.000Z',
+  } }
 }
 interface VNode { type: unknown; key?: string; props: { children?: unknown; [key: string]: unknown } }
 function nodes(value: unknown): VNode[] {
@@ -28,7 +31,10 @@ function text(value: unknown): string {
 }
 
 /** Stateful render harness exercising the card's effects, keyed remounts and cleanup. */
-async function mountCard(describe = async (): Promise<QoderCredentialStatus> => ({ configured: true, writable: true })) {
+async function mountCard(
+  describe = async (): Promise<QoderCredentialStatus> => ({ configured: true, writable: true }),
+  acceptRegion = true,
+) {
   const filename = new URL('../src/client/QoderAccountCard.tsx', import.meta.url)
   const source = ts.transpileModule(await readFile(filename, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
@@ -36,7 +42,9 @@ async function mountCard(describe = async (): Promise<QoderCredentialStatus> => 
   const require = createRequire(filename)
   interface Cell { value?: unknown; deps?: readonly unknown[]; cleanup?: () => void }
   interface Instance { cells: Cell[]; mounted: boolean }
-  let instance: Instance = { cells: [], mounted: true }
+  const page: Instance = { cells: [], mounted: true }
+  let accountInstance: Instance = { cells: [], mounted: true }
+  let instance = page
   let key: string | undefined
   let cursor = 0
   let dirty = true
@@ -74,13 +82,21 @@ async function mountCard(describe = async (): Promise<QoderCredentialStatus> => 
     useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
   }
   const exports: Record<string, (props: object) => VNode> = {}
+  const browserLogin = () => null
   runInNewContext(source, { exports, require: (id: string) => id === 'react' ? hooks
     : id.endsWith('.css') ? { __esModule: true, default: new Proxy({}, { get: (_, prop) => String(prop) }) }
+    : id.endsWith('/QoderBrowserLogin.tsx') ? { QoderBrowserLogin: browserLogin }
     : (id.endsWith('/QoderModelCatalog.tsx') || id.endsWith('/QoderFeatureSettings.tsx')) ? { QoderModelCatalog: () => null, QoderFeatureSettings: () => null } : require(id) })
   let region: QoderRegion = 'global'
   let snapshot: QoderModelSettingsSnapshot = { status: 'ready', value: { region, modelsByRegion: { global: [], china: [] } },
     base: {}, user: {}, revision: 0, writable: true, mode: 'host' }
   const requests: Array<{ region: QoderRegion; force?: boolean; result: ReturnType<typeof deferred<QoderAccountResult>> }> = []
+  const changes: QoderRegion[] = []
+  const setRegion = (nextRegion: QoderRegion) => {
+    region = nextRegion
+    snapshot = { ...snapshot, value: { ...snapshot.value, region }, revision: (snapshot.revision ?? 0) + 1 }
+    dirty = true
+  }
   let onCredentialChange: (() => void) | undefined
   const operations = {
     describe: async () => success(await describe()),
@@ -90,6 +106,11 @@ async function mountCard(describe = async (): Promise<QoderCredentialStatus> => 
     },
     subscribeModels: () => () => {},
     getModelSnapshot: () => snapshot,
+    async storeRegion(nextRegion: QoderRegion) {
+      changes.push(nextRegion)
+      if (acceptRegion) setRegion(nextRegion)
+      return accepted(acceptRegion)
+    },
     getAccount(force?: boolean) {
       const result = deferred<QoderAccountResult>()
       requests.push({ region, force, result })
@@ -97,10 +118,14 @@ async function mountCard(describe = async (): Promise<QoderCredentialStatus> => 
     },
   }
   const unmount = () => {
-    instance.mounted = false
-    for (const cell of instance.cells) cell.cleanup?.()
+    accountInstance.mounted = false
+    for (const cell of accountInstance.cells) cell.cleanup?.()
   }
   const render = () => {
+    dirty = false
+    cursor = 0
+    effects = []
+    instance = page
     const child = exports.QoderAccountCard({
       operations,
       t: (copy: string, values?: Record<string, string | number>) => [copy, ...Object.values(values ?? {})].join(' '),
@@ -108,12 +133,11 @@ async function mountCard(describe = async (): Promise<QoderCredentialStatus> => 
     })
     if (key !== child.key) {
       unmount()
-      instance = { cells: [], mounted: true }
+      accountInstance = { cells: [], mounted: true }
       key = child.key
     }
-    dirty = false
+    instance = accountInstance
     cursor = 0
-    effects = []
     output = (child.type as (props: object) => unknown)(child.props)
     for (const { cell, create } of effects) {
       cell.cleanup?.()
@@ -126,11 +150,18 @@ async function mountCard(describe = async (): Promise<QoderCredentialStatus> => 
   render()
   await settle()
   return {
-    requests, settle, unmount, text: () => text(output), nodes: () => nodes(output), lateUpdates: () => lateUpdates,
-    setRegion(nextRegion: QoderRegion) {
-      region = nextRegion
-      snapshot = { ...snapshot, value: { ...snapshot.value, region }, revision: (snapshot.revision ?? 0) + 1 }
-      render()
+    requests, changes, settle, unmount, text: () => text(output), nodes: () => nodes(output), lateUpdates: () => lateUpdates,
+    setRegion(nextRegion: QoderRegion) { setRegion(nextRegion); render() },
+    browserLogin() {
+      const child = nodes(output).find(node => node.type === browserLogin)
+      assert.ok(child)
+      return child.props
+    },
+    clickChina() {
+      const button = nodes(output).find(node => node.props.role === 'radio' && text(node) === 'regionChina')
+      assert.ok(button)
+      const click = button.props.onClick as () => void
+      click()
     },
     updateModels() { snapshot = { ...snapshot, revision: (snapshot.revision ?? 0) + 1 }; render() },
     changeCredential() { onCredentialChange?.(); render() },
@@ -142,6 +173,41 @@ async function mountCard(describe = async (): Promise<QoderCredentialStatus> => 
     },
   }
 }
+
+test('one account card contains region selection, identity controls and subscription details', async () => {
+  const card = await mountCard()
+  card.requests[0].result.resolve(account('Teams'))
+  await card.settle()
+  const [section, ...others] = card.nodes().filter(node => node.type === 'section')
+  assert.equal(others.length, 0)
+  assert.equal(section.props['aria-label'], 'accountConnectionTitle')
+  assert.match(text(section), /subscriptionTitle.*Teams/)
+  const regionButtons = () => nodes(card.nodes().find(node => node.type === 'section')).filter(node => node.props.role === 'radio')
+  assert.equal(regionButtons().length, 2)
+  assert.equal(card.browserLogin().region, 'global')
+  assert.doesNotMatch(text(section), /fixture@example\.test/)
+  const setBusy = card.browserLogin().onBusyChange as (busy: boolean) => void
+  setBusy(true)
+  await card.settle()
+  assert.ok(regionButtons().every(button => button.props.disabled))
+  setBusy(false)
+  await card.settle()
+  card.clickChina()
+  await card.settle()
+  assert.deepEqual(card.changes, ['china'])
+  assert.equal(card.browserLogin().region, 'china')
+  assert.match(card.text(), /regionChanged/)
+  card.unmount()
+})
+
+test('failed region writes retain the previous region and show a retry message', async () => {
+  const card = await mountCard(undefined, false)
+  card.clickChina()
+  await card.settle()
+  assert.equal(card.browserLogin().region, 'global')
+  assert.match(card.text(), /regionChangeFailed/)
+  card.unmount()
+})
 
 test('switching region immediately hides an accepted account and reads the new region', async () => {
   const card = await mountCard()

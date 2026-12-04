@@ -25,6 +25,7 @@ export interface Config {
   webSearchMode?: QoderWebSearchMode
   imageSearchEnabled?: boolean
   imageGenEnabled?: boolean
+  showContextWindowButton?: boolean
   showModelRates?: boolean
   requestCompression?: boolean
   requestCompressionMinChars?: number
@@ -75,6 +76,8 @@ export const Config: z<Config> = z.object({
   webSearchMode: z.union(['auto', 'always', 'disabled'] as const).default('auto'),
   imageSearchEnabled: z.boolean().default(true),
   imageGenEnabled: z.boolean().default(true),
+  showContextWindowButton: z.boolean().default(true)
+    .description('Show the Qoder context window selector in the conversation composer'),
   showModelRates: z.boolean().default(true)
     .description('Display billing rates and promotion tags in model options; false hides them'),
   requestCompression: z.boolean().default(defaultRequestCompression),

@@ -1,7 +1,7 @@
 {
   "name": "dsh-subscription-qoder",
   "description": "在 DeepSeek Harness 中使用 Qoder 订阅。",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "author": "youxia",
   "packageManager": "pnpm@11.21.0",
   "publishConfig": {
@@ -117,7 +117,6 @@
     "@deepseek-ai/dsh-client-ui-primitives": "0.2.0-rc.2",
     "@deepseek-ai/dsh-client-ui-renderer": "0.2.0-rc.2",
     "@deepseek-ai/dsh-client-ui-settings": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-settings-models": "0.2.0-rc.2",
     "@deepseek-ai/dsh-client-ui-slots": "0.2.0-rc.2",
     "@deepseek-ai/dsh-credentials": "0.2.0-rc.2",
     "@deepseek-ai/dsh-fs": "0.2.0-rc.2",

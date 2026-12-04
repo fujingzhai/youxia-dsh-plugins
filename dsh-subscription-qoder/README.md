@@ -18,7 +18,7 @@ dsh-subscription-qoder
 dsh plugin --profile desktop add dsh-subscription-qoder
 ```
 
-Web 版将 `desktop` 改为 `web`。安装后在 **设置 → 模型 → Qoder 账号** 选择地区并网页登录（推荐），也可用个人访问令牌（PAT）。接着在输入框的模型选择器选 Qoder；要发图片，请选支持图片输入的模型。**设置 → Qoder** 可查看额度、调整启用模型及搜索策略。
+Web 版将 `desktop` 改为 `web`。安装后在 **设置 → Qoder** 选择地区并网页登录（推荐），也可用个人访问令牌（PAT）。同一页可查看额度、调整启用模型及搜索策略。聊天时在输入框的模型选择器选 Qoder；要发图片，请选支持图片输入的模型。
 
 ### 从上游包迁移
 
@@ -31,7 +31,7 @@ Web 版将 `desktop` 改为 `web`。安装后在 **设置 → 模型 → Qoder �
 ### 固定 Git 版本（备选）
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.6&path:/dsh-subscription-qoder
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.7&path:/dsh-subscription-qoder
 ```
 
 Git 来源可能需要构建及 DSH 批准构建脚本，日常请用 npm 预构建包。
