@@ -7,19 +7,20 @@ import { runInNewContext } from 'node:vm'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { CSSProperties, ReactElement } from 'react'
 import type { ModelLabelOwner } from '../src/client/QoderModelLabel.tsx'
+import type { QoderModelSettingsSnapshot } from '../src/client/credential-operations.ts'
+import { createModelSettingsForm } from '../src/client/model-settings-form.ts'
 import { createModelRates } from '../src/client/model-rates.ts'
 import { createQoderRpcCaller } from '../src/client/rpc-client.ts'
 import { QODER_PROVIDER_ID } from '../src/dsh/provider.ts'
 import type { QoderRegion } from '../src/qoder/region.ts'
 import { deferred, nextTurn } from './helpers/timing.ts'
 
-const loadClientPlugin = async (send: typeof fetch = async (input) => {
-  if (String(input).endsWith('/bootstrap')) {
-    return Response.json({ ok: true, value: { settingsNamespace: 'provider-qoder' } })
-  }
+const loadClientPlugin = async (send: typeof fetch = async () => {
+  // The declared namespace is bound without a host round-trip; only a host that
+  // does not serve it is asked, through the namespace lookup below.
   throw new Error('Unexpected network request')
 }, reactOverrides?: object) => {
-  let plugin!: { apply(ctx: unknown): Promise<void>; inject: string[] }
+  let plugin!: { apply(ctx: unknown): void; inject: string[] }
   const source = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
   runInNewContext(source, {
     console,
@@ -46,7 +47,7 @@ const loadClientPlugin = async (send: typeof fetch = async (input) => {
   return plugin
 }
 
-function bootstrapContext(onFormLookup: (namespace: string) => void = () => {}) {
+function mountContext(onFormLookup: (namespace: string) => void = () => {}) {
   const form = { getSnapshot: () => ({ value: { modelsByRegion: {} } }), subscribe: () => () => {}, set: async () => true }
   const credentials = {
     describe: async () => ({ ok: true, value: {} }),
@@ -63,27 +64,128 @@ function bootstrapContext(onFormLookup: (namespace: string) => void = () => {}) 
   }
 }
 
-test('client settings mounts under the namespace returned by the host', async () => {
+/** Drain the bounded namespace lookup and its continuations. */
+const settle = async () => {
+  await nextTurn()
+  await nextTurn()
+}
+
+function namespaceForm(status: 'loading' | 'ready' | 'unavailable' = 'ready') {
+  const listeners = new Set<() => void>()
+  const writes: unknown[] = []
+  const form = {
+    snapshot: {
+      status,
+      value: status === 'ready' ? { modelsByRegion: {} } : undefined,
+      writable: true,
+    } as QoderModelSettingsSnapshot,
+    getSnapshot: () => form.snapshot,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    set: async (field: string, value: unknown) => { writes.push([field, value]); return true },
+    mutate: async (ops: unknown) => { writes.push(ops); return true },
+    publish(next: Partial<QoderModelSettingsSnapshot>) {
+      form.snapshot = { ...form.snapshot, ...next }
+      for (const listener of [...listeners]) listener()
+    },
+    writes,
+  }
+  return form
+}
+
+test('client settings mounts under the bundle namespace without asking the host', async () => {
+  let requests = 0
+  const plugin = await loadClientPlugin(async () => {
+    requests++
+    throw new Error('Unexpected network request')
+  })
+  let namespace: string | undefined
+  const registered: string[] = []
+  plugin.apply({
+    ...mountContext(id => { namespace = id }),
+    slots: {
+      inject: (_name: string, callback: () => unknown) => callback(),
+      register: (spec: { name: string }) => { registered.push(spec.name) },
+    },
+  })
+  assert.equal(namespace, 'provider-qoder')
+  assert.deepEqual(registered, ['settings.section', 'settings.section.icon', 'conversation.input.dock'])
+  assert.equal(requests, 0)
+})
+
+test('client settings keeps its section when the host cannot name the namespace', async () => {
+  const plugin = await loadClientPlugin(async () => new Response('', { status: 404 }))
+  const lookups: string[] = []
+  const registered: string[] = []
+  plugin.apply({
+    ...mountContext(),
+    configForms: { get: (id: string) => { lookups.push(id); return namespaceForm('unavailable') } },
+    slots: {
+      inject: (_name: string, callback: () => unknown) => callback(),
+      register: (spec: { name: string }) => { registered.push(spec.name) },
+    },
+  })
+  await settle()
+  assert.deepEqual(lookups, ['provider-qoder'])
+  assert.ok(registered.includes('settings.section'))
+})
+
+test('client settings follows the host namespace when the bundle namespace is not served', async () => {
   const plugin = await loadClientPlugin(async input => {
     assert.equal(String(input), '/api/qoder-subscription/bootstrap')
     return Response.json({ ok: true, value: { settingsNamespace: 'custom-qoder-entry' } })
   })
-  let namespace: string | undefined
-  const form = { getSnapshot: () => ({ value: { modelsByRegion: {} } }) }
-  const credentials = {
-    describe: async () => ({ ok: true, value: {} }),
-    set: async () => ({ ok: true, value: undefined }),
-    unset: async () => ({ ok: true, value: undefined }),
+  const bundleForm = namespaceForm('unavailable')
+  const hostForm = namespaceForm('ready')
+  const lookups: string[] = []
+  let operations!: {
+    getModelSnapshot(): QoderModelSettingsSnapshot
+    subscribeModels(listener: () => void): () => void
   }
-  await plugin.apply({
-    configForms: { get: (id: string) => { namespace = id; return form } },
-    effect: (callback: () => unknown) => callback(),
-    locale: { register() {}, bind: () => (key: string) => key },
-    remote: { credentials },
-    inject() {},
-    slots: { inject: (_name: string, callback: () => unknown) => callback(), register: () => {} },
+  plugin.apply({
+    ...mountContext(),
+    configForms: { get: (id: string) => { lookups.push(id); return id === 'provider-qoder' ? bundleForm : hostForm } },
+    slots: {
+      inject: (name: string, callback: () => unknown) => { if (name === 'settings.section') callback() },
+      register: (spec: { name: string; inject(): { operations: typeof operations } }) => {
+        if (spec.name === 'settings.section') operations = spec.inject().operations
+      },
+    },
   })
-  assert.equal(namespace, 'custom-qoder-entry')
+  let notified = 0
+  operations.subscribeModels(() => { notified++ })
+  await settle()
+  assert.deepEqual(lookups, ['provider-qoder', 'custom-qoder-entry'])
+  assert.equal(operations.getModelSnapshot().status, 'ready')
+  assert.equal(notified, 1)
+})
+
+test('the model settings form follows another namespace and stops on dispose', async () => {
+  const bundleForm = namespaceForm('unavailable')
+  const hostForm = namespaceForm('ready')
+  const form = createModelSettingsForm(bundleForm)
+  let notified = 0
+  const unsubscribe = form.subscribe(() => { notified++ })
+  assert.equal(form.getSnapshot().status, 'unavailable')
+  await form.set('region', 'china')
+  assert.deepEqual(bundleForm.writes, [['region', 'china']])
+  form.rebind(hostForm)
+  assert.equal(form.getSnapshot().status, 'ready')
+  assert.equal(notified, 1)
+  form.rebind(hostForm)
+  assert.equal(notified, 1)
+  await form.set('region', 'global')
+  assert.deepEqual(hostForm.writes, [['region', 'global']])
+  hostForm.publish({ status: 'loading' })
+  assert.equal(notified, 2)
+  unsubscribe()
+  hostForm.publish({ status: 'ready' })
+  assert.equal(notified, 2)
+  form.dispose()
+  hostForm.publish({ status: 'unavailable' })
+  assert.equal(notified, 2)
 })
 
 test('client registers the Qoder navigation icon only when the host declares its slot', async () => {
@@ -97,7 +199,7 @@ test('client registers the Qoder navigation icon only when the host declares its
   }>) | undefined
 
   await plugin.apply({
-    ...bootstrapContext(),
+    ...mountContext(),
     slots: {
       inject(name: string, register: () => unknown) {
         if (name === iconSlot) declareIconSlot = register
@@ -132,7 +234,7 @@ async function mountWithModelLabel(
   entries?: Array<{ options?: { priority?: number } }>,
 ) {
   const plugin = await loadClientPlugin()
-  const base = bootstrapContext()
+  const base = mountContext()
   const registered: string[] = []
   let labelPriority: number | undefined
   const disposers: Array<() => void> = []
@@ -144,6 +246,11 @@ async function mountWithModelLabel(
     ...base,
     configForms: { get: (namespace: string) => ({ ...base.configForms.get(namespace), subscribe: subscribeForm }) },
     remote: { ...base.remote, $on: subscribeRemote },
+    effect: (callback: () => unknown) => {
+      const disposer = callback()
+      if (typeof disposer === 'function') disposers.push(() => { disposer() })
+      return () => {}
+    },
     inject(_services: string[], callback: (scope: unknown) => void) {
       callback(context)
     },
@@ -195,12 +302,14 @@ test('the model label isolates registration failures without leaking subscriptio
   for (const slot of coreSlots) assert.ok(mounted.registered.includes(slot))
   assert.equal(mounted.registered.includes(modelLabelSlot), false)
   assert.equal(mounted.subscribeForm.mock.callCount(), 1)
-  assert.equal(mounted.disposeFormSubscription.mock.callCount(), 1)
   assert.equal(mounted.subscribeRemote.mock.callCount(), 0)
+  for (const dispose of mounted.disposers.reverse()) dispose()
+  assert.equal(mounted.disposeFormSubscription.mock.callCount(), 1)
+  assert.equal(mounted.disposeAdapterSubscription.mock.callCount(), 0)
 })
 
 test('the model label slot renders rates in Qoder options and preserves other provider badges', async (t) => {
-  const context = bootstrapContext()
+  const context = mountContext()
   const slot = 'conversation.input.model.label'
   const plugin = await loadClientPlugin(async input => {
     if (String(input).endsWith('/bootstrap')) return Response.json({ ok: true, value: { settingsNamespace: 'provider-qoder' } })
@@ -384,26 +493,34 @@ test('model rates discard old catalog data when the Qoder service region changes
 })
 
 for (const [label, envelope] of [
-  ['host bootstrap failure', { ok: false, error: { code: 'INTERNAL', message: 'host unavailable' } }],
-  ['empty host namespace', { ok: true, value: {} }],
+  ['a host lookup failure', { ok: false, error: { code: 'INTERNAL', message: 'host unavailable' } }],
+  ['an empty host namespace', { ok: true, value: {} }],
 ] as const) {
-  test(`client settings rejects ${label} without resolving a fallback form`, async () => {
+  test(`client settings keeps the bundle namespace after ${label}`, async () => {
     let calls = 0
     const plugin = await loadClientPlugin(async input => {
       assert.equal(String(input), '/api/qoder-subscription/bootstrap')
       calls++
       return Response.json(envelope)
     })
-    let formLookups = 0
-    await assert.rejects(plugin.apply({
-      ...bootstrapContext(() => { formLookups++ }),
-    }), /Qoder settings namespace bootstrap/u)
-    assert.equal(formLookups, 0)
+    const lookups: string[] = []
+    const registered: string[] = []
+    plugin.apply({
+      ...mountContext(),
+      configForms: { get: (id: string) => { lookups.push(id); return namespaceForm('unavailable') } },
+      slots: {
+        inject: (_name: string, callback: () => unknown) => callback(),
+        register: (spec: { name: string }) => { registered.push(spec.name) },
+      },
+    })
+    await settle()
     assert.equal(calls, 1)
+    assert.deepEqual(lookups, ['provider-qoder'])
+    assert.ok(registered.includes('settings.section'))
   })
 }
 
-test('client settings retries temporary bootstrap failures and mounts after a later success', async t => {
+test('client settings retries temporary namespace lookup failures and rebinds after a later success', async t => {
   const time = t.mock.timers
   time.enable({ apis: ['setTimeout'] })
   let calls = 0
@@ -414,8 +531,11 @@ test('client settings retries temporary bootstrap failures and mounts after a la
     if (calls === 2) return new Response('', { status: 429 })
     return Response.json({ ok: true, value: { settingsNamespace: 'retry-entry' } })
   })
-  let lookedUp = 0
-  const applying = plugin.apply(bootstrapContext(() => { lookedUp++ }))
+  const lookups: string[] = []
+  plugin.apply({
+    ...mountContext(),
+    configForms: { get: (id: string) => { lookups.push(id); return namespaceForm(id === 'provider-qoder' ? 'unavailable' : 'ready') } },
+  })
   await nextTurn()
   assert.equal(calls, 1)
   time.tick(250)
@@ -423,12 +543,12 @@ test('client settings retries temporary bootstrap failures and mounts after a la
   assert.equal(calls, 2)
   time.tick(500)
   await nextTurn()
-  await applying
+  await settle()
   assert.equal(calls, 3)
-  assert.equal(lookedUp, 1)
+  assert.deepEqual(lookups, ['provider-qoder', 'retry-entry'])
 })
 
-test('client settings exhausts temporary bootstrap retries without resolving a fallback form', async t => {
+test('client settings exhausts temporary namespace lookup retries and keeps the bundle namespace', async t => {
   const time = t.mock.timers
   time.enable({ apis: ['setTimeout'] })
   let calls = 0
@@ -437,9 +557,16 @@ test('client settings exhausts temporary bootstrap retries without resolving a f
     calls++
     return new Response('', { status: 503 })
   })
-  let lookedUp = 0
-  const applying = plugin.apply(bootstrapContext(() => { lookedUp++ }))
-  const rejected = assert.rejects(applying, /failed after 3 attempts/u)
+  const lookups: string[] = []
+  const registered: string[] = []
+  plugin.apply({
+    ...mountContext(),
+    configForms: { get: (id: string) => { lookups.push(id); return namespaceForm('unavailable') } },
+    slots: {
+      inject: (_name: string, callback: () => unknown) => callback(),
+      register: (spec: { name: string }) => { registered.push(spec.name) },
+    },
+  })
   for (let attempt = 1; attempt <= 3; attempt++) {
     await nextTurn()
     assert.equal(calls, attempt)
@@ -448,11 +575,12 @@ test('client settings exhausts temporary bootstrap retries without resolving a f
       await nextTurn()
     }
   }
-  await rejected
-  assert.equal(lookedUp, 0)
+  await settle()
+  assert.deepEqual(lookups, ['provider-qoder'])
+  assert.ok(registered.includes('settings.section'))
 })
 
-test('client settings does not retry permanent bootstrap authorization failures', async t => {
+test('client settings does not retry a permanent namespace lookup failure', async t => {
   const time = t.mock.timers
   time.enable({ apis: ['setTimeout'] })
   let calls = 0
@@ -461,12 +589,21 @@ test('client settings does not retry permanent bootstrap authorization failures'
     calls++
     return new Response('', { status: 401 })
   })
-  const applying = plugin.apply(bootstrapContext())
-  await assert.rejects(applying, /failed after 1 attempt/u)
+  const registered: string[] = []
+  plugin.apply({
+    ...mountContext(),
+    configForms: { get: () => namespaceForm('unavailable') },
+    slots: {
+      inject: (_name: string, callback: () => unknown) => callback(),
+      register: (spec: { name: string }) => { registered.push(spec.name) },
+    },
+  })
+  await settle()
   assert.equal(calls, 1)
+  assert.ok(registered.includes('settings.section'))
 })
 
-test('client settings cancels a pending retry delay during unload', async t => {
+test('client settings cancels a pending namespace lookup during unload', async t => {
   const time = t.mock.timers
   time.enable({ apis: ['setTimeout'] })
   let calls = 0
@@ -475,28 +612,27 @@ test('client settings cancels a pending retry delay during unload', async t => {
     calls++
     return new Response('', { status: 503 })
   })
-  let cleanup!: () => void
-  let lookedUp = 0
-  const context = {
-    ...bootstrapContext(() => { lookedUp++ }),
+  const cleanups: Array<() => void> = []
+  const lookups: string[] = []
+  plugin.apply({
+    ...mountContext(),
+    configForms: { get: (id: string) => { lookups.push(id); return namespaceForm('unavailable') } },
     effect: (callback: () => unknown) => {
       const disposer = callback()
-      cleanup = typeof disposer === 'function' ? () => { disposer() } : () => {}
+      if (typeof disposer === 'function') cleanups.push(() => { disposer() })
       return () => {}
     },
-  }
-  const applying = plugin.apply(context)
+  })
   await nextTurn()
   assert.equal(calls, 1)
-  cleanup()
+  for (const cleanup of cleanups.reverse()) cleanup()
   time.tick(250)
-  await nextTurn()
-  await applying
+  await settle()
   assert.equal(calls, 1)
-  assert.equal(lookedUp, 0)
+  assert.deepEqual(lookups, ['provider-qoder'])
 })
 
-test('client settings bounds each unresponsive bootstrap request and aborts every timed-out signal', async t => {
+test('client settings bounds each unresponsive namespace lookup request and aborts every timed-out signal', async t => {
   const time = t.mock.timers
   time.enable({ apis: ['setTimeout'] })
   const signals: AbortSignal[] = []
@@ -508,8 +644,15 @@ test('client settings bounds each unresponsive bootstrap request and aborts ever
       // The request intentionally never resolves; the client timeout owns the bound.
     })
   })
-  const applying = plugin.apply(bootstrapContext())
-  const rejected = assert.rejects(applying, /timed out after 3 attempts/u)
+  const registered: string[] = []
+  plugin.apply({
+    ...mountContext(),
+    configForms: { get: () => namespaceForm('unavailable') },
+    slots: {
+      inject: (_name: string, callback: () => unknown) => callback(),
+      register: (spec: { name: string }) => { registered.push(spec.name) },
+    },
+  })
   for (let attempt = 1; attempt <= 3; attempt++) {
     await nextTurn()
     assert.equal(signals.length, attempt)
@@ -521,8 +664,9 @@ test('client settings bounds each unresponsive bootstrap request and aborts ever
       await nextTurn()
     }
   }
-  await rejected
+  await settle()
   assert.ok(signals.every(signal => signal.aborted))
+  assert.ok(registered.includes('settings.section'))
 })
 
 test('client settings mounts with declared services and reports rejected writes', async () => {
@@ -649,9 +793,6 @@ test('new conversation receives the default model directory before a model selec
     ctx.provide('remote.credentials', ctx.remote.credentials)
     ctx.provide('configForms', { get: () => form } as any)
     await ctx.plugin(plugin).await()
-    // The browser bundle and Cordis test fixture run in separate realms; let
-    // the bootstrap continuation cross the realm before asserting registrations.
-    await new Promise<void>(resolve => setImmediate(resolve))
     assert.ok(entries.has('settings.section'))
     assert.equal(entries.has('conversation.input.right'), false)
 
@@ -687,7 +828,7 @@ for (const authorizationOk of [false, true]) {
     }) as typeof fetch)
     let operations!: { store(value: string): Promise<OperationResult<void>> }
     await plugin.apply({
-      configForms: { get: () => ({ getSnapshot: () => ({ value: { region: 'global' } }) }) },
+      configForms: { get: () => ({ getSnapshot: () => ({ value: { region: 'global' } }), subscribe: () => () => {} }) },
       effect: (callback: () => unknown) => callback(),
       locale: { register() {}, bind: () => (key: string) => key },
       remote: { credentials: { set: async () => ({ ok: true }), describe: async () => ({ ok: true, value: {} }), unset: async () => ({ ok: true }) } }, inject() {},
@@ -701,7 +842,7 @@ for (const authorizationOk of [false, true]) {
   })
 }
 
-test('client settings does not register UI after bootstrap is cancelled during unload', async () => {
+test('client settings never rebinds after unload cancels a pending namespace lookup', async () => {
   let release!: (response: Response) => void
   let requestSignal!: AbortSignal
   const pending = new Promise<Response>(resolve => { release = resolve })
@@ -710,26 +851,21 @@ test('client settings does not register UI after bootstrap is cancelled during u
     requestSignal = init?.signal as AbortSignal
     return pending
   })
-  let cleanup!: () => void
-  let formLookups = 0
-  const credentials = {
-    describe: async () => ({ ok: true, value: {} }),
-    set: async () => ({ ok: true, value: undefined }),
-    unset: async () => ({ ok: true, value: undefined }),
-  }
-  const applying = plugin.apply({
-    configForms: { get: () => { formLookups++; throw new Error('form must not be resolved after unload') } },
+  const cleanups: Array<() => void> = []
+  const lookups: string[] = []
+  plugin.apply({
+    ...mountContext(),
+    configForms: { get: (id: string) => { lookups.push(id); return namespaceForm('unavailable') } },
     effect: (callback: () => unknown) => {
       const disposer = callback()
-      cleanup = typeof disposer === 'function' ? () => { disposer() } : () => {}
+      if (typeof disposer === 'function') cleanups.push(() => { disposer() })
       return () => {}
     },
-    remote: { credentials },
   })
   await Promise.resolve()
-  cleanup()
+  for (const cleanup of cleanups.reverse()) cleanup()
   assert.equal(requestSignal.aborted, true)
   release(Response.json({ ok: true, value: { settingsNamespace: 'custom-qoder-entry' } }))
-  await applying
-  assert.equal(formLookups, 0)
+  await settle()
+  assert.deepEqual(lookups, ['provider-qoder'])
 })

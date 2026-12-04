@@ -27,7 +27,7 @@ Refresh the Plugins page or recheck from the plugin details. When an update is o
 ### Pinned Git version (alternative)
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.7&path:/dsh-subscription-qoder
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.8&path:/dsh-subscription-qoder
 ```
 
 Git installs may require a build and approval of build scripts. Prefer the prebuilt npm package.

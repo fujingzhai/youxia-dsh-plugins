@@ -14,17 +14,14 @@ import { QoderQueueStatus } from './QoderQueueStatus.tsx'
 import { QoderAccountCard } from './QoderAccountCard.tsx'
 import { QoderContextSelect } from './QoderContextSelect.tsx'
 import { regionOf } from './credential-operations.ts'
-import type {
-  QoderCredentialOperations,
-  QoderModelSettingsSection,
-} from './credential-operations.ts'
+import type { QoderCredentialOperations } from './credential-operations.ts'
 import { en, zh, type QoderCredentialCopy } from './locales.ts'
 import { QoderModelCatalogEditor } from './model-catalog-editor.ts'
 import { createCatalogEvents } from './catalog-events.ts'
 import { createSessionTierEvents } from './session-tier-events.ts'
 import { createQoderRpcCaller } from './rpc-client.ts'
 import { QoderSettingsNavIcon } from './QoderSettingsNavIcon.tsx'
-import { readQoderSettingsNamespace } from './settings-bootstrap.ts'
+import { bindModelSettings } from './model-settings-form.ts'
 import { QoderModelLabel, type ModelLabelOwner } from './QoderModelLabel.tsx'
 import { createModelRates } from './model-rates.ts'
 
@@ -52,26 +49,15 @@ const fill = (text: string, values?: Record<string, string | number>): string =>
   )
 }
 
-export function apply(ctx: ClientContext): Promise<void> {
-  // Resolve declared services before the asynchronous bootstrap so missing
-  // injection remains an immediate startup error rather than a misleading
-  // namespace/network failure.
+export function apply(ctx: ClientContext): void {
+  // Resolve declared services before anything else so a missing injection stays
+  // an immediate startup error rather than a missing menu entry.
   void ctx.configForms
   assertCredentials(ctx)
-
-  const controller = new AbortController()
-  let disposed = false
-  ctx.effect(() => () => {
-    disposed = true
-    controller.abort()
-  }, 'provider-qoder: settings namespace bootstrap')
-
   const rpc = createQoderRpcCaller()
-  return readQoderSettingsNamespace(rpc, controller.signal).then(settingsNamespace => {
-    if (disposed || controller.signal.aborted) return
-    if (settingsNamespace === undefined) return
-    mount(ctx, ctx.configForms.get<QoderModelSettingsSection>(settingsNamespace), rpc)
-  })
+  // Every slot registers now. The host names the settings namespace in the
+  // background, so an unavailable host never removes a registered contribution.
+  mount(ctx, bindModelSettings(ctx, rpc), rpc)
 }
 
 function assertCredentials(ctx: ClientContext): void {

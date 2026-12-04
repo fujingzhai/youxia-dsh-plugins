@@ -1,7 +1,7 @@
 {
   "name": "dsh-subscription-qoder",
   "description": "在 DeepSeek Harness 中使用 Qoder 订阅。",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "author": "youxia",
   "packageManager": "pnpm@11.21.0",
   "publishConfig": {

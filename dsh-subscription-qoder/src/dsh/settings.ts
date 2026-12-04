@@ -3,10 +3,11 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type { SettingsNamespace } from '@deepseek-ai/dsh-settings'
 import { Config, readConfig, type LiveConfig } from './config.ts'
+import { QODER_SETTINGS_NAMESPACE } from './settings-contract.ts'
 
 /** Resolve the settings namespace from the owning Loader entry. */
 export function qoderSettingsNamespace(owner: Context): SettingsNamespace {
-  return (owner.fiber.entry?.options.id ?? 'provider-qoder') as SettingsNamespace
+  return (owner.fiber.entry?.options.id ?? QODER_SETTINGS_NAMESPACE) as SettingsNamespace
 }
 
 export function bindQoderSettings(
