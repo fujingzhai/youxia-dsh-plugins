@@ -21,7 +21,7 @@ dsh plugin --profile desktop add dsh-settings-customizer
 仅需固定 Git 版本时使用下面地址；Git 安装不显示原生 npm 更新入口：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@0.4.3&path:/dsh-settings-customizer
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@0.5.0&path:/dsh-settings-customizer
 ```
 
 ### 检查更新
@@ -37,8 +37,9 @@ Web 版把 `desktop` 换成 `web`。首次安装后重启 DSH。
 打开「插件 → 已安装插件 → 设置菜单」，点详情页顶部的「编辑菜单」。
 
 - 拖动把手或点上下箭头调整顺序。列表跟随 DSH 注册的新菜单。「恢复默认顺序」清除个人排序并关闭旧版自动排序。
+- 点栏目名称改名，或选「恢复原名」清除名称覆盖。只改设置导航，不改页面标题；恢复后沿用原有语言切换。若有继承的配置名称，则恢复该名称。
 - 点菜单旁的图标，选择预设图标或恢复原图标。「＋ 自定义图标」会打开对话并预填请求，发送后由 Agent 设计图标并把它写到当前 profile 对应菜单的图标字段。
-- 排序和预设图标选定后，点「保存」应用到设置导航。
+- 点「保存」应用草稿。另一端只改了其他字段时，两边的修改都保留；同一字段有冲突时，会并排显示当前值和本次修改。选「保留当前值」或「用我的修改覆盖」，不冲突的修改照常保存。
 
 ## YAML 配置
 

@@ -382,7 +382,7 @@ test("Cordis apply 从固定的个人 namespace 读配置并注册清理", () =>
 });
 
 test("编辑器识别后来安装的菜单、其原始顺序和原图标", () => {
-  const { install, menuRows } = load();
+  const { install, menuRows, previewOps, ruleOp } = load();
   const { slots, entries } = ledger();
   const rules = { sample: { order: 4, icon: "star" }, later: { icon: "dsh:globe" } };
   section(slots, "sample", 80);
@@ -390,11 +390,37 @@ test("编辑器识别后来安装的菜单、其原始顺序和原图标", () =>
   const laterIcon = () => null;
   section(slots, "later", 15, () => "后来安装");
   slots.register({ name: ICON, id: "later", priority: -5 }, laterIcon);
-  const rows = reset => menuRows(entries(SECTION), entries(ICON), rules, new Map(), reset);
+  const rows = reset => menuRows(entries(SECTION), entries(ICON), { value: { rules } },
+    previewOps(reset ? [ruleOp("sample", "order", null)] : []));
   assert.deepEqual(Array.from(rows(false), row => [row.id, row.order]), [["sample", 4], ["later", 15]]);
   assert.deepEqual(Array.from(rows(true), row => [row.id, row.order]), [["later", 15], ["sample", 80]]);
   assert.equal(rows(false)[1].originalIcon.component, laterIcon);
   assert.equal(rows(false)[1].icon, "dsh:globe");
+});
+
+test("改名只预览导航；清除覆盖恢复会随语言变化的原名", () => {
+  const { install, menuRows, stageOps, ruleOp, planOps, previewOps } = load();
+  const { slots, entries } = ledger();
+  let label = "示例";
+  section(slots, "sample", 5, () => label);
+  const snapshot = config({ sample: { label: "自定义", order: 25, icon: "star" } });
+  const stop = install(slots, snapshot.value.rules);
+  const rows = edits => menuRows(entries(SECTION), entries(ICON), snapshot, previewOps(edits));
+  assert.equal(rows([])[0].label, "自定义");
+  assert.equal(rows([])[0].canRestoreLabel, true);
+  const draft = stageOps(new Map(), snapshot, [ruleOp("sample", "label", "  新名字  ")]);
+  const rename = planOps(draft, snapshot).safe;
+  assert.equal(plain(rename[0]).value, "新名字");
+  assert.equal(rows(rename)[0].label, "新名字");
+  assert.equal(entries(SECTION)[0].options.label, "自定义");
+  const restore = planOps(stageOps(draft, snapshot, [ruleOp("sample", "label", null)]), snapshot).safe;
+  assert.deepEqual(plain(restore), [{ op: "unset", path: ["rules", "sample", "label"] }]);
+  label = "Example";
+  assert.equal(rows(restore)[0].label, "Example");
+  assert.equal(rows(restore)[0].order, 25);
+  assert.equal(rows(restore)[0].icon, "star");
+  stop();
+  assert.equal(entries(SECTION)[0].options.label(), "Example");
 });
 
 test("移动可穿过相同顺序及边界，只在同序时调整相邻项", () => {
@@ -410,18 +436,136 @@ test("移动可穿过相同顺序及边界，只在同序时调整相邻项", ()
   assert.deepEqual(Array.from(moveOrders(unique, 3, 1), edit => [...edit]), [["d", 2.5]]);
 });
 
-test("保存只改指定字段，恢复顺序时保留已停用菜单的名称和图标", () => {
-  const { writeOps } = load();
-  const value = { autoOrder: true, rules: {
+function config(rules, revision = 1, extra = {}) {
+  const value = { autoOrder: false, rules };
+  return { status: "ready", writable: true, revision, value, user: value, ...extra };
+}
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test("恢复顺序只针对点击时的覆盖，包括未注册的菜单，不清名称或图标", () => {
+  const { resetOrders, planOps, stageOps, ruleOp } = load();
+  const snapshot = config({
     current: { order: 15, label: "当前", icon: "star" }, disabled: { order: 20, label: "已停用", icon: "bot" }
-  } };
-  const edits = new Map([["current", { order: 18, icon: null }]]);
-  assert.deepEqual(JSON.parse(JSON.stringify(writeOps(value, { edits, resetOrder: true }))), [
+  });
+  snapshot.value.autoOrder = true;
+  const staged = stageOps(new Map(), snapshot, [ruleOp("current", "order", 19), ruleOp("current", "icon", null)]);
+  const draft = resetOrders(staged, snapshot);
+  const latest = config({ ...snapshot.value.rules, newcomer: { order: 80 } }, 2);
+  latest.value.autoOrder = true;
+  const result = planOps(draft, latest);
+  assert.deepEqual(plain(result.conflicts), []);
+  assert.deepEqual(plain(result.safe), [
+    { op: "unset", path: ["rules", "current", "order"] },
+    { op: "unset", path: ["rules", "current", "icon"] },
     { op: "set", path: ["autoOrder"], value: false },
-    { op: "unset", path: ["rules", "disabled", "order"] },
-    { op: "set", path: ["rules", "current", "order"], value: 18 },
-    { op: "unset", path: ["rules", "current", "icon"] }
+    { op: "unset", path: ["rules", "disabled", "order"] }
   ]);
+});
+
+test("显式覆盖即使与继承值相同也可以清除；继承值变了须复核", () => {
+  const { menuRows, stageOps, planOps, ruleOp, previewOps } = load();
+  const { slots, entries } = ledger();
+  section(slots, "sample", 5, "Host name");
+  const snapshot = config({ sample: { label: "Inherited" } }, 1, { base: { rules: { sample: { label: "Inherited" } } } });
+  assert.ok(menuRows(entries(SECTION), [], snapshot)[0].canRestoreLabel);
+  const draft = stageOps(new Map(), snapshot, [ruleOp("sample", "label", null)]);
+  assert.equal(planOps(draft, snapshot).safe.length, 1);
+  const latest = { ...snapshot, revision: 2, base: { rules: { sample: { label: "New base" } } } };
+  const { safe, conflicts } = planOps(draft, latest);
+  assert.equal(safe.length, 0);
+  assert.equal(conflicts[0].desired, "New base");
+  assert.equal(menuRows(entries(SECTION), [], latest, previewOps([conflicts[0].op]))[0].label, "New base");
+});
+
+test("字段第一次编辑时独立取基准；空名不写入", async () => {
+  const { stageOps, planOps, ruleOp, commitDraft } = load();
+  const first = config({ sample: { label: "初版", icon: "star" } });
+  const second = config({ sample: { label: "初版", icon: "bot" } }, 2);
+  let draft = stageOps(new Map(), first, [ruleOp("sample", "label", "新版")]);
+  draft = stageOps(draft, second, [ruleOp("sample", "icon", "code")]);
+  assert.equal(planOps(draft, second).safe.length, 2);
+  assert.equal(planOps(draft, second).conflicts.length, 0);
+  draft = stageOps(draft, second, [ruleOp("sample", "label", "　 ")]);
+  assert.equal(await commitDraft({ getSnapshot() { assert.fail("blank names must not be written"); } }, draft), "refused");
+});
+
+test("并发写不同字段只按新修订重试一次；同值已保存则不再写", async () => {
+  const { stageOps, ruleOp, commitDraft } = load();
+  let snapshot = config({ sample: { label: "初版", icon: "star" } });
+  const next = config({ sample: { label: "初版", icon: "bot" } }, 2);
+  const draft = stageOps(new Map(), snapshot, [ruleOp("sample", "label", "新版")]);
+  const revisions = [];
+  const form = {
+    getSnapshot: () => snapshot,
+    async mutate(ops, revision) {
+      assert.deepEqual(plain(ops), [{ op: "set", path: ["rules", "sample", "label"], value: "新版" }]);
+      revisions.push(revision);
+      if (revision === 1) { snapshot = next; return false; }
+      return true;
+    }
+  };
+  assert.equal(await commitDraft(form, draft), "saved");
+  assert.deepEqual(revisions, [1, 2]);
+  snapshot = config({ sample: { label: "新版", icon: "bot" } }, 3);
+  assert.equal(await commitDraft(form, draft), "upToDate");
+  assert.deepEqual(revisions, [1, 2]);
+});
+
+test("拒绝写入后出现同字段冲突，不自动覆盖；保留当前值仅提交其他字段", async () => {
+  const { stageOps, ruleOp, planOps, commitDraft } = load();
+  let snapshot = config({ sample: { label: "之前", icon: "star" } });
+  const draft = stageOps(new Map(), snapshot, [ruleOp("sample", "label", "我的"), ruleOp("sample", "icon", "code")]);
+  const calls = [];
+  const form = {
+    getSnapshot: () => snapshot,
+    async mutate(ops, revision) {
+      calls.push({ ops: plain(ops), revision });
+      if (revision === 1) { snapshot = config({ sample: { label: "另一端", icon: "star" } }, 2); return false; }
+      return true;
+    }
+  };
+  assert.equal(await commitDraft(form, draft), "review");
+  assert.equal(await commitDraft(form, draft), "review");
+  const { conflicts } = planOps(draft, snapshot);
+  assert.equal(conflicts[0].latest.value, "另一端");
+  assert.equal(conflicts[0].desired, "我的");
+  assert.equal(calls.length, 1);
+  assert.equal(await commitDraft(form, draft, { snapshot, overwrite: false }), "kept");
+  assert.deepEqual(calls[1], { revision: 2, ops: [{ op: "set", path: ["rules", "sample", "icon"], value: "code" }] });
+});
+
+test("覆盖只适用于用户看到的修订，既不提交过期确认也不重试已拒绝的覆盖", async () => {
+  const { stageOps, ruleOp, commitDraft } = load();
+  const before = config({ sample: { label: "before" } });
+  const shown = config({ sample: { label: "theirs" } }, 2);
+  let snapshot = config({ sample: { label: "newer" } }, 3);
+  const draft = stageOps(new Map(), before, [ruleOp("sample", "label", "mine")]);
+  const calls = [];
+  const form = {
+    getSnapshot: () => snapshot,
+    async mutate(ops, revision) {
+      calls.push({ ops: plain(ops), revision });
+      if (revision === 3) { snapshot = config({ sample: { label: "newest" } }, 4); return false; }
+      return true;
+    }
+  };
+  assert.equal(await commitDraft(form, draft, { snapshot: shown, overwrite: true }), "reviewAgain");
+  assert.deepEqual(calls, []);
+  assert.equal(await commitDraft(form, draft, { snapshot, overwrite: true }), "reviewAgain");
+  assert.equal(calls.length, 1);
+  assert.equal(await commitDraft(form, draft, { snapshot, overwrite: true }), "saved");
+  assert.deepEqual(calls[1], { revision: 4, ops: [{ op: "set", path: ["rules", "sample", "label"], value: "mine" }] });
+});
+
+test("宿主拒绝且修订未变时不重试，不用退化为无修订写入", async () => {
+  const { stageOps, ruleOp, commitDraft } = load();
+  const snapshot = config({ sample: { label: "old" } }, 0);
+  const draft = stageOps(new Map(), snapshot, [ruleOp("sample", "label", "new")]);
+  const calls = [];
+  const mutate = async (ops, revision) => { calls.push(revision); return false; };
+  assert.equal(await commitDraft({ getSnapshot: () => snapshot, mutate }, draft), "refused");
+  assert.equal(await commitDraft({ getSnapshot: () => ({ ...snapshot, revision: undefined }), mutate }, draft), "refused");
+  assert.deepEqual(calls, [0]);
 });
 
 test("自定义图标请求以菜单 ID 定位图标字段", () => {

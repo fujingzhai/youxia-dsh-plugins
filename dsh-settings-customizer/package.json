@@ -1,7 +1,7 @@
 {
   "name": "dsh-settings-customizer",
-  "version": "0.4.3",
-  "description": "在插件详情页定制 DSH 设置菜单的顺序与图标。",
+  "version": "0.5.0",
+  "description": "在插件详情页调整 DSH 设置菜单的顺序、名称和图标。",
   "author": "youxia",
   "repository": {
     "type": "git",

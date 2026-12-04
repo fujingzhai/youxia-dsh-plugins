@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
       star: ["m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"]
     };
     const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
-    const originalOrders = new WeakMap();
+    const originalFields = new WeakMap();
     const ownerIcons = new WeakSet();
     const nativeIconNames = new Map([
       ["account", "user"], ["models", "data"], ["plugins", "personalization"],
@@ -130,7 +130,7 @@ window.__ModuleLoader__.load({
         } else {
           previous.applied = value;
         }
-        if (key === "order") originalOrders.set(entry, fields.get(key));
+        originalFields.set(entry, fields);
         entry.options[key] = value;
         return true;
       }
@@ -231,7 +231,7 @@ window.__ModuleLoader__.load({
         const live = new Set(slots.entries?.(SECTION) ?? []);
         let changed = false;
         for (const [entry, fields] of saved) {
-          originalOrders.delete(entry);
+          originalFields.delete(entry);
           if (!live.has(entry)) continue;
           for (const [key, previous] of fields) {
             if (entry.options[key] !== previous.applied) continue;
@@ -284,7 +284,16 @@ window.__ModuleLoader__.load({
       };
     }
 
-    function menuRows(sections, icons, rules, edits = new Map(), resetOrder = false) {
+    function resolveLabel(label, id) {
+      return (typeof label === "function" ? label() : label) || id;
+    }
+
+    function originalField(entry, key) {
+      const field = originalFields.get(entry)?.get(key);
+      return field && entry.options[key] === field.applied ? field.value : entry.options[key];
+    }
+
+    function menuRows(sections, icons, snapshot, { edits = new Map(), resetAuto = false } = {}) {
       const originalIcons = new Map();
       for (const entry of icons) {
         if (ownerIcons.has(entry.component)) continue;
@@ -296,14 +305,18 @@ window.__ModuleLoader__.load({
       for (const entry of sections) {
         const { id, label } = entry.options;
         if (!id || id === BUMP || rows.has(id)) continue;
-        const order = entry.options.order;
-        const original = originalOrders.get(entry);
-        const sourceOrder = original && order === original.applied ? original.value : order;
+        const rule = fieldAt(snapshot.value, ["rules", id]);
+        const inherited = fieldAt(snapshot.base, ["rules", id]);
+        const originalLabel = resolveLabel(originalField(entry, "label"), id);
+        const liveLabel = resolveLabel(label, id);
         const edit = edits.get(id);
         rows.set(id, {
-          id, label: (typeof label === "function" ? label() : label) || id,
-          order: edit?.order ?? (resetOrder ? sourceOrder : order) ?? 0,
-          icon: has(edit ?? {}, "icon") ? edit.icon : (has(rules, id) ? rules[id].icon : undefined),
+          id, liveLabel, originalLabel,
+          label: has(edit ?? {}, "label") ? (edit.label ?? inherited?.label ?? originalLabel) || id : liveLabel,
+          order: (has(edit ?? {}, "order") ? edit.order ?? inherited?.order ?? originalField(entry, "order")
+            : resetAuto && rule?.order === undefined ? originalField(entry, "order") : entry.options.order) ?? 0,
+          canRestoreLabel: has(edit ?? {}, "label") ? edit.label !== null : hasOverride(snapshot, ["rules", id, "label"]),
+          icon: has(edit ?? {}, "icon") ? edit.icon ?? inherited?.icon : rule?.icon,
           originalIcon: originalIcons.get(id)
         });
       }
@@ -335,27 +348,106 @@ window.__ModuleLoader__.load({
       return next.slice(start, end + 1).map(({ id }, i) => [id, low + step * (i + 1)]);
     }
 
-    function writeOps(value, { edits, resetOrder }) {
-      const rules = value.rules ?? {};
-      const ops = [];
-      if (resetOrder) {
-        if (value.autoOrder) ops.push({ op: "set", path: ["autoOrder"], value: false });
-        for (const [id, rule] of Object.entries(rules)) {
-          if (rule.order !== undefined && !has(edits.get(id) ?? {}, "order")) {
-            ops.push({ op: "unset", path: ["rules", id, "order"] });
-          }
+    function fieldAt(value, path) {
+      return path.reduce((node, key) => node != null && has(node, key) ? node[key] : undefined, value);
+    }
+
+    function sameField(a, b) {
+      if (a === b) return true;
+      if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+      const keys = Object.keys(a);
+      return keys.length === Object.keys(b).length && keys.every(key => has(b, key) && sameField(a[key], b[key]));
+    }
+
+    function hasOverride(snapshot, path) {
+      return snapshot.user !== undefined ? fieldAt(snapshot.user, path) !== undefined
+        : !sameField(fieldAt(snapshot.value, path), fieldAt(snapshot.base, path));
+    }
+
+    function fieldState(snapshot, path) {
+      return { value: fieldAt(snapshot.value, path), inherited: fieldAt(snapshot.base, path), overridden: hasOverride(snapshot, path) };
+    }
+
+    const opKey = path => JSON.stringify(path);
+    const needsWrite = (field, op) => op.op === "unset" ? field.overridden : !sameField(field.value, op.value);
+    const ruleOp = (id, key, value) => value == null ? { op: "unset", path: ["rules", id, key] }
+      : { op: "set", path: ["rules", id, key], value: key === "label" ? value.trim() : value };
+    const invalidName = op => op.path[2] === "label" && op.op === "set" && !op.value;
+
+    function stageOps(draft, snapshot, ops) {
+      const next = new Map(draft);
+      for (const op of ops) {
+        const key = opKey(op.path);
+        const before = next.get(key)?.before ?? fieldState(snapshot, op.path);
+        if (invalidName(op) || needsWrite(before, op)) next.set(key, { op, before });
+        else next.delete(key);
+      }
+      return next;
+    }
+
+    // Expand a reset when the user clicks, not at save time or during retries.
+    function resetOrders(draft, snapshot) {
+      const ids = new Set(Object.keys(snapshot.value?.rules ?? {}));
+      for (const { op } of draft.values()) if (op.path[2] === "order") ids.add(op.path[1]);
+      return stageOps(draft, snapshot, [
+        { op: "set", path: ["autoOrder"], value: false },
+        ...[...ids].map(id => ruleOp(id, "order", null))
+      ]);
+    }
+
+    function planOps(draft, snapshot) {
+      const safe = [], conflicts = [];
+      for (const { op, before } of draft.values()) {
+        if (invalidName(op)) continue;
+        const latest = fieldState(snapshot, op.path);
+        if (!needsWrite(latest, op)) continue;
+        if (!sameField(before.value, latest.value) || before.overridden !== latest.overridden
+          || (op.op === "unset" && !sameField(before.inherited, latest.inherited))) {
+          conflicts.push({ op, latest, desired: op.op === "set" ? op.value : latest.inherited });
+        } else {
+          safe.push(op);
         }
       }
-      for (const [id, fields] of edits) {
-        for (const [key, field] of Object.entries(fields)) {
-          const current = has(rules, id) ? rules[id][key] : undefined;
-          const unchanged = field == null ? current === undefined : JSON.stringify(field) === JSON.stringify(current);
-          if (unchanged) continue;
-          const path = ["rules", id, key];
-          ops.push(field == null ? { op: "unset", path } : { op: "set", path, value: field });
+      return { safe, conflicts };
+    }
+
+    function previewOps(ops) {
+      const edits = new Map();
+      let resetAuto = false;
+      for (const op of ops) {
+        if (op.path[0] === "autoOrder") resetAuto = true;
+        else {
+          const [, id, key] = op.path;
+          edits.set(id, { ...edits.get(id), [key]: op.op === "set" ? op.value : null });
         }
       }
-      return ops;
+      return { edits, resetAuto };
+    }
+
+    const writable = snapshot => snapshot.status === "ready" && snapshot.writable && snapshot.revision !== undefined;
+    const invalidLabel = draft => [...draft.values()].some(({ op }) => invalidName(op));
+
+    async function commitDraft(form, draft, review) {
+      if (invalidLabel(draft)) return "refused";
+      let snapshot = form.getSnapshot();
+      // An explicit conflict decision belongs to the exact view the user saw.
+      if (review && snapshot !== review.snapshot) return "reviewAgain";
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (!writable(snapshot)) return "refused";
+        const { safe, conflicts } = planOps(draft, snapshot);
+        if (!review && conflicts.length) return "review";
+        const ops = review?.overwrite ? [...safe, ...conflicts.map(item => item.op)] : safe;
+        const kept = review && !review.overwrite;
+        if (!ops.length) return kept ? "kept" : "upToDate";
+        if (await form.mutate(ops, snapshot.revision)) return kept ? "kept" : "saved";
+        const latest = form.getSnapshot();
+        // A refusal is not necessarily a revision conflict. Never retry at the
+        // same revision or carry an overwrite approval to a different revision.
+        if (review) return latest.revision !== snapshot.revision ? "reviewAgain" : "refused";
+        if (latest.revision === snapshot.revision) return "refused";
+        snapshot = latest;
+      }
+      return writable(snapshot) && planOps(draft, snapshot).conflicts.length ? "review" : "refused";
     }
 
     function iconPrompt(row, zh) {
@@ -387,6 +479,20 @@ window.__ModuleLoader__.load({
 .yx-nav-editor button.yx-nav-primary:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-primary,#4d6bfe);filter:brightness(1.09)}
 .yx-nav-editor .yx-nav-tools,.yx-nav-editor .yx-nav-actions{display:flex;gap:5px;align-items:center}.yx-nav-editor .yx-nav-actions{flex-wrap:wrap}
 .yx-nav-editor .yx-nav-actions .yx-nav-note{flex:1 1 auto}
+.yx-nav-editor button.yx-nav-name-button{min-width:0;justify-self:start;max-width:100%;justify-content:flex-start;padding-inline:5px}
+.yx-nav-editor .yx-nav-name-button svg{flex:none;color:var(--dsw-alias-label-tertiary)}
+.yx-nav-editor .yx-nav-rename,.yx-nav-editor .yx-nav-review{display:grid;gap:8px;padding:10px 12px;background:var(--dsw-alias-bg-layer-2,transparent)}
+.yx-nav-editor .yx-nav-rename{border-top:1px solid var(--dsw-alias-border-l2)}
+.yx-nav-editor .yx-nav-rename label{display:grid;gap:4px;flex:1 1 170px;min-width:0}
+.yx-nav-editor .yx-nav-rename input{box-sizing:border-box;width:100%;min-width:0;min-height:32px;padding-inline:8px;font:inherit;color:inherit;background:transparent;border:1px solid var(--dsw-alias-border-l2);border-radius:7px}
+.yx-nav-editor .yx-nav-rename input:focus-visible{outline:2px solid var(--dsw-alias-interactive-bg-primary);outline-offset:1px}
+.yx-nav-editor .yx-nav-rename .yx-nav-actions{align-items:end}
+.yx-nav-editor .yx-nav-review{border:1px solid var(--dsw-alias-border-l2);border-radius:10px;overflow-wrap:anywhere}
+.yx-nav-editor .yx-nav-review h4,.yx-nav-editor .yx-nav-review :where(ul,dl,dd){margin:0}
+.yx-nav-editor .yx-nav-review ul{padding:0;list-style:none;display:grid;gap:8px}
+.yx-nav-editor .yx-nav-review li{border-top:1px solid var(--dsw-alias-border-l2);padding-top:7px}
+.yx-nav-editor .yx-nav-review dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:6px;margin-top:3px}
+.yx-nav-editor .yx-nav-review dd{display:flex;align-items:center;gap:5px;min-width:0}
 .yx-nav-editor .yx-nav-picker{display:grid;gap:10px;padding:10px 12px 12px;border-top:1px solid var(--dsw-alias-border-l2,#8883);background:var(--dsw-alias-bg-layer-2,transparent)}
 .yx-nav-editor .yx-nav-palette{display:grid;grid-template-columns:repeat(auto-fit,minmax(30px,1fr));gap:4px}
 .yx-nav-editor .yx-nav-palette button{width:100%;min-height:32px}
@@ -400,16 +506,29 @@ window.__ModuleLoader__.load({
     const copy = {
       title: ["设置菜单", "Settings menu"],
       jump: ["编辑菜单", "Edit menu"],
-      help: ["拖动菜单项调整顺序，点按图标更换样式。", "Drag to reorder, or click an icon to change it."],
+      help: ["拖动菜单项调整顺序，点名称改名，点图标更换样式。", "Drag to reorder, click a name to rename it, or click an icon to change it."],
       reset: ["恢复默认顺序", "Restore default order"], discard: ["取消修改", "Discard changes"],
       save: ["保存", "Save"], saving: ["保存中…", "Saving…"], saved: ["已保存", "Saved"],
       failed: ["保存失败。请重试。", "Save failed. Try again."],
-      stale: ["配置已变更或写入被拒绝，请核对后重试。", "Settings changed or the write was refused. Review and retry."],
+      refused: ["宿主没有接受保存，修改仍保留。", "The host did not accept the save. Your edits were kept."],
+      upToDate: ["已是最新，无需保存", "Already up to date"],
+      kept: ["已保留冲突项的当前值", "Kept the current values for conflicting fields"],
       pending: ["有未保存的修改", "Unsaved changes"], loading: ["正在读取配置…", "Loading settings…"],
       unavailable: ["配置暂不可用", "Settings are unavailable"], readOnly: ["当前连接只可读取配置", "This connection is read-only"],
       empty: ["正在等待 DSH 注册设置菜单…", "Waiting for DSH to register settings…"],
       up: ["上移", "Move up"], down: ["下移", "Move down"], change: ["更换图标", "Change icon"],
-      original: ["原图标", "Original icon"], custom: ["自定义图标", "Custom icon"]
+      original: ["原图标", "Original icon"], custom: ["自定义图标", "Custom icon"],
+      rename: ["改名", "Rename"], label: ["导航名称", "Menu name"], restoreName: ["恢复原名", "Restore original name"],
+      inheritedName: ["恢复继承名称", "Restore inherited name"], done: ["完成", "Done"],
+      blank: ["名称不能为空；也可以恢复默认名称。", "Enter a name, or use the restore option to clear the override."],
+      review: ["有设置冲突", "Conflicting changes"],
+      reviewHelp: ["这些字段在您编辑后也被修改了。请选择如何处理；其余修改照常保存。", "These fields changed after you edited them. Choose which values to keep. All other edits will be saved."],
+      reviewAgain: ["配置又有变动，请核对最新值后再确认。", "Settings changed again. Review the latest values before confirming."],
+      keep: ["保留当前值", "Keep current values"], overwrite: ["用我的修改覆盖", "Overwrite with my edits"],
+      latest: ["当前已保存", "Currently saved"], desired: ["我的修改", "My edits"],
+      clearOverride: ["我的修改（清除覆盖）", "My edit (clear override)"],
+      order: ["顺序", "Order"], icon: ["图标", "Icon"], autoOrder: ["自动排序", "Automatic ordering"],
+      on: ["开启", "On"], off: ["关闭", "Off"], defaultOrder: ["默认顺序", "Default order"], originalName: ["原名", "Original name"]
     };
 
     function useChinese(React, locale) {
@@ -447,8 +566,14 @@ window.__ModuleLoader__.load({
       const getVersion = () => `${slots.getVersion(SECTION)}:${slots.getVersion(ICON)}`;
       const readForm = () => form.getSnapshot();
       const subscribeForm = listener => form.subscribe(listener);
-      const emptyDraft = () => ({ edits: new Map(), resetOrder: false, revision: undefined });
-      let draft = emptyDraft();
+      let editor = { draft: new Map(), busy: false, feedback: "", reviewing: false };
+      const listeners = new Set();
+      const readEditor = () => editor;
+      const subscribeEditor = listener => { listeners.add(listener); return () => listeners.delete(listener); };
+      const updateEditor = fields => {
+        editor = { ...editor, ...fields };
+        for (const listener of listeners) listener();
+      };
       let returnToIcon;
 
       class IconPreview extends React.Component {
@@ -473,66 +598,73 @@ window.__ModuleLoader__.load({
       function Panel({ view }) {
         React.useSyncExternalStore(subscribe, getVersion);
         const snapshot = React.useSyncExternalStore(subscribeForm, readForm);
-        const [current, setCurrent] = React.useState(draft);
+        const { draft, busy, feedback, reviewing } = React.useSyncExternalStore(subscribeEditor, readEditor);
         const [selected, setSelected] = React.useState(returnToIcon);
+        const [nameEdit, setNameEdit] = React.useState(null);
         const [drag, setDrag] = React.useState(null);
-        const [busy, setBusy] = React.useState(false);
-        const [feedback, setFeedback] = React.useState("");
         const dragId = React.useRef(null);
-        const writing = React.useRef(false);
+        const reviewTitle = React.useRef(null);
         const pickerId = React.useId();
+        const renameId = React.useId();
         React.useEffect(() => { returnToIcon = undefined; }, []);
         const zh = useChinese(React, locale);
         const t = key => copy[key][zh ? 0 : 1];
         const value = snapshot.value ?? {};
-        const rules = value.rules ?? {};
-        const rows = menuRows(slots.entries(SECTION), slots.entries(ICON), rules, current.edits, current.resetOrder);
-        const ops = writeOps(value, current);
-        const disabled = busy || snapshot.status !== "ready" || !snapshot.writable;
-        const canReset = !current.resetOrder && (value.autoOrder || Object.values(rules).some(rule => rule.order !== undefined))
-          || [...current.edits.values()].some(edit => edit.order !== undefined);
+        const { safe, conflicts } = planOps(draft, snapshot);
+        const previewState = previewOps([...safe, ...(reviewing ? [] : conflicts.map(item => item.op))]);
+        const rows = menuRows(slots.entries(SECTION), slots.entries(ICON), snapshot, previewState);
+        const disabled = busy || !writable(snapshot);
+        const showReview = reviewing && conflicts.length > 0;
+        const badName = invalidLabel(draft);
+        const canReset = (value.autoOrder && !previewState.resetAuto)
+          || [...previewState.edits.values()].some(edit => edit.order != null)
+          || Object.keys(value.rules ?? {}).some(id => previewState.edits.get(id)?.order !== null
+            && hasOverride(snapshot, ["rules", id, "order"]));
         const workspace = ctx.get?.("uiWorkspace");
+        React.useEffect(() => { if (showReview) reviewTitle.current?.focus(); }, [showReview]);
 
         function update(next) {
-          draft = next;
-          setCurrent(next);
-          setFeedback("");
+          updateEditor({ draft: next, feedback: "", reviewing: false });
         }
 
-        function edit(changes) {
-          const edits = new Map(current.edits);
-          for (const [id, fields] of changes) edits.set(id, { ...edits.get(id), ...fields });
-          update({ ...current, edits, revision: current.revision ?? snapshot.revision });
+        function edit(ops, startingView = snapshot) {
+          if (!editor.busy) update(stageOps(editor.draft, startingView, ops));
         }
 
         function move(from, to) {
           const changes = moveOrders(rows, from, to);
-          if (changes.length) edit(changes.map(([id, order]) => [id, { order }]));
+          if (changes.length) edit(changes.map(([id, order]) => ruleOp(id, "order", order)));
         }
 
-        async function save() {
-          if (writing.current || disabled || !ops.length) return;
-          writing.current = true;
-          setBusy(true);
-          setFeedback("saving");
+        async function save(review) {
+          if (editor.busy || disabled || !editor.draft.size || invalidLabel(editor.draft) || (showReview && !review)) return;
+          const pending = editor.draft;
+          updateEditor({ busy: true, feedback: "saving" });
           try {
-            if (await form.mutate(ops, current.revision)) {
-              update(emptyDraft());
-              setFeedback("saved");
-            } else {
-              update({ ...current, revision: form.getSnapshot().revision });
-              setFeedback("stale");
-            }
+            const result = await commitDraft(form, pending, review);
+            if (["saved", "kept", "upToDate"].includes(result)) updateEditor({ draft: new Map(), reviewing: false, feedback: result });
+            else updateEditor({ reviewing: result !== "refused" || Boolean(review), feedback: result === "review" ? "" : result });
           } catch {
-            setFeedback("failed");
+            updateEditor({ feedback: "failed" });
           } finally {
-            writing.current = false;
-            setBusy(false);
+            updateEditor({ busy: false });
           }
         }
 
         function chooseIcon(row, icon) {
-          edit([[row.id, { icon }]]);
+          edit([ruleOp(row.id, "icon", icon)]);
+        }
+
+        function openRename(row, button) {
+          if (nameEdit?.id === row.id) { setNameEdit(null); return; }
+          const key = opKey(["rules", row.id, "label"]);
+          const previous = draft.get(key);
+          setNameEdit({ id: row.id, key, text: previous?.op.value ?? row.label, previous, button, startingView: snapshot });
+        }
+
+        function closeRename() {
+          nameEdit?.button.focus();
+          setNameEdit(null);
         }
 
         function openPicker(row) {
@@ -554,6 +686,69 @@ window.__ModuleLoader__.load({
           return event.clientY < rect.top + rect.height / 2 ? "before" : "after";
         };
         const endDrag = () => { dragId.current = null; setDrag(null); };
+
+        function rename(row) {
+          const blank = !nameEdit.text.trim();
+          const restore = fieldAt(snapshot.base, ["rules", row.id, "label"]) === undefined ? "restoreName" : "inheritedName";
+          return h("div", { className: "yx-nav-rename", id: renameId },
+            h("div", { className: "yx-nav-actions" },
+              h("label", null, h("span", { className: "yx-nav-note" }, t("label")), h("input", {
+                autoFocus: true, type: "text", value: nameEdit.text, disabled, dir: "auto",
+                "aria-invalid": blank || undefined, "aria-describedby": blank ? `${renameId}-error` : undefined,
+                onChange: event => {
+                  const text = event.target.value;
+                  setNameEdit({ ...nameEdit, text });
+                  edit([ruleOp(row.id, "label", text)], nameEdit.startingView);
+                },
+                onKeyDown: event => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const next = new Map(editor.draft);
+                    if (nameEdit.previous) next.set(nameEdit.key, nameEdit.previous);
+                    else next.delete(nameEdit.key);
+                    update(next);
+                    closeRename();
+                  } else if (event.key === "Enter") {
+                    event.preventDefault();
+                    if (!blank) closeRename();
+                  }
+                }
+              })),
+              button(t(restore), { disabled: disabled || (!row.canRestoreLabel && !blank), onClick: () => {
+                edit([ruleOp(row.id, "label", null)], nameEdit.startingView);
+                closeRename();
+              } }),
+              button(t("done"), { disabled: disabled || blank, onClick: closeRename })),
+            blank && h("p", { id: `${renameId}-error`, className: "yx-nav-note yx-nav-error" }, t("blank")));
+        }
+
+        function reviewValue(key, value, row) {
+          if (key === "autoOrder") return t(value ? "on" : "off");
+          if (key === "order") return value ?? t("defaultOrder");
+          if (key === "label") return value || row?.originalLabel || t("originalName");
+          if (!value) return row ? [h("span", { key: "icon" }, originalIcon(row)), t("original")] : t("original");
+          return [h("span", { key: "icon" }, h(makeIcon(value))), typeof value === "string" ? value.replace(/^dsh:/, "") : t("custom")];
+        }
+
+        function reviewPanel() {
+          return h("section", { className: "yx-nav-review", "aria-labelledby": `${renameId}-review` },
+            h("h4", { id: `${renameId}-review`, ref: reviewTitle, tabIndex: -1 }, t("review")),
+            h("p", { className: "yx-nav-note" }, t("reviewHelp")),
+            h("ul", null, ...conflicts.map(({ op, latest, desired }) => {
+              const [, id, field] = op.path;
+              const key = field ?? "autoOrder";
+              const row = rows.find(item => item.id === id);
+              return h("li", { key: opKey(op.path) },
+                h("strong", null, id ? `${row?.liveLabel ?? id} · ${t(key)}` : t(key)),
+                h("dl", null, ...[["latest", latest.value], [op.op === "unset" ? "clearOverride" : "desired", desired]].map(([name, value]) =>
+                  h("div", { key: name }, h("dt", { className: "yx-nav-note" }, t(name)), h("dd", { dir: "auto" }, reviewValue(key, value, row))))));
+            })),
+            h("div", { className: "yx-nav-actions" },
+              button(t("keep"), { disabled, onClick: () => { setNameEdit(null); void save({ snapshot, overwrite: false }); } }),
+              button(t("overwrite"), { disabled, onClick: () => { setNameEdit(null); void save({ snapshot, overwrite: true }); } })));
+        }
 
         function picker(row) {
           const choices = palette.map(([glyph, cn, en]) => {
@@ -618,28 +813,34 @@ window.__ModuleLoader__.load({
                 "aria-expanded": selected === row.id, "aria-controls": selected === row.id ? pickerId : undefined,
                 onClick: () => openPicker(row)
               }, preview(row)),
-              h("span", { className: "yx-nav-name", title: row.label }, row.label),
+               h("button", { type: "button", className: "yx-nav-name-button", disabled, title: `${t("rename")} · ${row.label}`,
+                 "aria-label": `${t("rename")} · ${row.label}`, "aria-expanded": nameEdit?.id === row.id,
+                 "aria-controls": nameEdit?.id === row.id ? renameId : undefined,
+                 onClick: event => openRename(row, event.currentTarget) },
+                 h("span", { className: "yx-nav-name", dir: "auto" }, row.label), sprite("edit", 14)),
               h("span", { className: "yx-nav-tools" },
                 square(`${t("up")} · ${row.label}`, "chevron-up", { disabled: disabled || i === 0, onClick: () => move(i, i - 1) }),
                 square(`${t("down")} · ${row.label}`, "chevron-down", { disabled: disabled || i === rows.length - 1, onClick: () => move(i, i + 1) }))),
-              selected === row.id && picker(row)))),
+               nameEdit?.id === row.id && rename(row),
+               selected === row.id && picker(row)))),
+          showReview && reviewPanel(),
           h("div", { className: "yx-nav-actions" },
-            button(t("reset"), { disabled: disabled || !canReset, onClick: () => {
-              const edits = new Map([...current.edits].filter(([, edit]) => has(edit, "icon"))
-                .map(([id, edit]) => [id, { icon: edit.icon }]));
-              update({ edits, resetOrder: true, revision: current.revision ?? snapshot.revision });
-            } }),
-            h("span", { className: `yx-nav-note${["failed", "stale"].includes(feedback) ? " yx-nav-error" : ""}`, role: "status" },
-              feedback ? t(feedback) : ops.length ? t("pending") : ""),
-            ops.length > 0 && button(t("discard"), { disabled: busy, onClick: () => update(emptyDraft()) }),
-            button(t("save"), { className: "yx-nav-primary", disabled: disabled || !ops.length, onClick: save })));
+             button(t("reset"), { disabled: disabled || !canReset, onClick: () => {
+               update(resetOrders(editor.draft, snapshot));
+             } }),
+             h("span", { className: `yx-nav-note${["failed", "refused", "reviewAgain"].includes(feedback) || badName ? " yx-nav-error" : ""}`, role: "status" },
+               feedback ? t(feedback) : badName ? t("blank") : draft.size ? t("pending") : ""),
+             draft.size > 0 && button(t("discard"), { disabled: busy, onClick: () => { setNameEdit(null); update(new Map()); } }),
+             button(t("save"), { className: "yx-nav-primary", disabled: disabled || !draft.size || badName || showReview,
+               onClick: () => { setNameEdit(null); void save(); } })));
       }
       return Panel;
     }
 
     const hook = globalThis.__DSH_SETTINGS_CUSTOMIZER_TEST__;
     if (hook !== undefined) Object.assign(hook, {
-      createPolicy, makeIcon, project, install, bindConfig, menuRows, moveOrders, writeOps, iconPrompt, RULES, OFFICIAL, ICONS
+      createPolicy, makeIcon, project, install, bindConfig, menuRows, moveOrders, fieldState, ruleOp, stageOps, resetOrders,
+      planOps, previewOps, commitDraft, iconPrompt, RULES, OFFICIAL, ICONS
     });
 
     return {
