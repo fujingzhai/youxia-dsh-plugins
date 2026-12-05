@@ -45,7 +45,7 @@ dsh plugin --profile desktop add dsh-pi-mode
 只需固定某个 Git 版本时，用下面的地址（不提供 npm 更新入口）。其他安装方式见[仓库说明](https://github.com/fujingzhai/youxia-dsh-plugins#安装推荐-npm保留原生更新入口)，不要把合集根目录当成插件安装。
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.0&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.1&path:/dsh-pi-mode
 ```
 
 ### 检查更新
@@ -116,7 +116,7 @@ globalThis[Symbol.for('dsh-pi-mode.web-tools')] = {
 
 提示词这一组的首尾两条：
 
-> DSH 实现位置以 runtime-context 为准；涉及 DSH 自身的功能、配置、插件、预设、工具或升级时，先加载 dsh-doc，按需查阅当前安装版本的文档，不默认遍历、解包或通读源码，信息不足则进行联网搜索。实现根不一定是 CLI 包根：查安装版文档先确认 $DSH_INSTALL_DIR/package.json 的包名为 @deepseek-ai/dsh，docs/ 在该目录下；dsh-doc 的参考文件直接用技能报告的 Base directory，不要从 $DSH_INSTALL_DIR 或实现根自行拼接（桌面版里 dsh-agent-preset 与 CLI 包同级，CLI 包下没有 node_modules）。
+> DSH 实现位置以 runtime-context 为准；涉及 DSH 自身的功能、配置、插件、预设、工具或升级时，先加载 dsh-doc，按需查阅当前安装版本的文档，信息不足则进行联网搜索，不默认遍历、解包或通读源码。dsh-doc 的参考文件只用技能报告的 Base directory 拼；安装版文档在 $DSH_INSTALL_DIR/docs，先确认其 package.json 包名为 @deepseek-ai/dsh，实现根不一定是 CLI 包根（桌面版里 dsh-agent-preset 与 CLI 包同级）。桌面版路径在 app.asar 内：可用 read 直接读，但不要凭包名假定某个文件存在；要列目录或搜索，用 ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE"。
 
 > DSH 插件管理与安装用 plugin_manager；寻找新插件查 npm、项目仓库或可选集市。
 
