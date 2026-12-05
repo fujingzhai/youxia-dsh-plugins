@@ -446,12 +446,12 @@
         ]
       },
       "dist-tags": {
-        "latest": "0.6.7"
+        "latest": "0.6.8"
       },
       "versions": [
         {
-          "version": "0.6.7",
-          "publishTimestamp": 1796353267,
+          "version": "0.6.8",
+          "publishTimestamp": 1796450228,
           "source": {
             "type": "npm"
           },
