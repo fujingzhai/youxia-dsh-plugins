@@ -220,12 +220,12 @@
     {
       "name": "dsh-settings-customizer",
       "title": {
-        "en": "Settings Menu",
-        "zh": "设置菜单"
+        "en": "Interface customizer",
+        "zh": "界面定制"
       },
       "description": {
-        "en": "Reorder or rename DSH settings menu items and choose their icons.",
-        "zh": "调整 DSH 设置菜单的顺序、名称和图标。"
+        "en": "Select Edit interface on the plugin page to arrange settings, sidebar entries and session tabs. Customize icons, names, visibility and pinning; native plugin switches stay in sync.",
+        "zh": "在插件详情点「编辑界面」，调整设置菜单、左侧栏与会话标签的顺序、图标、名称和固定状态；支持入口显隐与原插件开关同步。"
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgZmlsbD0ibm9uZSI+CiAgPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMjgiIGZpbGw9IiM3QzNBRUQiLz4KICA8ZyBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj4KICAgIDxwYXRoIGQ9Ik0xNyAyMUg0N00xNyAzMkg0N00xNyA0M0g0NyIvPgogIDwvZz4KICA8ZyBmaWxsPSIjRkZGRkZGIiBzdHJva2U9IiM3QzNBRUQiIHN0cm9rZS13aWR0aD0iMiI+CiAgICA8Y2lyY2xlIGN4PSIyNiIgY3k9IjIxIiByPSI1Ii8+CiAgICA8Y2lyY2xlIGN4PSIzOSIgY3k9IjMyIiByPSI1Ii8+CiAgICA8Y2lyY2xlIGN4PSIyNSIgY3k9IjQzIiByPSI1Ii8+CiAgPC9nPgo8L3N2Zz4K",
       "author": "youxia",
@@ -238,22 +238,24 @@
         "keywords": [
           "dsh-plugin",
           "deepseek-harness",
+          "interface",
+          "sidebar",
           "settings",
           "customization"
         ]
       },
       "dist-tags": {
-        "latest": "0.5.0"
+        "latest": "1.0.0"
       },
       "versions": [
         {
-          "version": "0.5.0",
-          "publishTimestamp": 1796369818,
+          "version": "1.0.0",
+          "publishTimestamp": 1796491321,
           "source": {
             "type": "npm"
           },
           "engines": {
-            "dsh": ">=0.2.2-rc.1"
+            "dsh": "^0.2.3-alpha.3"
           }
         }
       ]
