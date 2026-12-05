@@ -36,12 +36,12 @@
         ]
       },
       "dist-tags": {
-        "latest": "1.0.0"
+        "latest": "1.0.1"
       },
       "versions": [
         {
-          "version": "1.0.0",
-          "publishTimestamp": 1796311741,
+          "version": "1.0.1",
+          "publishTimestamp": 1796485787,
           "source": {
             "type": "npm"
           },
@@ -220,12 +220,12 @@
     {
       "name": "dsh-settings-customizer",
       "title": {
-        "en": "Settings Menu",
-        "zh": "设置菜单"
+        "en": "Interface customizer",
+        "zh": "界面定制"
       },
       "description": {
-        "en": "Reorder or rename DSH settings menu items and choose their icons.",
-        "zh": "调整 DSH 设置菜单的顺序、名称和图标。"
+        "en": "Arrange settings, sidebar entries and session tabs on this page. Choose icons, rename tabs and keep unpinned panels in More across restarts.",
+        "zh": "在详情页编排设置菜单、左侧栏入口与会话标签。更换图标、重命名标签，并让取消固定的入口重启后仍留在「更多」。"
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgZmlsbD0ibm9uZSI+CiAgPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMjgiIGZpbGw9IiM3QzNBRUQiLz4KICA8ZyBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj4KICAgIDxwYXRoIGQ9Ik0xNyAyMUg0N00xNyAzMkg0N00xNyA0M0g0NyIvPgogIDwvZz4KICA8ZyBmaWxsPSIjRkZGRkZGIiBzdHJva2U9IiM3QzNBRUQiIHN0cm9rZS13aWR0aD0iMiI+CiAgICA8Y2lyY2xlIGN4PSIyNiIgY3k9IjIxIiByPSI1Ii8+CiAgICA8Y2lyY2xlIGN4PSIzOSIgY3k9IjMyIiByPSI1Ii8+CiAgICA8Y2lyY2xlIGN4PSIyNSIgY3k9IjQzIiByPSI1Ii8+CiAgPC9nPgo8L3N2Zz4K",
       "author": "youxia",
