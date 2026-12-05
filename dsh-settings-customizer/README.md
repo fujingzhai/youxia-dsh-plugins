@@ -61,7 +61,7 @@ Git、压缩包和本地 `link:` 安装不使用 npm 更新入口；切换来源
 固定 Git 版本（仅作备选）：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@1.0.0&path:/dsh-settings-customizer
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@1.0.1&path:/dsh-settings-customizer
 ```
 
 ## 配置与兼容性

@@ -447,16 +447,21 @@ function config(rules, revision = 1, extra = {}) {
 const plain = value => JSON.parse(JSON.stringify(value));
 
 test('侧栏即时识别已注册、重注册和后来注册的项；清除与卸载还原', () => {
-  const {bindSurfaces} = load(), {slots,entries} = ledger();
+  const {bindSurfaces,nativeSurfaceEntry} = load(), {slots,entries} = ledger();
   const slot='sidebar.panellist', add=id=>slots.register({name:slot,id,order:10},noop);
   const del = add('x');
   const source = form({status:'ready',value:{sidebar:{x:{order:-4,icon:'star'},y:{order:8}}}});
   const stop=bindSurfaces({slots},source);
   function entry(id){return entries(slot).find(e=>e.options.id===id);}
   assert.notEqual(entry('x').component,noop);assert.equal(entry('x').options.order,-4);
+  assert.equal(nativeSurfaceEntry(entry('x')).component,noop);
   del();add('y');add('x');assert.equal(entry('y').options.order,8);assert.equal(entry('x').options.order,-4);
+  source.update({status:'ready',value:{sidebar:{x:{order:-4,icon:'bot'},y:{order:8}}}});
+  assert.equal(nativeSurfaceEntry(entry('x')).component,noop);
   source.update({status:'ready',value:{sidebar:{y:{icon:'bot'}}}});
   assert.equal(entry('x').component,noop);assert.equal(entry('x').options.order,10);assert.notEqual(entry('y').component,noop);
+  assert.equal(nativeSurfaceEntry(entry('x')).component,noop);
+  assert.equal(nativeSurfaceEntry(entry('y')).component,noop);
   stop();assert.equal(entry('y').component,noop);assert.equal(entries(slot).length,2);
 });
 

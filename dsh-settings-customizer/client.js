@@ -27,6 +27,7 @@ window.__ModuleLoader__.load({
     };
     const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
     const originalFields = new WeakMap();
+    const surfaceNativeIcons = new WeakMap();
     const ownerIcons = new WeakSet();
     const installed = new WeakSet(), nativeIcons = new WeakMap();
     const nativeIconNames = new Map([
@@ -908,11 +909,14 @@ window.__ModuleLoader__.load({
 
     function bindSurfaces(ctx, form) {
       const slots = ctx.slots, iconCache = new WeakMap(), headers = new WeakMap();
-      const sidebarStop = observeEntries(slots, SIDE, form, (entry, value) => {
-        const r = value.sidebar?.[entry.options.id]; if (!r) return {};
+      const sidebarStop = observeEntries(slots, SIDE, form, (entry, value, original) => {
+        const r = value.sidebar?.[entry.options.id];
+        if (!r?.icon) surfaceNativeIcons.delete(entry);
+        if (!r) return {};
         const result = {};
         if (Number.isFinite(r.order)) result.order = r.order;
         if (r.icon) {
+          surfaceNativeIcons.set(entry, original('component'));
           const key = JSON.stringify(r.icon), old = iconCache.get(entry);
           if (!old || old.key !== key) iconCache.set(entry, { key, component: makeIcon(r.icon) });
           result.component = iconCache.get(entry).component;
@@ -1044,6 +1048,11 @@ window.__ModuleLoader__.load({
       return on ? (right ? 'all' : 'tab') : (right ? 'sidebar' : 'hide');
     }
 
+    function nativeSurfaceEntry(entry) {
+      const component = surfaceNativeIcons.get(entry);
+      return component ? { ...entry, component } : entry;
+    }
+
     // The Context plugin owns both the placement state machine and the slot lifetimes.
     // Dispatch its native action exactly once. It persists the one field itself; do not
     // also mutate its form. Treat the Host receipt and actual slot as distinct observations.
@@ -1170,7 +1179,7 @@ window.__ModuleLoader__.load({
           workspace.startSession(undefined,{prompt:surfaceIconPrompt(row,zh),whenDraftExists:'append'});
         }
         function originalIcon(row) {
-          return row.entry ? h(Preview,{key:slots.getVersion(slot)},h(NativeIcon,{entry:row.entry})) : sprite('settings',16);
+          return row.entry ? h(Preview,{key:slots.getVersion(slot)},h(NativeIcon,{entry:nativeSurfaceEntry(row.entry)})) : sprite('settings',16);
         }
         function iconPicker(row) {
           const key=opKey([kind,row.id,'icon']), disabled=busyOrRO||pending.has(key);
@@ -1234,7 +1243,7 @@ window.__ModuleLoader__.load({
     const hook = globalThis.__DSH_SETTINGS_CUSTOMIZER_TEST__;
     if (hook !== undefined) Object.assign(hook, {
       createPolicy, makeIcon, project, install, bindConfig, menuRows, moveOrders, fieldState, ruleOp, stageOps, resetOrders,
-      planOps, previewOps, commitDraft, iconPrompt, surfaceIconPrompt, RULES, OFFICIAL, ICONS, headerTabs, bridgePins, bindSurfaces, gateState, gateValue, setContextGate
+      planOps, previewOps, commitDraft, iconPrompt, surfaceIconPrompt, RULES, OFFICIAL, ICONS, headerTabs, bridgePins, bindSurfaces, nativeSurfaceEntry, gateState, gateValue, setContextGate
     });
 
     return {
