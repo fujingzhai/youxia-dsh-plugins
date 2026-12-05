@@ -1,4 +1,8 @@
 - insert:
+    - id: interface-customizer
+      name: dsh-settings-customizer/interface
+      config: {}
+    # Keep the exact old row (including its package assertion and disabled state).
     - id: settings-customizer
       name: dsh-settings-customizer
       config:

@@ -11,10 +11,10 @@ function load() {
       assert.equal(id, "dsh-settings-customizer");
       plugin = factory(name => {
         assert.equal(name, "react");
-        return { Component: class {}, createElement: (type, props, ...children) => ({ type, props, children }) };
+        return { Component: class {}, useSyncExternalStore: (_, read) => read(), createElement: (type, props, ...children) => ({ type, props, children }) };
       });
     } } },
-    globalThis: { __DSH_SETTINGS_CUSTOMIZER_TEST__: hook }
+    globalThis: { __DSH_SETTINGS_CUSTOMIZER_TEST__: hook }, setTimeout, clearTimeout
   });
   return { ...hook, plugin };
 }
@@ -57,7 +57,7 @@ function ledger({ declared = true, batched = false } = {}) {
       assert.ok(record.declared, `${name} must be declared`);
       assert.equal(record.entries.some(entry => entry.options.id === options.id
         && (entry.options.priority ?? 0) === (options.priority ?? 0)), false, "duplicate priority");
-      const entry = { component, options: Object.fromEntries(["id", "key", "order", "label", "priority"]
+      const entry = { component, children: options.children, module: options.module, options: Object.fromEntries(["id", "key", "order", "label", "priority"]
         .filter(key => options[key] !== undefined).map(key => [key, options[key]])) };
       record.entries = [...record.entries, entry].sort((a, b) =>
         (a.options.priority ?? 0) - (b.options.priority ?? 0) || (a.options.order ?? 0) - (b.options.order ?? 0));
@@ -183,7 +183,7 @@ test("图标先注册、后注册、无原图标均可覆盖，低优先级原�
     const stop = install(slots, { "sample-code": { icon: "code" }, "sample-billing": { icon: "credit-card" } });
     if (!before) slots.register({ name: ICON, id: "sample-code", priority: -3 }, old);
     assert.notEqual(winner("sample-code").component, old);
-    assert.ok(winner("sample-code").options.priority < -3);
+    assert.equal(winner("sample-code").options.priority, -3);
     assert.ok(winner("sample-billing"));
     stop();
     assert.equal(winner("sample-code").component, old);
@@ -196,7 +196,7 @@ test("后来的图标与覆盖项 priority 相同，不产生同 id 注册冲突
   const stop = install(slots, { "sample-code": { icon: "code" } });
   const original = () => "original";
   slots.register({ name: ICON, id: "sample-code", priority: -1 }, original);
-  assert.equal(winner("sample-code").options.priority, -2);
+  assert.equal(winner("sample-code").options.priority, -1);
   assert.notEqual(winner("sample-code").component, original);
   stop();
   assert.equal(winner("sample-code").component, original);
@@ -242,10 +242,12 @@ test("卸载时不覆盖别人后来修改的字段；原来缺失的字段恢�
   assert.equal(Object.hasOwn(entries(SECTION)[0].options, "order"), false);
 });
 
-test("重复安装不重复包装；卸载后可以再次安装", () => {
+test("原生注册方法从不被替换，重复安装不叠加；卸载后可以再次安装", () => {
   const { slots, entries } = ledger();
+  const original = slots.register;
   const stop = install(slots);
   const register = slots.register;
+  assert.equal(original,register);
   install(slots)();
   assert.equal(slots.register, register);
   stop();
@@ -372,8 +374,10 @@ test("Cordis apply 从固定的个人 namespace 读配置并注册清理", () =>
   const { slots, entries } = ledger();
   const source = form({ status: "ready", value: { rules: { "sample-code": { order: 31 } } } });
   let dispose;
-  plugin.apply({ slots, configForms: { get(ns) { assert.equal(ns, "settings-customizer"); return source; } },
+  const requested = [];
+  plugin.apply({ slots, configForms: { get(ns) { requested.push(ns); return ns === 'settings-customizer' ? source : form(); } },
     effect(setup) { dispose = setup(); } });
+  assert.deepEqual(requested,['settings-customizer','interface-customizer','dsh-context']);
   section(slots, "sample-code", 15);
   assert.equal(entries("plugins.bundle.config")[0].options.key, "dsh-settings-customizer");
   assert.equal(entries(SECTION)[0].options.order, 31);
@@ -441,6 +445,119 @@ function config(rules, revision = 1, extra = {}) {
   return { status: "ready", writable: true, revision, value, user: value, ...extra };
 }
 const plain = value => JSON.parse(JSON.stringify(value));
+
+test('侧栏即时识别已注册、重注册和后来注册的项；清除与卸载还原', () => {
+  const {bindSurfaces} = load(), {slots,entries} = ledger();
+  const slot='sidebar.panellist', add=id=>slots.register({name:slot,id,order:10},noop);
+  const del = add('x');
+  const source = form({status:'ready',value:{sidebar:{x:{order:-4,icon:'star'},y:{order:8}}}});
+  const stop=bindSurfaces({slots},source);
+  function entry(id){return entries(slot).find(e=>e.options.id===id);}
+  assert.notEqual(entry('x').component,noop);assert.equal(entry('x').options.order,-4);
+  del();add('y');add('x');assert.equal(entry('y').options.order,8);assert.equal(entry('x').options.order,-4);
+  source.update({status:'ready',value:{sidebar:{y:{icon:'bot'}}}});
+  assert.equal(entry('x').component,noop);assert.equal(entry('x').options.order,10);assert.notEqual(entry('y').component,noop);
+  stop();assert.equal(entry('y').component,noop);assert.equal(entries(slot).length,2);
+});
+
+test('任意侧栏入口都可从面板与更多隐藏，恢复和卸载不注销原插件', () => {
+  const {bindSurfaces}=load(),{slots,entries}=ledger(),Native=()=>null;
+  for(const id of ['plugins','sample-a','sample-b']) slots.register({name:'sidebar.panellist',id,order:0},noop);
+  slots.register({name:'sidebar',children:{'sidebar.panellist.actions':{}}},Native);
+  const source=form({status:'ready',value:{sidebar:{'sample-a':{enabled:false}}}});
+  const stop=bindSurfaces({slots},source), panels=['plugins','sample-a','sample-b'].map(id=>({id}));
+  const node=entries('sidebar')[0].component({usePanels:fn=>fn(panels),renderSlot:(_,share)=>share,renderFactorySlot:()=>null});
+  assert.deepEqual(node.props.usePanels(x=>x).map(p=>p.id),['plugins','sample-b']);
+  const more=node.props.renderSlot('sidebar.panellist.actions',{entries:panels});
+  assert.deepEqual(more.entries.map(p=>p.id),['plugins','sample-b']);
+  assert.equal(entries('sidebar.panellist').length,3);
+  source.update({status:'ready',value:{sidebar:{'sample-a':{enabled:true}}}});
+  assert.equal(entries('sidebar')[0].component,Native);
+  stop();assert.equal(entries('sidebar')[0].component,Native);
+});
+
+test('会话标签：对话可排第二；激活、点击与更多菜单始终使用真实 ID', () => {
+  const {bindSurfaces,headerTabs}=load(),{slots,entries}=ledger();
+  const owner='conversation.session.header',menu=owner+'.views.actions', native=()=>null;
+  const tabs=[{id:'chat',label:'Chat'},{id:'trajectory',label:'Trajectory'}];
+  slots.register({name:owner,children:{[menu]:{}}},native);
+  tabs.forEach((t,i)=>slots.register({name:'conversation.view',...t,order:i*10},noop));
+  const source=form({status:'ready',value:{views:{trajectory:{order:-5,label:'日志'}}}});
+  const stop=bindSurfaces({slots},source);
+  const clicks=[],pins=[];const node=entries(owner)[0].component({useStore:fn=>fn({view:null}),useConversationViews:fn=>fn(tabs),selectView:id=>clicks.push(id),setPinned:(...args)=>pins.push(args),renderSlot:(_,share)=>share});
+  const visible=node.props.useConversationViews(x=>x);assert.equal(visible[0].label,'日志');assert.equal(visible[1].id,node.props.useStore(s=>s.view));
+  node.props.selectView(visible[1].id);node.props.selectView(visible[0].id);assert.deepEqual(clicks,['chat','trajectory']);
+  const more=node.props.renderSlot(menu,{entries:[visible[1]]});more.onOpen(more.entries[0].id);more.onPinnedChange(more.entries[0].id,false);
+  assert.equal(clicks.at(-1),'chat');assert.deepEqual(pins,[['chat',false]]);
+  assert.equal(headerTabs(tabs,{trajectory:{label:'日志'}},[]).alias,undefined);
+  stop();assert.equal(entries(owner)[0].component,native);assert.equal(tabs[1].label,'Trajectory');
+});
+
+test('任意会话标签可隐藏；保存的取消固定进入原生 More 折叠',()=>{
+  const {bindSurfaces}=load(),{slots,entries}=ledger(),owner='conversation.session.header',menu=owner+'.views.actions',Native=()=>null;
+  const tabs=['chat','trajectory','notes'].map((id,i)=>({id,label:id,order:i}));
+  slots.register({name:owner,children:{[menu]:{}}},Native);
+  tabs.forEach(t=>slots.register({name:'conversation.view',...t},noop));
+  const source=form({status:'ready',value:{views:{notes:{enabled:false}}}});
+  const stop=bindSurfaces({slots},source), pins=[];
+  const props={useStore:fn=>fn({view:'chat'}),useConversationViews:fn=>fn(tabs),useEntryPins:fn=>fn([]),selectView:()=>{},setPinned:(...a)=>pins.push(a),renderSlot:(_,share)=>share};
+  let node=entries(owner)[0].component(props);
+  assert.deepEqual(node.props.useConversationViews(x=>x).map(t=>t.id),['chat','trajectory']);
+  source.update({status:'ready',value:{views:{notes:{enabled:true,pinned:false},trajectory:{pinned:false}}}});
+  node=entries(owner)[0].component(props);
+  assert.deepEqual(plain(node.props.useEntryPins(x=>x)),['notes','trajectory']);
+  const more=node.props.renderSlot(menu,{entries:[{id:'notes'}],onDismiss:()=>{}});more.onPinnedChange('notes',true);
+  assert.deepEqual(pins,[['notes',true]]);stop();
+});
+
+test('入口开关使用插件原值；上下文标签开关不改变右侧栏', () => {
+  const {gateState,gateValue}=load();for(const [a,b] of [['all','sidebar'],['tab','hide']]){
+    assert.equal(gateValue({placement:true},a,false),b);assert.equal(gateValue({placement:true},b,true),a);
+    assert.equal(gateState({placement:true},b),false);
+  }
+  assert.equal(gateValue({},'hide',true),'show');assert.equal(gateState({},'hide'),false);assert.equal(gateState({},'unknown'),undefined);
+});
+
+test('原生取消固定和重新固定写入 profile，冷启动恢复且不误写默认值', async () => {
+  const {bridgePins}=load(), host=form(config({},1,{value:{sidebar:{first:{pinned:false,order:3}}}}));
+  let writes=0;
+  host.mutate=async(ops,rev)=>{const old=host.getSnapshot();assert.equal(old.revision,rev);const value=structuredClone(old.value);
+    for(const {path:[,id],value:pin} of ops)(value.sidebar[id]??={}).pinned=pin;
+    host.update({...old,value,user:value,revision:rev+1});writes++;return true;};
+  const boot=()=>{const native=form([]);const set=(id,pinned)=>{const ids=native.getSnapshot();if(id==='plugins'||pinned!==ids.includes(id))return;
+    native.update(pinned?ids.filter(x=>x!==id):[...ids,id]);};
+    const stop=bridgePins(host,native,set,failed=>assert.equal(failed,false));return {native,set,stop};};
+  let app=boot();assert.deepEqual(app.native.getSnapshot(),['first']);assert.equal(writes,0);
+  app.set('second',false);await new Promise(resolve=>setImmediate(resolve));assert.equal(host.getSnapshot().value.sidebar.second.pinned,false);
+  app.stop();app=boot();assert.deepEqual(app.native.getSnapshot(),['first','second']);assert.equal(writes,1);
+  app.set('first',true);await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(host.getSnapshot().value.sidebar.first,{order:3,pinned:true});
+  app.stop();app=boot();assert.deepEqual(app.native.getSnapshot(),['second']);assert.equal(writes,2);app.stop();
+});
+
+test('会话标签固定写入 views，冷启动恢复并跳过系统对话项', async()=>{
+  const {bridgePins}=load(), host=form(config({},1,{value:{views:{trajectory:{pinned:false}}}}));
+  const ops=[];host.mutate=async(o)=>{ops.push(...o);return true;};
+  const native=form([]),set=(id,pinned)=>{const ids=native.getSnapshot();if(pinned===!ids.includes(id))return;native.update(pinned?ids.filter(x=>x!==id):[...ids,id]);};
+  const stop=bridgePins(host,native,set,()=>{},'views');
+  assert.deepEqual(native.getSnapshot(),['trajectory']);
+  set('chat',false);set('notes',false);await new Promise(r=>setImmediate(r));
+  assert.deepEqual(ops.map(o=>o.path.join('.')),['views.notes.pinned']);stop();
+});
+
+test('编队由原插件单次写入：不碰上下文/洞察、不并写表单、不误报回执', async () => {
+  const {setContextGate}=load(), prefs={fleetTab:'hide',defaultPlacement:'tab',insightsEntry:'show'};
+  const host=form({status:'ready',writable:true,revision:0,value:prefs});
+  const calls=[], gate={field:'fleetTab'}, entry={module:'dsh-context',options:{key:'dsh-context'},inject:()=>({hooks:{contextSettings:{}},set:(...args)=>calls.push(args)})};
+  const slots={entriesOfSlot:()=>[entry]};
+  const job=setContextGate(slots,host,gate,'hide',true,1000);
+  host.update({...host.getSnapshot(),revision:1});
+  host.update({...host.getSnapshot(),revision:2,value:{...prefs,fleetTab:'show'}});
+  assert.equal(await job,true);assert.deepEqual(calls,[['fleetTab','show']]);
+  assert.equal(await setContextGate(slots,host,gate,'hide',true),false);
+  assert.equal(await setContextGate({entriesOfSlot:()=>[]},host,gate,'show',false),false);
+  assert.equal(await setContextGate(slots,host,gate,'show',false,8),false);
+  assert.deepEqual(host.getSnapshot().value,{...prefs,fleetTab:'show'});
+});
 
 test("恢复顺序只针对点击时的覆盖，包括未注册的菜单，不清名称或图标", () => {
   const { resetOrders, planOps, stageOps, ruleOp } = load();
@@ -575,6 +692,17 @@ test("自定义图标请求以菜单 ID 定位图标字段", () => {
     assert.ok(prompt.includes('"label":"Demo menu"'));
     assert.ok(prompt.includes('["rules","demo-menu","icon"]'));
     assert.ok(prompt.includes("cordis.patch.yml"));
+    assert.ok(prompt.includes('"viewBox":"0 0 16 16"'));
+  }
+});
+
+test('侧栏自定义图标请求精确指向新配置行，并保护旧规则和入口偏好',()=>{
+  const {surfaceIconPrompt}=load();
+  for(const zh of [true,false]){
+    const prompt=surfaceIconPrompt({id:'plugin:demo',label:'示例入口'},zh);
+    assert.ok(prompt.includes('"id":"plugin:demo"'));
+    assert.ok(prompt.includes('["sidebar","plugin:demo","icon"]'));
+    for(const text of ['interface-customizer','dsh-settings-customizer/interface','settings-customizer','order','pinned','enabled','cordis.patch.yml']) assert.ok(prompt.includes(text),text);
     assert.ok(prompt.includes('"viewBox":"0 0 16 16"'));
   }
 });

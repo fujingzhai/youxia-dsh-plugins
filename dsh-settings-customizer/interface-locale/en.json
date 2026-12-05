@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sidebar and session preferences",
+    "description": "Configuration component for Interface customizer. Stores sidebar and session tab preferences without loading another editor."
+  }
+}

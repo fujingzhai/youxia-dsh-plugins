@@ -1,7 +1,7 @@
 {
   "name": "dsh-settings-customizer",
-  "version": "0.5.0",
-  "description": "在插件详情页调整 DSH 设置菜单的顺序、名称和图标。",
+  "version": "1.0.0",
+  "description": "自定义 DSH 设置菜单、左侧栏与会话标签，保存顺序、图标、名称、显隐和固定状态。",
   "author": "youxia",
   "repository": {
     "type": "git",
@@ -14,12 +14,15 @@
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
+    "./interface": "./interface.js",
+    "./interface/locale/*.json": "./interface-locale/*.json",
+    "./interface/icon": "./icon.svg",
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "client.js", "locale/*.json", "icon.svg", "cordis.patch.yml", "README.md", "LICENSE"],
+  "files": ["index.js", "interface.js", "client.js", "locale/*.json", "interface-locale/*.json", "icon.svg", "cordis.patch.yml", "README.md", "LICENSE"],
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {
@@ -30,7 +33,7 @@
   },
   "dependencies": { "@deepseek-ai/schemastery": "~3.19.0" },
   "scripts": { "test": "node --test" },
-  "engines": { "node": ">=24.9", "dsh": ">=0.2.2-rc.1" },
-  "keywords": ["dsh-plugin", "deepseek-harness", "settings", "customization"],
+  "engines": { "node": ">=24.9", "dsh": "^0.2.3-alpha.3" },
+  "keywords": ["dsh-plugin", "deepseek-harness", "interface", "sidebar", "settings", "customization"],
   "license": "MIT"
 }

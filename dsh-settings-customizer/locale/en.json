@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Settings Menu",
-    "description": "Reorder or rename DSH settings menu items and choose their icons."
+    "title": "Interface customizer",
+    "description": "Select Edit interface on the plugin page to arrange settings, sidebar entries and session tabs. Customize icons, names, visibility and pinning; native plugin switches stay in sync."
   }
 }

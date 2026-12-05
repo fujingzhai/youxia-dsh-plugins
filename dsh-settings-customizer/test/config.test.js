@@ -3,11 +3,30 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import z from "@deepseek-ai/schemastery";
 import { Config } from "../index.js";
+import { Config as Surfaces, name as surfaceId } from '../interface.js';
+
+test('新配置行与旧行共存，默认不覆盖界面，拒绝非法图标和标签',()=>{
+  assert.equal(surfaceId,'interface-customizer');
+  const config=Surfaces({});assert.deepEqual(config.sidebar.get(),{});assert.deepEqual(config.views.get(),{});
+  const v=Surfaces({sidebar:{sample:{pinned:false,order:0,icon:'star'}},views:{chat:{label:'问答',order:2}}});
+  assert.equal(v.sidebar.get().sample.pinned,false);assert.equal(v.views.get().chat.label,'问答');
+  assert.throws(()=>Surfaces({views:{foo:{label:''}}}));assert.throws(()=>Surfaces({sidebar:{foo:{icon:'https://example.com'}}}));
+  const patch=readFileSync(new URL('../cordis.patch.yml',import.meta.url),'utf8');
+  assert.match(patch,/id: settings-customizer\s+name: dsh-settings-customizer\s/);
+  assert.match(patch,/id: interface-customizer\s+name: dsh-settings-customizer\/interface/);
+});
 
 function values(input) {
   const config = Config(input);
   return Object.fromEntries(Object.entries(config).map(([key, value]) => [key, value.get()]));
 }
+
+test('两个组件的本地化名称和用途不同',async()=>{
+  for(const lang of ['zh','en']) {
+    const [main,prefs]=await Promise.all(['','/interface'].map(s=>import(`dsh-settings-customizer${s}/locale/${lang}.json`,{with:{type:'json'}})));
+    assert.notEqual(main.default.meta.title,prefs.default.meta.title);
+  }
+});
 
 test("公共默认不改任何人的设置，也没有作者规则", () => {
   assert.deepEqual(values({}), { rules: {}, autoOrder: false, extraStart: 40 });
