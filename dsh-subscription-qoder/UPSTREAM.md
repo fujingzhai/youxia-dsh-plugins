@@ -2,7 +2,6 @@
 
 - 原项目 / Project: [mo-n/dsh-provider-qoder](https://github.com/mo-n/dsh-provider-qoder)
 - 导入基线 / Imported baseline: [v0.6.5](https://github.com/mo-n/dsh-provider-qoder/releases/tag/v0.6.5), commit [`92cab2f37b522dfc4cffe458e881e6a884fb90dc`](https://github.com/mo-n/dsh-provider-qoder/commit/92cab2f37b522dfc4cffe458e881e6a884fb90dc)
-- GitHub fork: [fujingzhai/dsh-provider-qoder](https://github.com/fujingzhai/dsh-provider-qoder)
 - 维护与发布 / Maintenance and releases: [fujingzhai/youxia-dsh-plugins · dsh-subscription-qoder](https://github.com/fujingzhai/youxia-dsh-plugins/tree/main/dsh-subscription-qoder)
 - 授权 / License: [原 MIT 许可 / original MIT license](LICENSE)。保留上游版权与图标。Qoder 名称与标识属于相应权利人；本项目并未获其背书。 Upstream copyright and artwork are retained; the Qoder name and marks belong to their respective holders. No endorsement is implied.
 
