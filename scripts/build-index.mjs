@@ -103,12 +103,12 @@ async function packument(name) {
 }
 
 async function waitForExpected() {
-  const deadline = Date.now() + 180_000
+  const deadline = Date.now() + 600_000
   for (const spec of expected) {
     const at = spec.lastIndexOf('@')
     const [name, version] = [spec.slice(0, at), spec.slice(at + 1)]
     while (!(await packument(name))?.versions?.[version]) {
-      if (Date.now() > deadline) throw new Error(`${spec} 三分钟内未在 npm 官方源出现`)
+      if (Date.now() > deadline) throw new Error(`${spec} 十分钟内未在 npm 官方源出现（官方源同步有时要几分钟）`)
       await new Promise(resolve => setTimeout(resolve, 5000))
     }
   }
