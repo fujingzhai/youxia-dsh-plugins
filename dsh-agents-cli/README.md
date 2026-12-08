@@ -21,7 +21,7 @@ dsh plugin --profile desktop add dsh-agents-cli
 仅需固定 Git 版本时使用下面地址；Git 安装不显示原生 npm 更新入口：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-agents-cli@0.1.8&path:/dsh-agents-cli
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-agents-cli@0.1.9&path:/dsh-agents-cli
 ```
 
 ### 检查更新

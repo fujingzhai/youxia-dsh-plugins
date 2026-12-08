@@ -1,6 +1,6 @@
 {
   "name": "dsh-zh-slash",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "在 DSH 桌面／Web 输入框行首用顿号「、」触发原生斜杠命令菜单。",
   "author": "youxia",
   "repository": {

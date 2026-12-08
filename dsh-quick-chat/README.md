@@ -25,7 +25,7 @@ dsh plugin --profile desktop add dsh-quick-chat
 仅需固定 Git 版本时使用下面地址；Git 安装不显示原生 npm 更新入口：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-quick-chat@0.1.6&path:/dsh-quick-chat
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-quick-chat@0.1.7&path:/dsh-quick-chat
 ```
 
 ### 检查更新

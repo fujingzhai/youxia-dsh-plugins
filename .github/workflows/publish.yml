@@ -1,0 +1,94 @@
+name: 发布
+
+# 推送 <插件名>@<版本> 注释标签即发布对应子目录到 npm（Trusted Publishing，不用令牌，附来源证明）。
+# 发布后通知 npmmirror 同步，重新生成根目录 index.json 提交回 main，并刷新 jsDelivr 缓存。
+on:
+  push:
+    tags: ['dsh-*@*']
+
+permissions:
+  id-token: write
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+      - name: 由标签定位插件并核对版本
+        id: tag
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          name="${tag%@*}"
+          version="${tag##*@}"
+          test -f "$name/package.json" || { echo "::error::没有子目录 $name"; exit 1; }
+          pkg="$(node -p "require('./$name/package.json').name")"
+          actual="$(node -p "require('./$name/package.json').version")"
+          test "$pkg" = "$name" || { echo "::error::包名 $pkg 与目录 $name 不符"; exit 1; }
+          test "$actual" = "$version" || { echo "::error::标签版本 $version 与 package.json 的 $actual 不符"; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$name@$version 已在 npm 上，跳过发布"
+          fi
+      # 与「检查」工作流相同的依赖与全套检查；发布前在这里再过一遍。
+      - uses: pnpm/action-setup@v4
+        if: steps.tag.outputs.exists != 'true'
+        with:
+          package_json_file: dsh-subscription-qoder/package.json
+      - name: 安装检查所需依赖
+        if: steps.tag.outputs.exists != 'true'
+        run: |
+          (cd dsh-subscription-qoder && pnpm install --frozen-lockfile --ignore-scripts)
+          (cd dsh-settings-customizer && npm install --ignore-scripts --package-lock=false --no-audit --no-fund)
+          (cd dsh-session-history && npm install --ignore-scripts --package-lock=false --no-audit --no-fund)
+          (cd dsh-pi-mode && npm install --no-save --ignore-scripts --package-lock=false --no-audit --no-fund \
+            @deepseek-ai/dsh-agent@0.2.2-rc.2 @deepseek-ai/dsh-tools@0.2.2-rc.2 @deepseek-ai/dsh-llm@0.2.2-rc.2 \
+            @deepseek-ai/dsh-session@0.2.2-rc.2 @deepseek-ai/dsh-system-prompt@0.2.2-rc.2 @deepseek-ai/dsh-scope@0.2.2-rc.2 \
+            @deepseek-ai/dsh-tool-office@0.2.2-rc.2 @deepseek-ai/dsh-tool-web@0.2.2-rc.2 \
+            @deepseek-ai/dsh-agent-loop@0.2.2-rc.2 @deepseek-ai/dsh-session-projection@0.2.2-rc.2 \
+            @deepseek-ai/dsh-tool-executor-native@0.2.2-rc.2 @deepseek-ai/dsh-tool-fs@0.2.2-rc.2 \
+            @deepseek-ai/dsh-fs-local@0.2.2-rc.2 @deepseek-ai/dsh-working-directory@0.2.2-rc.2)
+      - name: 校验清单、文档、语法、测试及打包内容
+        if: steps.tag.outputs.exists != 'true'
+        env:
+          DSH_PI_CODEMODE_TEST: '1'
+        run: npm run check
+      - name: 发布到 npm
+        if: steps.tag.outputs.exists != 'true'
+        working-directory: ${{ steps.tag.outputs.name }}
+        run: npm publish --access public
+      - name: 通知 npmmirror 同步
+        if: steps.tag.outputs.exists != 'true'
+        run: curl -sS -o /dev/null --max-time 20 -X PUT "https://registry-direct.npmmirror.com/-/package/${{ steps.tag.outputs.name }}/syncs" || true
+      # 几个标签同时推送时会并行发布；index.json 只由 npm 现状决定，冲突就基于最新 main 重新生成再推。
+      - name: 更新 index.json 并提交回 main
+        shell: bash
+        env:
+          SPEC: ${{ steps.tag.outputs.name }}@${{ steps.tag.outputs.version }}
+        run: |
+          npm install --no-save --ignore-scripts --package-lock=false --no-audit --no-fund @deepseek-ai/dsh-plugin-market-index@0.2.3-alpha.2
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3 4 5; do
+            git fetch -q origin main
+            git checkout -q -B index-update origin/main
+            node scripts/build-index.mjs --expect "$SPEC"
+            if git diff --quiet -- index.json; then echo "index.json 已是最新"; break; fi
+            git commit -q -m "chore(index): 收录 $SPEC" -- index.json
+            if git push -q origin HEAD:main; then echo "已提交 index.json"; break; fi
+            echo "推送冲突，第 $attempt 次重试"; sleep $((attempt * 5))
+          done
+          node scripts/build-index.mjs --check
+      - name: 刷新 jsDelivr 上的 index.json
+        run: |
+          curl -fsS --retry 3 --max-time 30 \
+            "https://purge.jsdelivr.net/gh/fujingzhai/youxia-dsh-plugins@main/index.json" | tee purge.json || true

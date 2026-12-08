@@ -2,6 +2,56 @@
 
 各插件独立版本，Git 标签采用 `<插件名>@<版本>`。未说明的插件不随其他插件升级。
 
+## 2026-12-08
+
+### 合集：改由 GitHub Actions 发布
+
+- 新增「发布」工作流：推 `<插件名>@<版本>` 标签即经 npm Trusted Publishing 发布（不用令牌，npm 页面附来源证明），随后通知 npmmirror 同步、重新生成并提交 `index.json`、刷新 jsDelivr。`scripts/publish-npm.sh` 只留作新插件的首个版本。
+- 各插件绑定本仓库的 Trusted Publishing，并各发一版经工作流发布以启用绑定（新绑定须在 2 天内发布一次）；功能无改动的版本只写这一点。`dsh-settings-customizer` 1.0.1 此前已合入但未发布，这次一并由工作流发出。
+
+### dsh-pi-mode 1.0.2
+
+- 改由 GitHub Actions 经 Trusted Publishing 发布，npm 页面附来源证明；功能无改动。
+
+### dsh-session-history 0.6.1
+
+- 改由 GitHub Actions 经 Trusted Publishing 发布，npm 页面附来源证明；功能无改动。
+
+### dsh-session-fee 1.0.3
+
+- 改由 GitHub Actions 经 Trusted Publishing 发布，npm 页面附来源证明；功能无改动。
+
+### dsh-default-reasoning 0.1.3
+
+- 改由 GitHub Actions 经 Trusted Publishing 发布，npm 页面附来源证明；功能无改动。
+
+### dsh-session-labels 0.1.6
+
+- 改由 GitHub Actions 经 Trusted Publishing 发布，npm 页面附来源证明；功能无改动。
+
+### dsh-speed-pair 0.1.1
+
+- 改由 GitHub Actions 经 Trusted Publishing 发布，npm 页面附来源证明；功能无改动。
+- 附带此前已合入的说明更新：安装优先填 npm 包名，补「检查更新」。
+
+### dsh-zh-slash 0.1.2
+
+- 改由 GitHub Actions 经 Trusted Publishing 发布，npm 页面附来源证明；功能无改动。
+- 附带此前已合入的说明更新：安装优先填 npm 包名，补「检查更新」。
+
+### dsh-quick-chat 0.1.7
+
+- 改由 GitHub Actions 经 Trusted Publishing 发布，npm 页面附来源证明；功能无改动。
+
+### dsh-agents-cli 0.1.9
+
+- 改由 GitHub Actions 经 Trusted Publishing 发布，npm 页面附来源证明；功能无改动。
+
+### dsh-subscription-qoder 0.6.9
+
+- 改由 GitHub Actions 经 Trusted Publishing 发布，npm 页面附来源证明；功能无改动。
+- 附带此前已合入的说明更新：`UPSTREAM.md` 删除已失效的 fork 链接。
+
 ## 2026-12-06
 
 ### dsh-settings-customizer 1.0.1

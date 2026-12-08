@@ -31,7 +31,7 @@ Web 版将 `desktop` 改为 `web`。安装后在 **设置 → Qoder** 选择地�
 ### 固定 Git 版本（备选）
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.8&path:/dsh-subscription-qoder
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.9&path:/dsh-subscription-qoder
 ```
 
 Git 来源可能需要构建及 DSH 批准构建脚本，日常请用 npm 预构建包。

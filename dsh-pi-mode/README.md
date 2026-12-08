@@ -45,7 +45,7 @@ dsh plugin --profile desktop add dsh-pi-mode
 只需固定某个 Git 版本时，用下面的地址（不提供 npm 更新入口）。其他安装方式见[仓库说明](https://github.com/fujingzhai/youxia-dsh-plugins#安装推荐-npm保留原生更新入口)，不要把合集根目录当成插件安装。
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.1&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.2&path:/dsh-pi-mode
 ```
 
 ### 检查更新

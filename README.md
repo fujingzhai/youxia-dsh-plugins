@@ -6,17 +6,17 @@
 
 | 插件 | 当前版本 | 作用 |
 |---|---|---|
-| [dsh-pi-mode](dsh-pi-mode) | 1.0.1 | DSH-Pi 提供 Pi 模式与 Pi-IM，均内置补丁编辑与 Code Mode（可在插件页开关） |
-| [dsh-session-history](dsh-session-history) | 0.6.0 | 各 agent（Claude Code、Codex 等）的对话历史：原始记录归档、原文日志与工具记录离线检索，以一个共用技能提供给所有 agent |
-| [dsh-session-fee](dsh-session-fee) | 1.0.2 | 按原厂 API 价格估算会话及子代理费用，在详情页编辑模型价格与排序 |
-| [dsh-default-reasoning](dsh-default-reasoning) | 0.1.2 | 在「设置 → 模型」统一选择默认推理档位，并按各模型的可用档位映射 |
-| [dsh-session-labels](dsh-session-labels) | 0.1.5 | Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选 |
+| [dsh-pi-mode](dsh-pi-mode) | 1.0.2 | DSH-Pi 提供 Pi 模式与 Pi-IM，均内置补丁编辑与 Code Mode（可在插件页开关） |
+| [dsh-session-history](dsh-session-history) | 0.6.1 | 各 agent（Claude Code、Codex 等）的对话历史：原始记录归档、原文日志与工具记录离线检索，以一个共用技能提供给所有 agent |
+| [dsh-session-fee](dsh-session-fee) | 1.0.3 | 按原厂 API 价格估算会话及子代理费用，在详情页编辑模型价格与排序 |
+| [dsh-default-reasoning](dsh-default-reasoning) | 0.1.3 | 在「设置 → 模型」统一选择默认推理档位，并按各模型的可用档位映射 |
+| [dsh-session-labels](dsh-session-labels) | 0.1.6 | Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选 |
 | [dsh-settings-customizer](dsh-settings-customizer) | 1.0.1 | 界面定制：编排设置菜单、左侧栏和会话标签，保存名称、图标、显隐与固定偏好 |
-| [dsh-speed-pair](dsh-speed-pair) | 0.1.0 | 输出速度改双口径 `X(Y) tok/s`：括号外是首字后的解码速度，括号内是含首字延迟的整段速度 |
-| [dsh-zh-slash](dsh-zh-slash) | 0.1.1 | 用「、」唤出原生 `/` 命令菜单 |
-| [dsh-quick-chat](dsh-quick-chat) | 0.1.6 | DSH 主面板里的 DeepSeek 官方网页：复用原生浏览器，登录跨重启恢复 |
-| [dsh-agents-cli](dsh-agents-cli) | 0.1.8 | 在主面板使用本机 CLI Agents：持久终端、后台工作／完成提醒、可编辑入口 |
-| [dsh-subscription-qoder](dsh-subscription-qoder) | 0.6.8 | Qoder：在 DSH 中使用 Qoder 订阅，支持带图续聊 |
+| [dsh-speed-pair](dsh-speed-pair) | 0.1.1 | 输出速度改双口径 `X(Y) tok/s`：括号外是首字后的解码速度，括号内是含首字延迟的整段速度 |
+| [dsh-zh-slash](dsh-zh-slash) | 0.1.2 | 用「、」唤出原生 `/` 命令菜单 |
+| [dsh-quick-chat](dsh-quick-chat) | 0.1.7 | DSH 主面板里的 DeepSeek 官方网页：复用原生浏览器，登录跨重启恢复 |
+| [dsh-agents-cli](dsh-agents-cli) | 0.1.9 | 在主面板使用本机 CLI Agents：持久终端、后台工作／完成提醒、可编辑入口 |
+| [dsh-subscription-qoder](dsh-subscription-qoder) | 0.6.9 | Qoder：在 DSH 中使用 Qoder 订阅，支持带图续聊 |
 
 兼容要求与使用说明见各插件目录；当前 Pi 模式要求 DSH 0.2.2-rc.2 或更新版本。
 
@@ -102,17 +102,17 @@ https://cdn.jsdelivr.net/gh/fujingzhai/youxia-dsh-plugins@main/index.json
 只在有意固定版本时使用，地址必须包含标签和子目录；各地址独立：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.1&path:/dsh-pi-mode
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.6.0&path:/dsh-session-history
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@1.0.2&path:/dsh-session-fee
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.2&path:/dsh-default-reasoning
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-labels@0.1.5&path:/dsh-session-labels
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.2&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.6.1&path:/dsh-session-history
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@1.0.3&path:/dsh-session-fee
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.3&path:/dsh-default-reasoning
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-labels@0.1.6&path:/dsh-session-labels
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@1.0.1&path:/dsh-settings-customizer
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-speed-pair@0.1.0&path:/dsh-speed-pair
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-zh-slash@0.1.1&path:/dsh-zh-slash
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-quick-chat@0.1.6&path:/dsh-quick-chat
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-agents-cli@0.1.8&path:/dsh-agents-cli
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.8&path:/dsh-subscription-qoder
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-speed-pair@0.1.1&path:/dsh-speed-pair
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-zh-slash@0.1.2&path:/dsh-zh-slash
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-quick-chat@0.1.7&path:/dsh-quick-chat
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-agents-cli@0.1.9&path:/dsh-agents-cli
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.9&path:/dsh-subscription-qoder
 ```
 
 固定标签不会跟随 `main`；新版见 [Releases](https://github.com/fujingzhai/youxia-dsh-plugins/releases)。将标签换成 `#main` 只是滚动开发来源，不保证 DSH 自动刷新分支。

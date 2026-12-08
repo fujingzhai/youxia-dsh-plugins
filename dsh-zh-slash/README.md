@@ -25,7 +25,7 @@ dsh plugin --profile desktop add dsh-zh-slash
 仅需固定 Git 版本时使用下面地址；Git 安装不显示原生 npm 更新入口：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-zh-slash@0.1.1&path:/dsh-zh-slash
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-zh-slash@0.1.2&path:/dsh-zh-slash
 ```
 
 ### 检查更新

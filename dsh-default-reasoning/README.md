@@ -19,7 +19,7 @@ dsh plugin --profile desktop add dsh-default-reasoning
 仅在需要固定 Git 版本时使用：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.2&path:/dsh-default-reasoning
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.3&path:/dsh-default-reasoning
 ```
 
 本版要求 Node ≥24.9、DSH `>=0.2.3-alpha.3 <0.2.4-0`。复用宿主的 `@deepseek-ai/schemastery` 配置 schema，无需另行安装。

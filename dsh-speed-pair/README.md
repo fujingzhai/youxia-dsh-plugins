@@ -32,7 +32,7 @@ dsh plugin --profile desktop add dsh-speed-pair
 仅需固定 Git 版本时使用下面地址；Git 安装不显示原生 npm 更新入口：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-speed-pair@0.1.0&path:/dsh-speed-pair
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-speed-pair@0.1.1&path:/dsh-speed-pair
 ```
 
 ### 检查更新

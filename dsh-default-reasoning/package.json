@@ -1,6 +1,6 @@
 {
   "name": "dsh-default-reasoning",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "在 DSH 模型设置页统一设定默认推理档位，按模型支持的档位映射。",
   "author": "youxia",
   "repository": {

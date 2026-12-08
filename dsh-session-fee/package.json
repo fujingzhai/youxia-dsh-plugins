@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-fee",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "按模型原厂 API 单价估算 DSH 会话及子代理费用；在插件详情编辑模型价格、分时价与长上下文阶梯，并调整厂商和模型顺序。",
   "author": "youxia",
   "repository": {

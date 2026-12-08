@@ -1,5 +1,6 @@
 #!/bin/bash
-# 把各插件目录发到 npm。token 只从钥匙串读取，不写入文件，也不打印。
+# 只用于新插件在 npm 上的首个版本（之后推 <插件>@<版本> 标签，由「发布」工作流经 Trusted Publishing 发布）。
+# token 只从钥匙串读取，不写入文件，也不打印。npm 2027-01 起禁止令牌直接发布，届时首版改用 npm login 后交互发布。
 #
 #   ./scripts/publish-npm.sh                 # 发布当前版本尚未在官方源出现的插件
 #   ./scripts/publish-npm.sh --dry-run
