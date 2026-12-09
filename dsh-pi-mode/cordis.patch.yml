@@ -30,10 +30,11 @@
                   # complete：这段就是全部系统提示词；includeRuntimeContext: true 保留原生动态事实（当前目录、权限、审批、实现位置、GUI 网址及插件上下文）
                   # {{channel_rules}} 与 {{gui_rules}} 由各模式的 channel 行提供（IM 不注入桌面界面规矩）；联网规矩与 {{codemode_rules}} 由共用核心提供
                   # shell.js 按系统填写 {{shell_tool}} 与 {{shell_rules}}，统一提供 {{dsh_rules}} 文档入口；不注入另一平台的命令提示
+                  # model.js 提供 {{model_name}}（当前选中模型的公开通行名称）
                   complete: true
                   includeRuntimeContext: true
                   prefix: |-
-                    你是由 DeepSeek Harness 驱动的 AI 助手。
+                    你是由 DeepSeek Harness 驱动的 AI 助手（当前模型：{{model_name}}）。
 
                     - 非特殊情况，回复尽可能简洁。
 
@@ -89,6 +90,8 @@
                 disabled: !!js process.platform !== 'win32'
                 config:
                   sampleOverCapGlobResults: false
+              - id: model-name
+                name: 'dsh-pi-mode/model.js'
               - id: shell-rules
                 name: 'dsh-pi-mode/shell.js'
               - id: tool-jobs

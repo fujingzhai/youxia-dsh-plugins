@@ -2,6 +2,14 @@
 
 各插件独立版本，Git 标签采用 `<插件名>@<版本>`。未说明的插件不随其他插件升级。
 
+## 2026-12-10
+
+### dsh-pi-mode 1.0.3
+
+- **系统提示词身份句补齐当前模型占位**：Pi 模式与 Pi-IM 共用提示词首句改为「你是由 DeepSeek Harness 驱动的 AI 助手（当前模型：{{model_name}}）。」，随会话当前选中的模型自动切换并在切模时同步更新。
+- **跨模型商公开名称解析（`model.js`）**：优先实时调用当前提供商的 `llm.resolveModelInfo`，自动剥离订阅独立账号前缀（`~account:...` 与展示名里的「账号标签 · 」头）、OpenRouter 厂商头、Bedrock 区域后缀及 `(latest)`／`(New)`／`(Qoder)` 等路由噪点；当返回仍为无版本号别名（如 Qoder `dfmodel` 返回的 `DeepSeek-Flash`）或裸 ID 时，按需回查活体 DeepSeek 适配器、宿主自带 `dsh-llm-deepseek`／`pi-ai` 目录及品牌规则格式化，兼顾五花八门的模型商 ID 与后续新模型更新。
+- 新增 `test/model.test.js` 单元测试与 `test/runtime.test.js` 真实 `AgentLoop` 集成验证（含 `dfmodel`、独立账号前缀、切模及宿主目录解析）；仅影响 `pi` 与 `pi-im` 预设，不改动 DSH 自带模式，最低 DSH 版本仍为 `0.2.2-rc.2`。Windows／Linux 未实测。
+
 ## 2026-12-08
 
 ### 合集：改由 GitHub Actions 发布

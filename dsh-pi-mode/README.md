@@ -17,7 +17,7 @@
 |---|---|---|
 | 预设工具 | 随 DSH 版本、profile 变化 | macOS / Linux 为 read、read_image、write、edit、apply_patch、bash、job_output / job_list / job_kill、skill、ask_user_question、plugin_manager、present、web_search、web_fetch、codemode；加载 Office 技能后按需增加三个官方工具 |
 | 精简掉的能力 | 完整默认组合 | 不挂子代理与 workflow、目标、计划模式、todo、定时任务；macOS / Linux 用 bash 搜索文件，Windows 保留官方 glob / grep，并用 pwsh 代替 bash |
-| 系统提示词 | 各插件拼装的身份、工具引导和应用说明 | 简短身份＋中文规则 |
+| 系统提示词 | 各插件拼装的身份、工具引导和应用说明 | 简短身份（含当前模型公开名）＋中文规则 |
 | 运行时上下文 | 当前目录、权限、审批策略、实现位置、GUI 地址及插件附加内容 | 原样保留，不裁剪 |
 
 AGENTS.md、技能清单、时间、自动压缩和后台任务照常可用。全局插件注册的工具默认仍可见，可用[个人设置](#个人设置)屏蔽。实际可见的工具还受 profile、搜索后端和其他插件影响；输入量随版本、模型和工具组合变化，不承诺固定 token 数或提速比例。
@@ -45,7 +45,7 @@ dsh plugin --profile desktop add dsh-pi-mode
 只需固定某个 Git 版本时，用下面的地址（不提供 npm 更新入口）。其他安装方式见[仓库说明](https://github.com/fujingzhai/youxia-dsh-plugins#安装推荐-npm保留原生更新入口)，不要把合集根目录当成插件安装。
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.2&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.3&path:/dsh-pi-mode
 ```
 
 ### 检查更新
@@ -218,6 +218,7 @@ Pi-IM 自动继承 Pi 模式的完整核心（含文件编辑、命令行、联�
 
 | 变量 | 来源 |
 |---|---|
+| `{{model_name}}` | `model.js`：当前模型的公开通行名称（优先查实时适配器并剥离账号／厂商／区域前缀，按需查宿主目录与规则格式化） |
 | `{{file_rules}}` | `files.js`：文件编辑规则 |
 | `{{shell_tool}}`、`{{shell_rules}}` | `shell.js`：按平台填写工具名、搜索与退出码规则 |
 | `{{dsh_rules}}` | `shell.js`：实现位置与 dsh-doc 入口 |

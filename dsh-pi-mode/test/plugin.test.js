@@ -282,18 +282,20 @@ test('两个模式共用官方按需 Office 工具，不复制工具、技能或
 test('组合里用包名引用的模块能按 exports 解析', async () => {
   // 0.2.2 曾给 exports 加了白名单却漏掉这两个子路径；用相对路径 import 文件测不出来，
   // 要等 DSH 新建会话时才报 "web-tools (dsh-pi-mode/web.js): never started"。
-  const [web, settings, shell, files, office] = await Promise.all([
+  const [web, settings, shell, files, office, model] = await Promise.all([
     import('dsh-pi-mode/web.js'),
     import('dsh-pi-mode/settings.js'),
     import('dsh-pi-mode/shell.js'),
     import('dsh-pi-mode/files.js'),
     import('dsh-pi-mode/office.js'),
+    import('dsh-pi-mode/model.js'),
   ])
   assert.equal(typeof web.apply, 'function')
   assert.equal(typeof settings.apply, 'function')
   assert.equal(typeof shell.apply, 'function')
   assert.equal(typeof files.apply, 'function')
   assert.equal(typeof office.apply, 'function')
+  assert.equal(typeof model.apply, 'function')
 })
 
 test('找文件的规矩按系统填写，shell.js 把对应文本登记为 shell_rules', () => {
@@ -335,7 +337,8 @@ test('三种模式共用简短身份、路径和行范围读取规则，并保�
   assert(prefix, '缺少共用核心提示词')
   const pathRule = '- 用户以 @ 显式引用路径（@"…" 可含空格）：相对路径从工作区根目录解析，绝对路径指向主机；末尾 / 为目录，必要时列出。未读文件不得声称已检查。'
   assert.equal(prefix.split(pathRule).length - 1, 1)
-  assert.match(prefix, /你是由 DeepSeek Harness 驱动的 AI 助手。/)
+  assert.match(prefix, /你是由 DeepSeek Harness 驱动的 AI 助手（当前模型：\{\{model_name\}\}）。/)
+  assert.match(body, /- id: model-name\n\s+name: 'dsh-pi-mode\/model\.js'/)
   const readRule = '- 看文件用 read，不要用 cat、sed、head 或 tail；用 offset 和 limit 读取指定行范围或续读大文件。'
   assert.equal(prefix.split(readRule).length - 1, 1)
   assert.equal(body.split(readRule).length - 1, 1, '三个模式只定义一次读取规则')
@@ -449,7 +452,8 @@ test('提示词按主题排序，整份展开后严格隔离平台命令', () =>
     assert.match(environment, /按需查阅当前安装版本的文档.*信息不足则进行联网搜索/)
     assert.match(environment, /不默认遍历、解包或通读源码/)
     assert.doesNotMatch(environment, /https?:|工作目录|\bpwd\b|Get-Location|当前实例|仅检查或扩展 DSH 时使用该实现/)
-    const prompt = prefix.replace('{{shell_rules}}', shellRules(platform))
+    const prompt = prefix.replace('{{model_name}}', 'DeepSeek-V4.1-Flash')
+      .replace('{{shell_rules}}', shellRules(platform))
       .replace('{{shell_tool}}', shellTool(platform))
       .replace('{{file_rules}}', FILE_RULES)
       .replace('{{codemode_rules}}', '')
