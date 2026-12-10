@@ -5,6 +5,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [
+    { "pattern": "dsh-pi-usage.jingxueshi.org", "custom_domain": true },
+    // you-xia.cc 2027-01-13 到期不续；此前旧版插件仍往这里报，到期后删掉这一行
     { "pattern": "dsh-pi-usage.you-xia.cc", "custom_domain": true }
   ],
   "d1_databases": [

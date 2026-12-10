@@ -4,6 +4,10 @@
 
 ## 2026-12-11
 
+### dsh-pi-mode 1.0.4
+
+- **匿名使用统计改报 `dsh-pi-usage.jingxueshi.org`**：原域名 `you-xia.cc` 2027-01-13 到期不续。接收端已同时挂两个域名，旧版插件到期前照常上报；只改上报地址，统计内容与开关不变。
+
 ### dsh-session-history 0.6.3
 
 - **修复 Pi 看不到技能、每次开会话都整读全部日志**：开启 Git 快照时生成的 `.gitignore`（`/*`，只放出 `logs/`）把 `SKILL.md` 也屏蔽了。Pi 扫描技能会套用 `.gitignore`，于是认不出这是技能目录，转而把 `logs/` 下每份日志当候选技能整份读一遍：启动与每次 /new、/resume、/fork、/reload 都要读完全部日志（实测 742 份、29 MB，约 0.3–0.5 秒，界面冻住），且 Pi 里一直没有 session-history 技能。忽略规则改写进 `.git/info/exclude`（只有 Git 和 rg 读它），旧版生成、未经改动的 `.gitignore` 在下次启动或整理时自动迁移；自己改过的 `.gitignore` 不动。快照内容与提交方式不变。Claude Code、Codex、Antigravity、DSH 扫描技能不看 `.gitignore`，此前不受影响。

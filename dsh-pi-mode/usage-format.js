@@ -1,7 +1,7 @@
 const dayMs = 86_400_000
 
 export const modeBits = Object.freeze({ pi: 1, 'pi-plus': 2, 'pi-im': 4 })
-export const usageUrl = 'https://dsh-pi-usage.you-xia.cc/v1/usage'
+export const usageUrl = 'https://dsh-pi-usage.jingxueshi.org/v1/usage'
 
 export function chinaDay(time) {
   return new Date(time + 8 * 3_600_000).toISOString().slice(0, 10)

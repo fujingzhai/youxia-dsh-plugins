@@ -45,7 +45,7 @@ dsh plugin --profile desktop add dsh-pi-mode
 只需固定某个 Git 版本时，用下面的地址（不提供 npm 更新入口）。其他安装方式见[仓库说明](https://github.com/fujingzhai/youxia-dsh-plugins#安装推荐-npm保留原生更新入口)，不要把合集根目录当成插件安装。
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.3&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.4&path:/dsh-pi-mode
 ```
 
 ### 检查更新
@@ -184,7 +184,7 @@ Pi-IM 自动继承 Pi 模式的完整核心（含文件编辑、命令行、联�
 「插件 → DSH-Pi」提供两项开关，保存后即时生效：
 
 - **Code Mode**（默认开启）：同时作用于 Pi 模式与 Pi-IM；关闭后退回纯原生工具直调，对后续请求及新会话生效。若在个人配置中设为 `only`，会在标题旁标出「仅脚本」。
-- **帮助改进 Pi 模式插件**（匿名使用统计，默认开启）：首次启用后打开 DSH 时右下角会提示一次，可直接关闭。只有实际使用 Pi 模式或 Pi-IM 时，后台才向 `dsh-pi-usage.you-xia.cc` 发送：日期、插件版本、每周轮换的随机编号、当天用过的模式、是否用过 Code Mode。**不收集对话内容、代码、脚本内容、文件路径、账号或任何隐私信息**；关闭后立即停止。接收端不记录请求日志，原始记录 14 天后自动清理，只长期保存日、周汇总。DSH 的 `DSH_TELEMETRY_DISABLED` 同样有效；无界面运行的 profile 须在个人设置里明确写 `shareUsage: true` 才会上报。
+- **帮助改进 Pi 模式插件**（匿名使用统计，默认开启）：首次启用后打开 DSH 时右下角会提示一次，可直接关闭。只有实际使用 Pi 模式或 Pi-IM 时，后台才向 `dsh-pi-usage.jingxueshi.org` 发送：日期、插件版本、每周轮换的随机编号、当天用过的模式、是否用过 Code Mode。**不收集对话内容、代码、脚本内容、文件路径、账号或任何隐私信息**；关闭后立即停止。接收端不记录请求日志，原始记录 14 天后自动清理，只长期保存日、周汇总。DSH 的 `DSH_TELEMETRY_DISABLED` 同样有效；无界面运行的 profile 须在个人设置里明确写 `shareUsage: true` 才会上报。
 
 ### 个人设置
 
