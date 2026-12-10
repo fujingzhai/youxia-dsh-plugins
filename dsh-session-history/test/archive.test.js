@@ -198,7 +198,22 @@ test('sql：只读，附 norm()，结果按行数截断；--schema 给表结构'
   assert.match(lib.sql.sql(DATA, { query: "SELECT count(*) n FROM chunks WHERE instr(normalized, norm('集韻'))>0", limit: 5, width: 200, budget: 3000 }), /n\n1/);
   assert.match(lib.sql.sql(DATA, { query: 'SELECT id FROM events', limit: 1, width: 200, budget: 3000 }), /只列前 1 行/);
   assert.throws(() => lib.sql.sql(DATA, { query: 'DELETE FROM sessions', limit: 5, width: 200, budget: 3000 }), /readonly|只读/);
-  assert.match(lib.sql.sql(DATA, { schema: true }), /events +工具记录/);
+  const defaultSchema = lib.sql.sql(DATA, { schema: true });
+  assert.match(defaultSchema, /events +工具记录/);
+  assert.match(defaultSchema, /「🧑 用户」「用户」/);
+  assert.match(defaultSchema, /Codex／Pi 不带 emoji，按用户发言筛用 instr\(role,'用户'\)>0/);
+  assert.match(defaultSchema, /多数 agent 的工具失败记在「工具返回」里/);
+  // 按实际配置的 userLabel 生成示例与筛选条件，避免照抄默认值查空；用带单引号的称呼一并验证转义。
+  const customHome = join(HOME, 'sql-custom');
+  lib.config.saveConfig(customHome, { userLabel: '主人' });
+  const customSchema = lib.sql.sql(customHome, { schema: true });
+  assert.match(customSchema, /「🧑 主人」「主人」/);
+  assert.doesNotMatch(customSchema, /「🧑 用户」/);
+  assert.match(customSchema, /旧日志可能含「用户」，按用户发言筛用 \(instr\(role,'主人'\)>0 OR instr\(role,'用户'\)>0\)/);
+  // 用说明书给出的过滤写法，确实能同时命中带 emoji（Claude）和不带 emoji（Codex）的用户发言。
+  assert.match(lib.sql.sql(DATA, { query: "SELECT count(DISTINCT agent) n FROM chunks WHERE instr(role,'用户')>0", limit: 5, width: 200, budget: 3000 }), /n\n2/);
+  lib.config.saveConfig(customHome, { userLabel: "O'Brien" });
+  assert.match(lib.sql.sql(customHome, { schema: true }), /instr\(role,'O''Brien'\)>0/);
 });
 
 test('记忆提示：附出处会话；之后还有同题会话时提醒以新的为准', () => {
