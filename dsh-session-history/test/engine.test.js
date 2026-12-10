@@ -303,6 +303,29 @@ test('数据目录就在技能目录里时直接可见（共用，不需软链�
   assert.ok(status.length >= 5);
 });
 
+test('0.6.3 快照忽略规则从 .gitignore 迁到 .git/info/exclude：SKILL.md 不再被扫技能的 agent 忽略', () => {
+  const home = join(HOME, 'git-exclude');
+  const old = '# 只给日志做快照；索引、缓存与生成文件不进仓库\n/*\n!/logs/\n!/.gitignore\n';
+  mkdirSync(join(home, 'logs/Claude'), { recursive: true });
+  mkdirSync(join(home, 'state'), { recursive: true });
+  writeFileSync(join(home, 'logs/Claude/2026-11-10-claude-log.md'), '# x\n');
+  writeFileSync(join(home, 'state/index.sqlite3'), '');
+  assert.equal(spawnSync('git', ['init', '-q', home]).status, 0);
+  writeFileSync(join(home, '.gitignore'), old.replaceAll('\n', '\r\n')); // Windows 上 autocrlf 改过换行也认
+  const r = lib.skill.installSkill(home);
+  assert.ok(r.changed.some(c => c.includes('exclude')));
+  assert.ok(!existsSync(join(home, '.gitignore')), '旧版生成的 .gitignore 已移除，Pi 扫技能看得到 SKILL.md');
+  const ignored = p => spawnSync('git', ['-C', home, 'check-ignore', '-q', p]).status === 0;
+  assert.ok(ignored('state/index.sqlite3') && ignored('SKILL.md'), 'Git 仍忽略索引与生成文件');
+  assert.ok(!ignored('logs/Claude/2026-11-10-claude-log.md'), '日志照常进快照');
+  lib.skill.installSkill(home);
+  const exclude = readFileSync(join(home, '.git/info/exclude'), 'utf8');
+  assert.equal(exclude.match(/^!\/logs\/$/gm).length, 1, '重复运行不重复追加');
+  writeFileSync(join(home, '.gitignore'), '/state/\n');
+  lib.skill.installSkill(home);
+  assert.equal(readFileSync(join(home, '.gitignore'), 'utf8'), '/state/\n', '用户自己写的 .gitignore 不动');
+});
+
 test('Windows：cmd 入口只含 ASCII，路径换成环境变量；Git Bash 入口用 MSYS 路径', () => {
   const env = { USERPROFILE: 'C:\\Users\\张三', LOCALAPPDATA: 'C:\\Users\\张三\\AppData\\Local', ProgramFiles: 'C:\\Program Files' };
   const engine = 'C:\\Users\\张三\\.dsh\\profiles\\desktop\\node_modules\\dsh-session-history\\bin\\session-history.js';

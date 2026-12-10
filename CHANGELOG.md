@@ -2,6 +2,13 @@
 
 各插件独立版本，Git 标签采用 `<插件名>@<版本>`。未说明的插件不随其他插件升级。
 
+## 2026-12-11
+
+### dsh-session-history 0.6.3
+
+- **修复 Pi 看不到技能、每次开会话都整读全部日志**：开启 Git 快照时生成的 `.gitignore`（`/*`，只放出 `logs/`）把 `SKILL.md` 也屏蔽了。Pi 扫描技能会套用 `.gitignore`，于是认不出这是技能目录，转而把 `logs/` 下每份日志当候选技能整份读一遍：启动与每次 /new、/resume、/fork、/reload 都要读完全部日志（实测 742 份、29 MB，约 0.3–0.5 秒，界面冻住），且 Pi 里一直没有 session-history 技能。忽略规则改写进 `.git/info/exclude`（只有 Git 和 rg 读它），旧版生成、未经改动的 `.gitignore` 在下次启动或整理时自动迁移；自己改过的 `.gitignore` 不动。快照内容与提交方式不变。Claude Code、Codex、Antigravity、DSH 扫描技能不看 `.gitignore`，此前不受影响。
+- 在 `test/engine.test.js` 补迁移回归：CRLF 换行也能识别、迁移后 Git 仍忽略索引与生成文件而日志照常进快照、重复运行不重复追加、用户自写的 `.gitignore` 保留。Windows／Linux 未实测。
+
 ## 2026-12-10
 
 ### dsh-session-history 0.6.2

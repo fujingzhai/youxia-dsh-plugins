@@ -2,11 +2,11 @@
 // 宿主可以是 DSH，也可以是内嵌 DSH 引擎的新版 LobsterAI。
 // 数据目录（默认 ~/.session-history）与插件包分开：卸载、更新、重装插件都不动日志与设置。
 import { spawn } from 'node:child_process';
-import { existsSync, writeFileSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveHome, loadConfig, saveConfig, layout, readJson } from './lib/config.js';
 import { SOURCES, FORMATS, enabled, byId, allSources, customSource, folderFor } from './lib/agents.js';
-import { installSkill, skillMarkdown, logFolders, findNode, ENGINE, VERSION } from './lib/skill.js';
+import { installSkill, skillMarkdown, logFolders, findNode, gitExclude, ENGINE, VERSION } from './lib/skill.js';
 import { skillStatus, linkTarget, linkAll, unlinkTarget } from './lib/links.js';
 import { tilde, expand, isDir } from './lib/files.js';
 import { hostAgent } from './lib/sources/lobster-home.js';
@@ -143,8 +143,7 @@ function gitInit(home) {
     r.on('error', () => reject(invalid('找不到 git：请先安装 Git 再开启快照', 400)));
     r.on('close', code => {
       if (code !== 0) return reject(invalid(`git init 失败（退出码 ${code}）`, 500));
-      const ignore = join(home, '.gitignore');
-      if (!existsSync(ignore)) writeFileSync(ignore, '# 只给日志做快照；索引、缓存与生成文件不进仓库\n/*\n!/logs/\n!/.gitignore\n');
+      gitExclude(home, { init: true });
       resolve();
     });
   });

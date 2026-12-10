@@ -1,5 +1,5 @@
 // 技能文件夹 = 数据目录：按本机实际有的 agent 生成 SKILL.md 与入口脚本。没装的 agent 不写进去，免得误导模型。
-import { readFileSync, existsSync, chmodSync, statSync, mkdirSync } from 'node:fs';
+import { readFileSync, existsSync, chmodSync, statSync, mkdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { allSources, enabled } from './agents.js';
@@ -189,6 +189,30 @@ function readme(home) {
 `;
 }
 
+// Git 快照的忽略规则放 .git/info/exclude，不放 .gitignore：Pi 等 agent 扫技能时会套用 .gitignore，
+// `/*` 连 SKILL.md 一起屏蔽，它们就认不出这是技能、看不到它，Pi 还会钻进 logs/ 把每份日志当候选技能整份读。
+// 快照本来只提交 logs/**，这几条只为让 git status 清净；info/exclude 只有 Git（及 rg）认。
+const GIT_EXCLUDE = '# 只给日志做快照；索引、缓存与生成文件不进仓库\n/*\n!/logs/\n';
+const OLD_GITIGNORE = '# 只给日志做快照；索引、缓存与生成文件不进仓库\n/*\n!/logs/\n!/.gitignore\n';
+
+/** init：刚建仓库，写入规则；否则只迁移旧版生成的 .gitignore（用户改过的不动）。返回是否改了文件。 */
+export function gitExclude(home, { init = false } = {}) {
+  const git = join(home, '.git');
+  if (!isDir(git)) return false;
+  const ignore = join(home, '.gitignore');
+  let migrate = false;
+  try { migrate = readFileSync(ignore, 'utf8').replace(/\r\n/g, '\n') === OLD_GITIGNORE; } catch { /* 没有 .gitignore */ }
+  if (!init && !migrate) return false;
+  const exclude = join(git, 'info', 'exclude');
+  const old = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+  if (!/^!\/logs\/$/m.test(old)) {
+    mkdirSync(dirname(exclude), { recursive: true });
+    writeFileSync(exclude, old + (old && !old.endsWith('\n') ? '\n' : '') + GIT_EXCLUDE);
+  }
+  if (migrate) unlinkSync(ignore);
+  return true;
+}
+
 function writeIfChanged(path, text, mode) {
   const old = existsSync(path) ? readFileSync(path, 'utf8') : null;
   if (old === text) return false;
@@ -210,6 +234,7 @@ export function installSkill(home, { engine = null, node = null } = {}) {
   const ownReadme = !existsSync(dirs.readme) || readFileSync(dirs.readme, 'utf8').startsWith(MARK);
   if (ownReadme && writeIfChanged(dirs.readme, readme(home))) changed.push('README.md');
   writeIfChanged(dirs.runtime, JSON.stringify({ version: VERSION, ...runtime }, null, 2) + '\n');
+  if (gitExclude(home)) changed.push('.gitignore → .git/info/exclude');
   return { ok: true, changed };
 }
 

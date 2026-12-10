@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-history",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "把各个 agent（Claude Code、Codex 等）的会话原样归档，整理成可检索的原文日志与工具记录，以一个共用技能提供给所有 agent；保留原话，不做摘要，不用向量，不调用模型。",
   "author": "youxia",
   "repository": {
