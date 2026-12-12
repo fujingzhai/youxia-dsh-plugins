@@ -15,6 +15,8 @@ test('ordering is persistent, independent of billing; edits merge over newer def
   const f=fixture(t),e=f.open(), orig=e.read().book, send=op=>e.mutate({revision:e.snapshot().revision,...op});
   assert.deepEqual(e.snapshot().groups.slice(0,4).map(g=>g.vendor),['OpenAI','Anthropic','Google','xAI']);
   const group=e.snapshot().groups[0];assert.equal(group.vendor,'OpenAI');
+  assert.deepEqual(group.rows.slice(0,2).map(r=>r.model.name),['GPT-6.3 Astra','GPT-6.2 Astra']);
+  assert.ok(e.snapshot().groups.find(g=>g.vendor==='Subquadratic').rows.some(r=>r.model.name==='SubQ Savant 1.4'));
   send({action:'move',level:'model',id:group.rows[0].id,delta:1});assert.equal(e.snapshot().groups[0].rows[1].id,group.rows[0].id);
   send({action:'move',level:'vendor',vendor:group.vendor,delta:1});assert.equal(e.snapshot().groups[1].vendor,group.vendor);
   assert.deepEqual(e.read().book,orig);

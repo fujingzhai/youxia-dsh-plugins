@@ -1,6 +1,6 @@
 # 价格维护记录
 
-最近更新：**2026-12-04**（MiniMax-M4）。口径：模型的**原厂 API token 刊例价**，不是订阅或额度的实际扣费。单位：每 100 万 token。
+**2026-12-12** 更新。下表按模型的**原厂 API 刊例价**估算，每 100 万 token 为一个计价单位。
 
 ## 原则
 
@@ -17,6 +17,7 @@
 | DeepSeek-V4.1-Flash 闲时 | Qoder `dfmodel`、任意 `deepseek-flash` / `deepseek-v4.1-flash` / `deepseek-v4.1-flash-1017` | 1 | 0.02 | 0 | 4 |
 | DeepSeek-V4-Pro 闲时 | Qoder `dmodel`、任意 `deepseek-v4-pro` / `deepseek-v4-pro-0813` | 4.5 | 0.15 | 0 | 13.5 |
 | Kimi-K3.1-Pro | Qoder `kmodel_latest`、任意 `kimi-k3.1-pro` | 13 | 1.3 | 13 | 68 |
+| Kimi-K3.1-Pro-Highspeed | 任意 `kimi-k3.1-pro-highspeed` | 26 | 1.3 | 26 | 136 |
 | Kimi-K3 | 任意 `kimi-k3`、`kimi-k3-1` | 20 | 2 | 20 | 100 |
 | Kimi-K2.8-Preview | Qoder `kmodel`、任意 `kimi-k2.8-preview` | 6.5 | 1.3 | 0 | 27 |
 | GLM-5.4 | Qoder `gmodel_latest`、任意 `glm-5.4` | 8 | 2 | 0 | 28 |
@@ -24,6 +25,7 @@
 | GLM-5.3-Flash | Qoder `gfmodel`、任意 `glm-5.3-flash` | 0.8 | 0.23 | 0 | 2.8 |
 | GLM-5.3-FlashX | 任意 `glm-5.3-flashx` | 2 | 0.57 | 0 | 7 |
 | Qwen4-Max | Qoder `qmodel_latest`、任意 `qwen4-max` | 10 | 0.5 | 0 | 30 |
+| Qwen4-35B-A3B | 任意 `qwen4-35b-a3b` | 0.4 | 0.02 | 0 | 2.4 |
 | Qwen3.8-Max | Qoder `qmodel_38max`、任意 `qwen3.8-max` | 12 | 1.5 | 0 | 36 |
 | Qwen3.8-Flash | Qoder `qfmodel`、任意 `qwen3.8-flash` | 1 | 0.1 | 0 | 3 |
 | Qwen3.8-27B | 任意 `qwen3.8-27b` | 3 | 0.6 | 0 | 12 |
@@ -53,6 +55,7 @@ Qoder `jmodel` 先后指向 Step-5-Preview 和 Step-5；日志只记代号，两
 
 | 模型 | 输入 | 缓存读取 | 缓存写入 | 输出 | 长上下文 |
 |---|---:|---:|---:|---:|---|
+| GPT-6.3 Astra | 8 | 0.4 | 10 | 40 | >272K：16 / 0.8 / 20 / 60 |
 | GPT-6.2 Astra | 8 | 0.4 | 10 | 40 | >272K：16 / 0.8 / 20 / 60 |
 | GPT-6.2 Sol | 2 | 0.1 | 2.5 | 10 | >272K：4 / 0.2 / 5 / 15 |
 | GPT-6 Astra | 10 | 1 | 12.5 | 50 | >272K：20 / 2 / 25 / 75 |
@@ -71,6 +74,9 @@ Qoder `jmodel` 先后指向 Step-5-Preview 和 Step-5；日志只记代号，两
 | Gemini 3.8 Flash | 0.75（2027-01-01 起 1.5） | 0.075（0.15） | 0 | 3.75（7.5） | — |
 | Grok 4.7 | 2 | 0.5 | 0 | 6 | ≥200K：4 / 1 / 0 / 12 |
 | Grok Build 0.1（别名 grok-code-fast-1） | 1 | 0.2 | 0 | 2 | ≥200K：2 / 0.4 / 0 / 4 |
+| SubQ Savant 1.4 | 0.10 | 0.01 | 0 | 0.50 | — |
+
+[GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 采用 Standard 价格，缓存写入按 30 分钟计。[SubQ Savant 1.4](https://docs.subq.ai/using-the-api/release-notes/) 按公开文本单价估算，兼容当前别名 `subq-savant-latest`。别名切换版本后需重新核价。
 
 长上下文一栏依次为输入 / 缓存读取 / 缓存写入 / 输出。xAI 规定提示词**满 200K** 即整次按高价，故阈值写 `"above": 199999`。
 
@@ -83,7 +89,8 @@ Qoder `jmodel` 先后指向 Step-5-Preview 和 Step-5；日志只记代号，两
 
 ## 缓存口径
 
-- Kimi 的缓存写入采用 **5 分钟 TTL** 价格；若显式使用 1 小时缓存，K3.1 Pro／K3 应分别改为 26／40 CNY。
+- Kimi 的缓存写入采用 **5 分钟 TTL** 价格。[K3.1 Pro 高速版](https://platform.kimi.com/)单独计价，缓存命中与普通版同价。若显式使用 1 小时缓存，K3.1 Pro 普通版和 K3 的写入价分别为 26 元和 40 元。
+- [Qwen4-35B-A3B](https://help.aliyun.com/zh/model-studio/qwen4-35b-a3b) 采用阿里云百炼北京区域的隐式缓存价。使用显式缓存时，5 分钟和 1 小时的创建价分别为 0.5 元和 0.8 元。
 - Qwen 的 `cacheWrite: 0` 沿用隐式缓存口径。Qwen3.8 的显式缓存（创建 15、读取 1）未混入此表；Qwen4-Max 的 5 分钟／1 小时显式缓存创建价分别为 12.5／20，缓存读取 0.5 与隐式缓存一致，显式创建价未混入普通会话计价。
 - Qwen4-Max 的 Batch File 输入／输出价为 5／15，Batch Chat 另有限时折扣；批量价格不用于普通会话计价。`qwen4-max-preview` 不自动沿用正式版价格。
 - MiniMax-M4 原厂刊例只列输入、输出及缓存读取，不另列缓存写入单价，故本表不单独计入缓存写入费。

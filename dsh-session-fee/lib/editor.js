@@ -5,9 +5,9 @@ import { normalizePriceBook } from './pricing.js';
 
 // Curated display order only. Never use it as price-matching precedence.
 const families = [
-  ['OpenAI', /^GPT/i, ['GPT-6.2 Astra','GPT-6 Astra','GPT-6.2 Sol','GPT-6.1 Sol','GPT-6.1 Terra','GPT-6 Luna']],
+  ['OpenAI', /^GPT/i, ['GPT-6.3 Astra','GPT-6.2 Astra','GPT-6 Astra','GPT-6.2 Sol','GPT-6.1 Sol','GPT-6.1 Terra','GPT-6 Luna']],
   ['Anthropic', /^Claude/i], ['Google', /^Gemini/i, ['Gemini 4 Argon','Gemini 4 Carbon','Gemini 4 Neon','Gemini 4 Hydrogen','Gemini 3.8 Flash']],
-  ['xAI', /^Grok/i],
+  ['xAI', /^Grok/i], ['Subquadratic', /^SubQ /i],
   ['DeepSeek', /^DeepSeek/i, ['DeepSeek-V4-Pro','DeepSeek-V4.1-Flash']], ['阿里巴巴 · Qwen', /^Qwen/i],
   ['月之暗面 · Kimi', /^Kimi/i], ['智谱 · GLM', /^GLM/i, ['GLM-5.4','GLM-5.3','GLM-5.3-FlashX','GLM-5.3-Flash']],
   ['阶跃星辰 · StepFun', /^Step/i], ['小米 · MiMo', /^MiMo/i], ['MiniMax', /^MiniMax/i], ['腾讯 · Hunyuan', /^Hy4/i]

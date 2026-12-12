@@ -250,6 +250,48 @@ test("the shipped DeepSeek rules follow the official weekday peak hours and skip
   assert.equal(price(shipped, { provider: "some-relay", model: "deepseek-flash" }, sample, "2026-11-04T10:00:00+08:00").amount, 2);
 });
 
+test("GPT-6.3 Astra counts both cache buckets toward the strict 272K boundary on every route", () => {
+  const book = normalizePriceBook(JSON.parse(readFileSync(new URL("../prices.json", import.meta.url), "utf8")));
+  const pricer = createPricer({ book });
+  const when = at("2026-12-12T00:00:00Z");
+  const id = "gpt-6.3-astra";
+  for (const [provider, model] of [
+    ["openai", id], ["codex", accountModel("fixture", id)], ["openrouter", "openai/" + id]
+  ]) {
+    const sample = { uncachedInputTokens: 152000, cacheReadTokens: 100000, cacheWriteTokens: 20000, outputTokens: 1000 };
+    for (const [extra, amount, rule] of [[0, 1.496, "GPT-6.3 Astra"], [1, 2.972016, "GPT-6.3 Astra · >272K"]]) {
+      const cost = pricer.price({ provider, model }, { ...sample, uncachedInputTokens: 152000 + extra }, when);
+      assert.equal(cost.source, "book");
+      assert.equal(cost.currency, "USD");
+      assert.equal(cost.rule, rule);
+      assert.ok(Math.abs(cost.amount - amount) < 1e-10, model);
+    }
+  }
+  assert.equal(pricer.resolve({ provider: "openai", model: "gpt-6.3-astra-preview" }), null);
+});
+
+test("Qwen4, Kimi Highspeed and SubQ Savant use their own currency and token rates", () => {
+  const book = normalizePriceBook(JSON.parse(readFileSync(new URL("../prices.json", import.meta.url), "utf8")));
+  const pricer = createPricer({ book });
+  const buckets = ["uncachedInputTokens", "cacheReadTokens", "cacheWriteTokens", "outputTokens"];
+  const empty = Object.fromEntries(buckets.map(key => [key, 0]));
+  for (const [ids, currency, rates] of [
+    [["Qwen4-35B-A3B", "qwen/qwen4-35b-a3b"], "CNY", [0.4, 0.02, 0, 2.4]],
+    [["kimi-k3.1-pro-highspeed", "moonshotai/kimi-k3.1-pro-highspeed"], "CNY", [26, 1.3, 26, 136]],
+    [["kimi-k3.1-pro"], "CNY", [13, 1.3, 13, 68]],
+    [["subq-savant-1.4", "subq-savant-latest", "subquadratic/subq-savant-1.4"], "USD", [0.1, 0.01, 0, 0.5]]
+  ]) {
+    for (const model of ids) {
+      for (const [i, bucket] of buckets.entries()) {
+        const cost = pricer.price({ provider: "relay", model }, { ...empty, [bucket]: 1_000_000 }, at("2026-12-12T00:00:00Z"));
+        assert.equal(cost.source, "book");
+        assert.equal(cost.currency, currency);
+        assert.equal(cost.amount, rates[i], model + " " + bucket);
+      }
+    }
+  }
+});
+
 test("the shipped Google rules price every global bucket across promotional boundaries", () => {
   const shipped = normalizePriceBook(JSON.parse(readFileSync(new URL("../prices.json", import.meta.url), "utf8")));
   const sample = { uncachedInputTokens: 1_000_000, cacheReadTokens: 1_000_000, cacheWriteTokens: 1_000_000, outputTokens: 1_000_000, reasoningTokens: 0 };

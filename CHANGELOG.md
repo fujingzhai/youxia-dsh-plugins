@@ -2,6 +2,13 @@
 
 各插件独立版本，Git 标签采用 `<插件名>@<版本>`。未说明的插件不随其他插件升级。
 
+## 2026-12-12
+
+### dsh-session-fee 1.0.4
+
+- 内置价格表新增 GPT-6.3 Astra、Qwen4-35B-A3B、Kimi K3.1 Pro Highspeed 和 SubQ Savant 1.4，详见[计价依据](dsh-session-fee/PRICES.md)。
+- GPT-6.3 Astra 在 OpenAI 组中默认排在 6.2 Astra 前。单次输入含缓存读写，超过 272,000 token 时整次调用按长上下文价格估算。
+
 ## 2026-12-11
 
 ### dsh-pi-mode 1.0.4

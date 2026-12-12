@@ -46,6 +46,13 @@
       ]
     },
     {
+      "name": "Kimi-K3.1-Pro-Highspeed",
+      "match": ["*/kimi-k3.1-pro-highspeed", "*/moonshotai/kimi-k3.1-pro-highspeed"],
+      "rules": [
+        {"name": "Kimi-K3.1-Pro-Highspeed", "currency": "CNY", "input": 26, "cacheRead": 1.3, "cacheWrite": 26, "output": 136}
+      ]
+    },
+    {
       "name": "Kimi-K3",
       "match": ["*/kimi-k3", "*/kimi-k3-1"],
       "rules": [
@@ -92,6 +99,13 @@
       "match": ["dsh-provider-qoder/qmodel_latest", "*/qwen4-max"],
       "rules": [
         {"name": "Qwen4-Max", "currency": "CNY", "input": 10, "cacheRead": 0.5, "cacheWrite": 0, "output": 30}
+      ]
+    },
+    {
+      "name": "Qwen4-35B-A3B",
+      "match": ["*/qwen4-35b-a3b", "*/qwen/qwen4-35b-a3b"],
+      "rules": [
+        {"name": "Qwen4-35B-A3B", "currency": "CNY", "input": 0.4, "cacheRead": 0.02, "cacheWrite": 0, "output": 2.4}
       ]
     },
     {
@@ -171,6 +185,13 @@
       "match": ["*/hy4-preview", "*/hy4", "*/hy4std"],
       "rules": [
         {"name": "Hy4", "currency": "CNY", "input": 6, "cacheRead": 0.3, "cacheWrite": 0, "output": 18}
+      ]
+    },
+    {
+      "name": "GPT-6.3 Astra",
+      "match": ["*/gpt-6.3-astra", "*/openai/gpt-6.3-astra"],
+      "rules": [
+        {"name": "GPT-6.3 Astra", "currency": "USD", "input": 8, "cacheRead": 0.4, "cacheWrite": 10, "output": 40, "tiers": [{"above": 272000, "input": 16, "cacheRead": 0.8, "cacheWrite": 20, "output": 60}]}
       ]
     },
     {
@@ -312,6 +333,13 @@
       "match": ["*/grok-build-0.1", "*/grok-code-fast-1*"],
       "rules": [
         {"name": "Grok Build 0.1", "currency": "USD", "input": 1, "cacheRead": 0.2, "cacheWrite": 0, "output": 2, "tiers": [{"above": 199999, "input": 2, "cacheRead": 0.4, "output": 4}]}
+      ]
+    },
+    {
+      "name": "SubQ Savant 1.4",
+      "match": ["*/subq-savant-1.4", "*/subq-savant-latest", "*/subquadratic/subq-savant-1.4"],
+      "rules": [
+        {"name": "SubQ Savant 1.4", "currency": "USD", "input": 0.1, "cacheRead": 0.01, "cacheWrite": 0, "output": 0.5}
       ]
     }
   ]
