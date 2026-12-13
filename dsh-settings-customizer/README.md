@@ -46,7 +46,7 @@ dsh plugin --profile desktop add dsh-settings-customizer
 
 Web 版将 `desktop` 换成 `web`。首次安装后按 DSH 提示刷新或重启。
 
-要求 Node ≥24.9、DSH `^0.2.3-alpha.3`。已在 macOS 的 DSH 0.2.3-alpha.3 实测；Windows 和 Linux 未实测。
+要求 Node ≥24.9、DSH `>=0.2.3-alpha.3 <0.3.1-0`（0.2.3 与 0.3.0 系列）。已在 macOS 的 DSH 0.2.3-alpha.3 实测，0.3.0-rc.1 在隔离 Web profile 验证设置菜单排序、名称与图标；Windows 和 Linux 未实测。
 
 ### 检查更新：从「设置菜单」旧版升级
 
@@ -61,7 +61,7 @@ Git、压缩包和本地 `link:` 安装不使用 npm 更新入口；切换来源
 固定 Git 版本（仅作备选）：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@1.0.1&path:/dsh-settings-customizer
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@1.0.2&path:/dsh-settings-customizer
 ```
 
 ## 配置与兼容性
