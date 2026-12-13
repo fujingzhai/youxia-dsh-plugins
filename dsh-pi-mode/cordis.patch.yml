@@ -1,8 +1,8 @@
 # 一个插件，两个预设，DSH 自带模式原样不动：
 # - pi（Pi 模式）：桌面端／网页端用，内置 Code Mode；
 # - pi-im（Pi-IM）：IM 版，自动继承 Pi 模式核心（含 Code Mode），只调整交付方式与全局工具个人名单。
-# 列表顺序由 order 决定（值小在前，同值再按 id 字典序）：内置模式为 standard 1、ptc 2、minimal 3、cordis 4，
-# 这里用 5、6，排在自带模式之后，且不与内置值相同；Pi-IM 排最后（6）。
+# 列表顺序由 order 决定（值小在前，同值再按 id 字典序）：DSH 0.3.0 内置模式为 standard 1、chat 2、ptc 3、minimal 4、cordis 5，
+# 这里用 10、11，排在自带模式之后并留出余量，不与内置值相同；Pi-IM 排最后（11）。
 # 两者原样引用 *pi-core（含 apply_patch 与 codemode）；桌面交付、present 与 GUI 规则只挂在 Pi 模式。
 # 与标准模式相比去掉了：子代理与 workflow、目标、计划模式、todo、定时提醒。
 # glob/grep 只在 Windows 上挂（官方工具自带 ripgrep，不依赖本机是否安装 rg）；macOS / Linux 不挂，改用 bash。
@@ -17,7 +17,7 @@
         id: pi
         name: Pi 模式
         description: 对齐 pi 并内置 Code Mode：无子代理、目标与计划，可在脚本中组合工具并筛选结果；Windows 另挂 glob/grep
-        order: 5
+        order: 10
         plugins:
           - &pi-core
             id: pi-core
@@ -166,7 +166,7 @@
         id: pi-im
         name: Pi-IM
         description: Pi 模式的 IM 版：继承 Pi 模式核心，交付改走 IM 回传，IM 插件的工具照常可用
-        order: 6
+        order: 11
         plugins:
           # 与 Pi 模式共用的整组（YAML 别名），不要在这里另抄一份
           - *pi-core

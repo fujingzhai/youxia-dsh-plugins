@@ -508,14 +508,14 @@ test('共用文件规则包含修改前读取、补丁预检及失败后的恢�
   assert.doesNotMatch(FILE_RULES, /codemode/)
 })
 
-test('模式菜单顺序固定：order 5 / 6，Pi-IM 最后，且不与 DSH 内置值 1–4 相同', () => {
+test('模式菜单顺序固定：order 10 / 11，Pi-IM 最后，且不与 DSH 内置值 1–5 相同', () => {
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   const body = patch.split(/\r?\n/).filter(line => !/^\s*#/.test(line)).join('\n')
   const orders = new Map()
   for (const [, id, order] of body.matchAll(/^\s+id: (pi(?:-im|-plus)?)\r?\n(?:.*\r?\n)*?\s+order: (\d+)/gm)) {
     orders.set(id, Number(order))
   }
-  assert.deepEqual([...orders.entries()], [['pi', 5], ['pi-im', 6]])
-  // DSH 内置预设占用 1–4（standard / ptc / minimal / cordis）；同值会被 id 字典序打散。
-  for (const order of orders.values()) assert(order > 4, 'order 须大于内置最大值 4，避免与其他预设同值')
+  assert.deepEqual([...orders.entries()], [['pi', 10], ['pi-im', 11]])
+  // DSH 0.3.0 内置预设占用 1–5（standard / chat / ptc / minimal / cordis）；同值会被 id 字典序打散。
+  for (const order of orders.values()) assert(order > 5, 'order 须大于内置最大值 5，避免与其他预设同值')
 })

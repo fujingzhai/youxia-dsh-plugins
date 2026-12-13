@@ -23,6 +23,8 @@ test('真实 AgentLoop：思考不解除升级，第三次仍提醒，正文与�
   const { defineTool } = await load('@deepseek-ai/dsh-tools')
   const { ToolStep } = await load('@deepseek-ai/dsh-tools/pipeline')
   const native = ToolStep ? '@deepseek-ai/dsh-tool-registry-native' : '@deepseek-ai/dsh-tool-executor-native'
+  // 0.3.0 起 ctx.sessions 由 dsh-session-store 提供，dsh-session 只剩库
+  const sessions = (() => { try { require.resolve('@deepseek-ai/dsh-session-store'); return ['@deepseek-ai/dsh-session-store', '@deepseek-ai/dsh-session-data-persisted'] } catch { return ['@deepseek-ai/dsh-session'] } })()
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   const prompt = patch.match(/prefix: \|-\r?\n([\s\S]*?)(?=\r?\n {14}- id: agent-instructions)/)[1]
     .split(/\r?\n/).map(line => line.trimStart()).join('\n').trimEnd()
@@ -65,7 +67,7 @@ test('真实 AgentLoop：思考不解除升级，第三次仍提醒，正文与�
   try {
     for (const [name, config] of [
       ['@deepseek-ai/dsh-system-prompt', { includeHarnessIdentity: false, personaPrefix: prompt }],
-      ['@deepseek-ai/dsh-session'], ['@deepseek-ai/dsh-session-projection'], ['@deepseek-ai/dsh-agent'],
+      ...sessions.map(name => [name]), ['@deepseek-ai/dsh-session-projection'], ['@deepseek-ai/dsh-agent'],
       ['@deepseek-ai/dsh-llm'], ['@deepseek-ai/dsh-tools'], [native],
       ['@deepseek-ai/dsh-agent-loop', {}],
     ]) {
@@ -112,6 +114,8 @@ test('真实 AgentLoop：Pi 模式提示词按选中模型注入公开名，支�
   const { LlmAdapter, createUserMessage } = await load('@deepseek-ai/dsh-llm')
   const { ToolStep } = await load('@deepseek-ai/dsh-tools/pipeline')
   const native = ToolStep ? '@deepseek-ai/dsh-tool-registry-native' : '@deepseek-ai/dsh-tool-executor-native'
+  // 0.3.0 起 ctx.sessions 由 dsh-session-store 提供，dsh-session 只剩库
+  const sessions = (() => { try { require.resolve('@deepseek-ai/dsh-session-store'); return ['@deepseek-ai/dsh-session-store', '@deepseek-ai/dsh-session-data-persisted'] } catch { return ['@deepseek-ai/dsh-session'] } })()
 
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   const template = patch.match(/prefix: \|-\r?\n([\s\S]*?)(?=\r?\n {14}- id: agent-instructions)/)[1]
@@ -155,7 +159,7 @@ test('真实 AgentLoop：Pi 模式提示词按选中模型注入公开名，支�
   try {
     for (const [name, config] of [
       ['@deepseek-ai/dsh-system-prompt', { includeHarnessIdentity: false }],
-      ['@deepseek-ai/dsh-session'], ['@deepseek-ai/dsh-session-projection'], ['@deepseek-ai/dsh-agent'],
+      ...sessions.map(name => [name]), ['@deepseek-ai/dsh-session-projection'], ['@deepseek-ai/dsh-agent'],
       ['@deepseek-ai/dsh-llm'], ['@deepseek-ai/dsh-tools'], [native],
       ['@deepseek-ai/dsh-agent-loop', {}],
       ['@deepseek-ai/dsh-persona', { complete: true, includeRuntimeContext: true, prefix: template }],
@@ -181,7 +185,8 @@ test('真实 AgentLoop：Pi 模式提示词按选中模型注入公开名，支�
     })
     agent.followup(createUserMessage({ content: [text('turn 2')], source: { kind: 'user' } }))
     await agent.whenIdle()
-    assert.match(seenSystems[1], /你是由 DeepSeek Harness 驱动的 AI 助手（当前模型：GPT-6\.2-Sol）。/)
+    // DSH 0.3.0 自带 pi-ai 1.9 目录收录了 gpt-6.2-sol，取其正式名「GPT-6.2 Sol」；旧目录没有时按 ID 格式化为「GPT-6.2-Sol」
+    assert.match(seenSystems[1], /你是由 DeepSeek Harness 驱动的 AI 助手（当前模型：GPT-6\.2[- ]Sol）。/)
 
     agent.model.select({
       provider: 'custom-relay',

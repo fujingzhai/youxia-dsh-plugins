@@ -4,6 +4,13 @@
 
 ## 2026-12-13
 
+### dsh-pi-mode 1.0.5
+
+- 兼容 DSH 0.3.0：`appendPluginRecord` 从 `dsh-session` 移到了 `dsh-session-store`，Code Mode 的 `store`／`load` 与脚本结果记录在 0.3.0 上不报错但静默失效；改为优先从 `dsh-session-store` 取，旧宿主仍用 `dsh-session`，并把它加为可选 peer。
+- 模式菜单顺序改为 10、11：0.3.0 新增内置「聊天模式」，内置预设占 1–5，原来的 5 与创造模式同值。
+- 运行时测试适配 0.3.0 的会话插件；0.3.0 自带 pi-ai 目录收录了 GPT-6.2 Sol，模型公开名按目录正式名注入。
+- 0.3.0-rc.1 隔离 Web profile 实测 Pi 模式各工具、Code Mode 存取、进度提醒与模型名注入；系统提示词与 0.3.0 标准模式逐段对照，无需调整。
+
 ### dsh-default-reasoning 0.1.4
 
 - 兼容 DSH 0.3.0：版本范围由 `>=0.2.3-alpha.3 <0.2.4-0` 放宽为 `>=0.2.3-alpha.3 <0.3.1-0`，代码未改。0.3.0-rc.1 隔离 Web profile 实测：档位 1／5 的请求分别使用最低／最高档，「设置 → 模型」控件正常。

@@ -7,7 +7,7 @@
 | Pi 模式 | `pi` | 桌面／Web 的精简基线，内置 Code Mode（可在插件页或个人设置中关闭） |
 | Pi-IM | `pi-im` | 给 IM 机器人用，自动继承 Pi 模式核心，调整文件交付方式和工具屏蔽名单 |
 
-两个模式共用文件、命令行、联网与 Code Mode 工具（含 `apply_patch`），在菜单中依次排在 DSH 自带模式之后（order 5、6）。1.0.0 起原「Pi+模式」（`pi-plus`）合并进「Pi 模式」并成为新的核心；从 0.6.x 升级后，请新建会话选择「Pi 模式」。
+两个模式共用文件、命令行、联网与 Code Mode 工具（含 `apply_patch`），在菜单中依次排在 DSH 自带模式之后（order 10、11）。1.0.0 起原「Pi+模式」（`pi-plus`）合并进「Pi 模式」并成为新的核心；从 0.6.x 升级后，请新建会话选择「Pi 模式」。
 
 本页只说明当前版本的功能和用法，历次改动见[更新日志](https://github.com/fujingzhai/youxia-dsh-plugins/blob/main/CHANGELOG.md)。
 
@@ -45,7 +45,7 @@ dsh plugin --profile desktop add dsh-pi-mode
 只需固定某个 Git 版本时，用下面的地址（不提供 npm 更新入口）。其他安装方式见[仓库说明](https://github.com/fujingzhai/youxia-dsh-plugins#安装推荐-npm保留原生更新入口)，不要把合集根目录当成插件安装。
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.4&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.5&path:/dsh-pi-mode
 ```
 
 ### 检查更新
@@ -238,8 +238,8 @@ Pi-IM 自动继承 Pi 模式的完整核心（含文件编辑、命令行、联�
 
 ## 兼容与验证
 
-- 支持 DSH 0.2.2-rc.2 及以上，同时适配 0.2.2 与 0.2.3 两代工具管线。DSH 后续大改仍可能需要适配。
-- 在 macOS 的 DSH 0.2.2-rc.2、0.2.3-alpha.3 隔离 profile 中验证过安装、菜单和模型实际收到的工具与提示词；CI 在 macOS、Linux、Windows 上跑单元与集成测试。
+- 支持 DSH 0.2.2-rc.2 及以上，同时适配 0.2.2、0.2.3 两代工具管线与 0.3.0 的会话包拆分。DSH 后续大改仍可能需要适配。
+- 在 macOS 的 DSH 0.2.2-rc.2、0.2.3-alpha.3、0.3.0-rc.1 隔离 profile 中验证过安装、菜单和模型实际收到的工具与提示词；CI 在 macOS、Linux、Windows 上跑单元与集成测试。
 - 未实测：Windows、Linux 的完整 GUI 与 PowerShell 行为，真实供应商的缓存命中，Code Mode 的分类与生图请求。
 
 ## 许可

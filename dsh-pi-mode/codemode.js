@@ -140,10 +140,21 @@ const reportSchema = { type: 'object', additionalProperties: false, properties: 
   outputTruncated: { type: 'boolean' }, fullOutputPath: { type: 'string' },
 } }
 
+// 0.3.0 起插件记录的读写移到 dsh-session-store；旧宿主仍在 dsh-session。
+async function sessionRecords() {
+  for (const name of ['@deepseek-ai/dsh-session-store', '@deepseek-ai/dsh-session']) {
+    try {
+      const module = await import(name)
+      if (typeof module.appendPluginRecord === 'function') return module
+    } catch { /* 宿主没有这个包，试下一个。 */ }
+  }
+  return {}
+}
+
 export async function apply(ctx, config) {
   const [{ defineTool, projectToolSchema }, pipelineModule, { createUserMessage }, { scopeOf, scopeTarget }, sessionModule] = await Promise.all([
     import('@deepseek-ai/dsh-tools'), import('@deepseek-ai/dsh-tools/pipeline'),
-    import('@deepseek-ai/dsh-llm'), import('@deepseek-ai/dsh-scope'), import('@deepseek-ai/dsh-session'),
+    import('@deepseek-ai/dsh-llm'), import('@deepseek-ai/dsh-scope'), sessionRecords(),
   ])
   const fallback = config ? codemodeSettings(config) : defaults
   const channelInfo = () => findPresetChannel(scopeOf, ctx)
