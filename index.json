@@ -168,17 +168,17 @@
         ]
       },
       "dist-tags": {
-        "latest": "0.1.3"
+        "latest": "0.1.4"
       },
       "versions": [
         {
-          "version": "0.1.3",
-          "publishTimestamp": 1796740067,
+          "version": "0.1.4",
+          "publishTimestamp": 1797167703,
           "source": {
             "type": "npm"
           },
           "engines": {
-            "dsh": ">=0.2.3-alpha.3 <0.2.4-0"
+            "dsh": ">=0.2.3-alpha.3 <0.3.1-0"
           }
         }
       ]
