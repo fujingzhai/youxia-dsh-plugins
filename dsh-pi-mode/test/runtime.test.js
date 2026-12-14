@@ -23,7 +23,7 @@ test('真实 AgentLoop：思考不解除升级，第三次仍提醒，正文与�
   const { defineTool } = await load('@deepseek-ai/dsh-tools')
   const { ToolStep } = await load('@deepseek-ai/dsh-tools/pipeline')
   const native = ToolStep ? '@deepseek-ai/dsh-tool-registry-native' : '@deepseek-ai/dsh-tool-executor-native'
-  // 0.3.0 起 ctx.sessions 由 dsh-session-store 提供，dsh-session 只剩库
+  // 0.2.3-alpha.4 起 ctx.sessions 由 dsh-session-store 提供，dsh-session 只剩库
   const sessions = (() => { try { require.resolve('@deepseek-ai/dsh-session-store'); return ['@deepseek-ai/dsh-session-store', '@deepseek-ai/dsh-session-data-persisted'] } catch { return ['@deepseek-ai/dsh-session'] } })()
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   const prompt = patch.match(/prefix: \|-\r?\n([\s\S]*?)(?=\r?\n {14}- id: agent-instructions)/)[1]
@@ -31,6 +31,7 @@ test('真实 AgentLoop：思考不解除升级，第三次仍提醒，正文与�
     .replace('{{model_name}}', 'Fixture')
     .replace('{{file_rules}}', FILE_RULES)
     .replace('{{codemode_rules}}', '')
+    .replace('{{computer_use_rules}}', '')
     .replace('{{shell_rules}}', shellRules()).replace('{{shell_tool}}', shellTool())
     .replace('{{dsh_rules}}', dshRules()).replace('{{channel_rules}}', '').replace('{{gui_rules}}', '')
   assert.doesNotMatch(prompt, /\{\{/)
@@ -114,7 +115,7 @@ test('真实 AgentLoop：Pi 模式提示词按选中模型注入公开名，支�
   const { LlmAdapter, createUserMessage } = await load('@deepseek-ai/dsh-llm')
   const { ToolStep } = await load('@deepseek-ai/dsh-tools/pipeline')
   const native = ToolStep ? '@deepseek-ai/dsh-tool-registry-native' : '@deepseek-ai/dsh-tool-executor-native'
-  // 0.3.0 起 ctx.sessions 由 dsh-session-store 提供，dsh-session 只剩库
+  // 0.2.3-alpha.4 起 ctx.sessions 由 dsh-session-store 提供，dsh-session 只剩库
   const sessions = (() => { try { require.resolve('@deepseek-ai/dsh-session-store'); return ['@deepseek-ai/dsh-session-store', '@deepseek-ai/dsh-session-data-persisted'] } catch { return ['@deepseek-ai/dsh-session'] } })()
 
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
@@ -122,6 +123,7 @@ test('真实 AgentLoop：Pi 模式提示词按选中模型注入公开名，支�
     .split(/\r?\n/).map(line => line.trimStart()).join('\n').trimEnd()
     .replace('{{file_rules}}', FILE_RULES)
     .replace('{{codemode_rules}}', '')
+    .replace('{{computer_use_rules}}', '')
     .replace('{{shell_rules}}', shellRules()).replace('{{shell_tool}}', shellTool())
     .replace('{{dsh_rules}}', dshRules()).replace('{{channel_rules}}', '').replace('{{gui_rules}}', '')
 

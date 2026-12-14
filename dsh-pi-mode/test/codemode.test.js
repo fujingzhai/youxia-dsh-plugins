@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { apply as applyChannel } from '../index.js'
 import { apply, bareToolHint, codemodeDescription, codemodeRules } from '../codemode.js'
-import { hintedDescription, isScriptOnly, mcpNamespace } from '../codemode-catalog.js'
+import { discovery, hintedDescription, isScriptOnly, makeCatalog, mcpNamespace } from '../codemode-catalog.js'
 import { modelTool } from '../codemode-models.js'
 import { apply as applySettings, codemodeSettings } from '../settings.js'
 import * as fileTools from '../files.js'
@@ -26,10 +26,12 @@ test('Code Mode 说明只示范 tools.<name> 调用，宿主全局都带 await',
     for (const name of ['read', shell, 'plugin_manager', 'write', 'edit', 'apply_patch', 'web_search', 'web_fetch']) {
       assert.doesNotMatch(text, new RegExp('(?<![.\\w])' + name + '\\('), name + ' must be shown as tools.' + name)
     }
-    for (const fn of ['searchTools', 'describeTool', 'describeNamespace', 'models\\.generateImages']) {
+    for (const fn of ['api', 'searchTools', 'describeTool', 'describeNamespace']) {
       assert.match(text, new RegExp('await ' + fn + '\\('))
     }
-    assert.match(text, /Prefer direct file-edit tools when available over embedding file content in scripts; file edits in scripts may return whole files\./)
+    assert.match(text, /Prefer direct file edits when available/)
+    assert.doesNotMatch(text, /models\./)
+    assert(text.length < 900)
   }
 })
 
@@ -64,6 +66,30 @@ test('直调文件编辑工具不追加 Codemode result 诱导后缀，脚本目
   }
 })
 
+test('联网与 MCP 直调声明只展示简短的实际返回结构，跳过文本及过长说明', () => {
+  const schema = { type: 'object', properties: { sources: { type: 'array' }, truncated: { type: 'boolean' } }, required: ['sources'] }
+  const describe = (name, schema) => hintedDescription({ name, description: 'desc', output: { schema } })
+  assert.match(describe('web_search', schema), /sources, truncated\?/)
+  assert.equal(describe('web_fetch', { type: 'string' }), 'desc')
+  const envelope = { type: 'object', additionalProperties: false,
+    properties: { content: { type: 'array' }, structuredContent: schema }, required: ['content', 'structuredContent'] }
+  assert.match(describe('mcp__docs__get', envelope), /sources, truncated\?/)
+  assert.equal(describe('mcp__docs__get', { ...envelope, required: ['content'] }), 'desc')
+  assert.equal(describe('mcp__docs__get', { ...schema, properties: { ['s'.repeat(200)]: {} } }), 'desc')
+  assert.equal(describe('cua_run_code', schema), 'desc')
+})
+
+test('原名与脚本别名冲突时，api、旧接口和 only 目录指向同一工具', () => {
+  const defs = ['lookup-book', 'lookup_book'].map(name => ({ name, description: name,
+    parameters: { type: 'object' }, output: { schema: { type: 'string' } } }))
+  const config = codemodeSettings({ mode: 'only' })
+  const globals = Object.fromEntries(discovery(makeCatalog(defs, d => d, config)).map(d => [d.name, d.execute]))
+  assert.match(globals.api(['lookup-book']), /tools\.lookup_book_2\(/)
+  assert.match(globals.api(['lookup_book']), /tools\.lookup_book\(/)
+  assert.equal(globals.describeTool(['lookup-book']).name, 'lookup_book_2')
+  assert.match(codemodeRules(config, defs), /lookup_book, lookup_book_2/)
+})
+
 test('Code Mode 提示词划清原生改文件边界，支持 off 关闭与 deferredMcp 提示', () => {
   const normal = codemodeRules(codemodeSettings())
   assert.match(normal, /手写代码／正文修改直接调用原生工具，不在脚本里拼大段内容改文件/)
@@ -95,15 +121,18 @@ test('裸用目录里的工具名时，报错提示改用 tools.<name>', () => {
 
 test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔离', { skip: process.env.DSH_PI_CODEMODE_TEST !== '1', timeout: 30_000 }, async t => {
   const { Context } = await import('@deepseek-ai/cordis')
+  const { renderPrompt } = await import('@deepseek-ai/dsh-system-prompt')
   const { defineTool } = await import('@deepseek-ai/dsh-tools')
   const { ToolStep, AgentToolRegistry } = await import('@deepseek-ai/dsh-tools/pipeline')
   const modern = typeof ToolStep?.capture === 'function'
+  const sessions = typeof (await import('@deepseek-ai/dsh-session')).appendPluginRecord === 'function'
+    ? ['dsh-session'] : ['dsh-session-store', 'dsh-session-data-persisted']
   const root = new Context()
   const directory = fileURLToPath(new URL('../', import.meta.url))
   let handle
   try {
     for (const [name, config] of [
-      ['dsh-system-prompt'], ['dsh-session'], ['dsh-session-projection'], ['dsh-agent'], ['dsh-llm'],
+      ['dsh-system-prompt'], ...sessions.map(name => [name]), ['dsh-session-projection'], ['dsh-agent'], ['dsh-llm'],
       ['dsh-tools'], [modern ? 'dsh-tool-registry-native' : 'dsh-tool-executor-native'], ['dsh-agent-loop'], ['dsh-fs-local', { cwd: directory }],
       ['dsh-working-directory', { defaultDirectory: directory }],
     ]) {
@@ -128,6 +157,13 @@ test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔�
       } finally { selection.toolSet?.dispose() }
     }
     const run = (code, signal, target) => invoke('codemode', { code }, signal, target)
+    async function assemble(target) {
+      const selected = await admission(target, new AbortController().signal)
+      try {
+        const assembly = await target.ctx.systemPrompt.assemble({ scope: target, agent: target, ...selected })
+        return { prompt: renderPrompt(assembly), names: assembly.tools.map(t => t.name), rules: assembly.variables.codemode_rules }
+      } finally { selected.toolSet?.dispose() }
+    }
     const output = { schema: { type: 'string' }, render: (_args, v) => [{ type: 'text', text: v }] }
     await t.test('两次原生 read 只回传所需字段，子调用保留父子事件', async () => {
       const result = await run(`const docs = await Promise.all(["package.json","locale/zh.json"].map(file_path => tools.read({file_path})))
@@ -138,6 +174,48 @@ test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔�
       assert.deepEqual(events.map(e => e.data.name), ['read','read','read','read'])
       assert.equal(new Set(events.map(e => e.data.subCallId)).size, 2)
       assert(events.every(e => e.data.rootCallId === 'outer-1' && e.data.parentCallId === 'outer-1'))
+    })
+    await t.test('电脑操作仅在当前作用域同时有工具和官方段落时注入，开关与脚本目录相互独立', async () => {
+      for (const mode of ['on', 'only', 'off']) {
+        const handle = await root.agents.create({ sessionId: 'pi-cua-' + mode, agentOptions: agent.options,
+          setup: async ctx => {
+            await apply(ctx, { mode })
+            ctx.systemPrompt.section({ name: 'pi-complete', order: 1, complete: true,
+              text: 'Pi\n{{codemode_rules}}{{computer_use_rules}}' })
+            ctx.systemPrompt.section({ name: 'other-plugin', order: 2, text: 'other instructions' })
+          } })
+        const target = handle.agent
+        try {
+          let guide = 'fixture platform A'
+          const removeGuide = target.ctx.systemPrompt.section({ name: 'computer-use:dsh-cua', order: 3, text: () => guide })
+          assert.doesNotMatch((await assemble(target)).prompt, /fixture platform|电脑操作|other instructions/)
+          const register = name => target.ctx.tools.register(defineTool({ name, description: name, parameters: {}, output,
+            execute() { return 'direct' } }))
+          const remove = register('cua_run_code')
+          const { names, prompt } = await assemble(target)
+          assert(names.includes('cua_run_code'))
+          assert.equal(names.includes('codemode'), mode !== 'off')
+          assert.match(prompt, /直接调用 cua_run_code[\s\S]*fixture platform A/)
+          assert.equal(prompt.split('fixture platform A').length, 2)
+          assert.doesNotMatch(prompt, /other instructions/)
+          assert.equal((await invoke('cua_run_code', {}, undefined, target)).value, 'direct')
+          if (mode !== 'off') {
+            const catalog = await run('return ALL_TOOLS.some(t=>t.name==="cua_run_code")', undefined, target)
+            assert.equal(catalog.value?.output, 'false', catalog.error?.message)
+            const nested = await run('return await tools.cua_run_code({})', undefined, target)
+            assert(nested.isError)
+            assert.match(nested.error.message, /cua_run_code/)
+          } else assert.doesNotMatch(prompt, /codemode/i)
+          guide = 'fixture platform B'
+          assert.match((await assemble(target)).prompt, /fixture platform B/)
+          remove()
+          assert.doesNotMatch((await assemble(target)).prompt, /fixture platform|电脑操作/)
+          register('cua')
+          assert.match((await assemble(target)).prompt, /直接调用 cua，[\s\S]*fixture platform B/)
+          removeGuide()
+          assert.doesNotMatch((await assemble(target)).prompt, /fixture platform|电脑操作/)
+        } finally { await handle.dispose() }
+      }
     })
     await t.test('真实管线保留审批策略、工具范围、条件激活与脚本部分失败', async () => {
       const hits = []
@@ -250,12 +328,25 @@ test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔�
         for (const name of ['write', 'edit', 'apply_patch']) assert.doesNotMatch(decls.get(name), /Codemode result:/)
         assert.match((await run('return (await describeTool("edit")).description', signal, d)).value.output, /Codemode result:/)
         assert.deepEqual((await visible(o)).sort(), ['ask_user_question', 'codemode', 'present'])
+        const deferredRules = (await assemble(d)).rules
+        assert.match(deferredRules, /mcp__docs/)
+        assert.doesNotMatch(deferredRules, /mcp__other|脚本工具：/)
+        assert.match(deferredRules, /describeNamespace[\s\S]*下一步/)
+        const onlyRules = (await assemble(o)).rules
+        assert.match(onlyRules, /脚本工具：.*\bread\b/)
+        assert.match(onlyRules, /mcp__docs, mcp__other/)
+        assert.doesNotMatch(onlyRules, /ask_user_question|present|pi_plus_model/)
         assert((await invoke('mcp__docs__find', {}, signal, d)).isError)
         assert((await invoke('mcp__other__find', {}, signal, da)).isError)
         assert((await invoke('read', { file_path: 'package.json' }, signal, o)).isError)
         assert.deepEqual(executions, [])
         d.ctx.tools.restrict({ deny: ['mcp__docs__get'] })
         d.ctx.tools.guard(exec => exec.name === 'mcp__docs__find' ? { kind: 'deny', reason: 'fixture guard' } : undefined)
+        const api = await run(`return await api("read", "docs", {query:"find",namespace:"docs"})`, signal, d)
+        assert.match(api.value.output, /tools\.read[\s\S]*file_path/)
+        assert.match(api.value.output, /tools\.mcp__docs__find/)
+        assert.doesNotMatch(api.value.output, /mcp__docs__get|mcp__other/)
+        assert.deepEqual(api.value.calls, [])
         const catalog = await run(`return [
           (await describeNamespace("docs")).tools,
           await searchTools("find", {namespace:"mcp__docs",limit:1}).then(items=>items.map(x=>x.name)),
@@ -266,7 +357,7 @@ test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔�
         assert.deepEqual(JSON.parse(catalog.value.output),
           [['mcp__docs__find', 'mcp__docs__load_tools'], ['mcp__docs__find'], true, 'rejected'])
         assert.deepEqual(executions, [])
-        const fromAll = await run('return await tools.mcp__other__find({})', signal, da)
+        const fromAll = await run('return await tools.MCP__Other__Find({})', signal, da)
         assert.equal(fromAll.value.output, 'mcp__other__find')
         const result = await run('return await tools.mcp__docs__find({})', signal, o)
         assert.equal(result.value.output, 'mcp__docs__find')
@@ -284,6 +375,25 @@ test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔�
           } finally { added() }
         }
       } finally { await deferred.dispose(); await deferredAll.dispose(); await only.dispose() }
+    })
+    await t.test('Pi 的 api 与搜索能查参数、中文和规范化名称，兼容旧目录返回值', async () => {
+      const local = host.tools.register(defineTool({ name: 'mcp__book__find_text', description: '查阅典籍',
+        parameters: { edition: { type: 'string', description: '版本记录' } }, output, execute: () => 'ok' }))
+      try {
+        const r = await run(`return [
+          await api("Book.Find_Text"), await api({query:"版本记录",namespace:"book"}),
+          await searchTools("版本记录", { namespace: "MCP__Book" }),
+          (await describeTool("MCP__BOOK__FindText")).name,
+          await tools.MCP__BOOK__FindText({})
+        ]`)
+        assert.equal(r.isError, false, r.error?.message)
+        const [named, searched, hits, name, value] = JSON.parse(r.value.output)
+        for (const declaration of [named, searched]) assert.match(declaration, /mcp__book__find_text.*edition/)
+        assert.deepEqual(hits, [{ name: 'mcp__book__find_text', description: '查阅典籍' }])
+        assert.equal(name, 'mcp__book__find_text')
+        assert.equal(value, 'ok')
+        assert.deepEqual(r.value.calls.map(c => c.name), [name])
+      } finally { local() }
     })
     await t.test('按 MCP 输出声明提供结构化值或文本，不解析普通字符串', async () => {
       for (const structured of [true, false]) {
@@ -403,6 +513,11 @@ test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔�
           await apply(ctx)
         },
       })
+      for (const { agent } of [desktopHandle, imHandle]) {
+        agent.ctx.tools.register(defineTool({ name: 'cua_run_code', description: 'fixture', parameters: {}, output, execute: () => 'ok' }))
+        agent.ctx.systemPrompt.section({ name: 'computer-use:dsh-cua', order: 5, text: 'scoped CUA guidance' })
+        agent.ctx.systemPrompt.section({ name: 'test-persona', order: 1, complete: true, text: '{{computer_use_rules}}' })
+      }
       let settingsFiber
       const mountSettings = async cfg => {
         if (settingsFiber) await settingsFiber.dispose()
@@ -411,9 +526,18 @@ test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔�
       try {
         await mountSettings({
           deny: ['im_only_tool', 'mcp__im_only__ping'],
-          imDeny: ['desktop_only_tool', 'mcp__desk_only__ping'],
+          imDeny: ['desktop_only_tool', 'mcp__desk_only__ping', 'cua_run_code'],
           codemode: { mode: 'on', deferredMcp: ['*'] },
         })
+        const desktop = await assemble(desktopHandle.agent)
+        const im = await assemble(imHandle.agent)
+        assert(desktop.names.includes('cua_run_code'))
+        assert.match(desktop.prompt, /scoped CUA guidance/)
+        assert(!im.names.includes('cua_run_code'))
+        assert.doesNotMatch(im.prompt, /scoped CUA guidance/)
+        assert((await invoke('cua_run_code', {}, signal, imHandle.agent)).isError)
+        assert.doesNotMatch(im.rules, /mcp__desk_only/)
+        assert.doesNotMatch(desktop.rules, /mcp__im_only/)
         const deskTools = JSON.parse((await run('return ALL_TOOLS.map(t => t.name)', signal, desktopHandle.agent)).value.output)
         const imTools = JSON.parse((await run('return ALL_TOOLS.map(t => t.name)', signal, imHandle.agent)).value.output)
         assert(deskTools.includes('desktop_only_tool') && deskTools.includes('mcp__desk_only__ping'))
@@ -430,6 +554,8 @@ test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔�
           codemode: { mode: 'only' },
         })
         const imOnlyNames = (await directDecls(imHandle.agent)).map(d => d.name)
+        assert(imOnlyNames.includes('cua_run_code'))
+        assert.match((await assemble(imHandle.agent)).prompt, /scoped CUA guidance/)
         assert(imOnlyNames.includes('codemode') && imOnlyNames.includes('dsh_im_return_file'))
         assert(!imOnlyNames.includes('read'))
 

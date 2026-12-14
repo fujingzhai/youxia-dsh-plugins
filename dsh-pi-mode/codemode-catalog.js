@@ -1,9 +1,12 @@
-import { renderToolSample, toCodemodeIdentifier } from '@earendil-works/pi-codemode/declarations'
+import { describeToolOutput, renderToolSample, toCodemodeIdentifier } from '@earendil-works/pi-codemode/declarations'
+import { discover, searchCatalog } from '@earendil-works/pi-codemode/discovery'
+import { findToolNamed } from '@earendil-works/pi-codemode/names'
 import { modelTool } from './codemode-models.js'
+import { computerUseTools } from './computer-use.js'
 
-const directOnly = new Set(['codemode', 'run_code', 'ask_user_question', 'present', 'dsh_im_return_file'])
+const directOnly = new Set(['codemode', 'run_code', ...computerUseTools, 'ask_user_question', 'present', 'dsh_im_return_file'])
 export const isCallable = name => !directOnly.has(name)
-const namespaceID = name => toCodemodeIdentifier(name.replace(/^mcp__/, '')).toLowerCase()
+const namespaceID = name => toCodemodeIdentifier(name.replace(/^mcp__/i, '')).toLowerCase()
 
 export function mcpNamespace(name, servers = []) {
   if (!name.startsWith('mcp__')) return undefined
@@ -38,8 +41,15 @@ const scriptEditValueHints = {
 }
 
 export function hintedDescription(definition, { includeFileEdits = false } = {}) {
-  const hint = (Object.hasOwn(directValueHints, definition.name) && directValueHints[definition.name])
+  let hint = (Object.hasOwn(directValueHints, definition.name) && directValueHints[definition.name])
     || (includeFileEdits && Object.hasOwn(scriptEditValueHints, definition.name) && scriptEditValueHints[definition.name])
+  // 批量查询常用工具按实际返回结构提示字段。脚本内 api 已有完整类型，直调只附短摘要。
+  const name = definition.name
+  if (!includeFileEdits && definition.output && (name === 'web_search' || name === 'web_fetch' || name.startsWith('mcp__'))) {
+    const { schema } = resultContract(definition, mcpNamespace(name))
+    const shape = describeToolOutput(name, schema)
+    if (shape?.length <= 160 && shape !== '`unknown`') hint = shape
+  }
   return hint ? definition.description + '\nCodemode result: ' + hint + '.' : definition.description
 }
 
@@ -58,15 +68,44 @@ function resultContract(definition, namespace) {
   return { schema: output, value: result => result.value }
 }
 
-export function makeCatalog(definitions, project, settings) {
-  const catalog = new Map()
+// 同一批工具的提示词、目录、调用共用别名。原名合法的工具先占位，避免覆盖。
+function scriptNames(definitions, settings) {
+  const names = new Map()
   const ordered = definitions.filter(t => isCallable(t.name) && t.name !== modelTool).sort((a, b) =>
     Number(toCodemodeIdentifier(b.name) === b.name) - Number(toCodemodeIdentifier(a.name) === a.name))
   for (const definition of ordered) {
     const originalName = definition.name, base = toCodemodeIdentifier(originalName)
     const namespace = mcpNamespace(originalName, settings.deferredMcp)
     let name = base
-    for (let i = 2; catalog.has(name); i++) name = base + '_' + i
+    for (let i = 2; names.has(name); i++) name = base + '_' + i
+    names.set(name, { definition, namespace })
+  }
+  return names
+}
+
+// 只列直调声明看不到的名字。不要每步渲染所有 schema，或把 MCP 的说明塞进 system。
+export function scriptIndex(definitions, settings) {
+  if (settings.mode !== 'only' && !definitions.some(d => d.name.startsWith('mcp__'))) return ''
+  const names = [], namespaces = new Set()
+  let hasLoader = false
+  for (const [name, { definition, namespace }] of scriptNames(definitions, settings)) {
+    const loader = namespace && definition.name.endsWith('__load_tools')
+    if (!loader && !isScriptOnly(definition.name, settings)) continue
+    if (loader) hasLoader = true
+    if (namespace) namespaces.add(namespace)
+    else names.push(name)
+  }
+  return [
+    names.length ? '- 脚本工具：' + names.sort().join(', ') + '。' : '',
+    namespaces.size ? '- MCP 命名空间：' + [...namespaces].sort().join(', ') + '。用 await api("命名空间") 查工具。' : '',
+    hasLoader ? '- 按需加载的工具先用 await describeNamespace(name) 查看 loading，调用对应加载器后下一步再用。' : '',
+  ].filter(Boolean).join('\n')
+}
+
+export function makeCatalog(definitions, project, settings) {
+  const catalog = new Map()
+  for (const [name, { definition, namespace }] of scriptNames(definitions, settings)) {
+    const originalName = definition.name
     const schema = project(definition, true)
     const description = hintedDescription(definition, { includeFileEdits: true })
     const contract = resultContract(definition, namespace)
@@ -80,15 +119,26 @@ export function makeCatalog(definitions, project, settings) {
 export function discovery(catalog) {
   const tools = [...catalog.values()]
   const namespaces = [...new Set(tools.map(x => x.info.namespace).filter(Boolean))]
+  const index = {
+    tools: tools.map(({ info }) => ({ name: info.name, description: info.description, namespace: info.namespace,
+      inputSchema: info.parameters, outputSchema: info.output })),
+    namespaces: namespaces.map(name => ({ name })),
+  }
+  // 同名规整后可能带 _2 等后缀。按 DSH 原名查询时，让 api 展示实际可以调用的别名。
+  const aliases = new Map(tools.filter(t => t.info.originalName !== t.info.name)
+    .map(t => [t.info.originalName, t.info.name]))
   function members(namespace) {
     const fullName = namespace.startsWith('mcp__') ? namespace : 'mcp__' + namespace
     const candidates = namespaces.includes(fullName) ? [fullName] : namespaces.filter(name => namespaceID(name) === namespaceID(namespace))
     return candidates.length === 1 ? tools.filter(entry => entry.info.namespace === candidates[0]) : []
   }
   return [
+    { name: 'api', spread: true, execute: args => discover(index, 'api',
+      args.flat().map(arg => aliases.get(arg) ?? arg)) },
     { name: 'describeTool', spread: true, execute: ([name, options]) => {
       if (typeof name !== 'string') throw new Error('describeTool() expects a name string.')
-      const entry = catalog.get(name) ?? tools.find(x => x.info.originalName === name)
+      const entry = catalog.get(aliases.get(name) ?? name)
+        ?? catalog.get(findToolNamed(index.tools, name)?.name)
       if (entry) return options?.format === 'typescript' ? entry.declaration() : { ...entry.info, declaration: entry.declaration() }
     } },
     { name: 'describeNamespace', execute: name => {
@@ -107,13 +157,11 @@ export function discovery(catalog) {
           (namespace != null && typeof namespace !== 'string')) {
         throw new Error('searchTools() expects a query and optional {limit: positive integer, namespace: string}.')
       }
-      const terms = [...new Set(query.toLowerCase().trim().split(/\s+/).filter(Boolean))]
-      return (namespace ? members(namespace) : tools).map(({ info: { name, originalName, description } }) => {
-        const id = (name + ' ' + originalName).toLowerCase(), words = description.toLowerCase()
-        const score = terms.reduce((sum, term) => sum + (name.toLowerCase() === term ? 12 : id.includes(term) ? 4 : words.includes(term) ? 1 : 0), 0)
-        return { name, description, score }
-      }).filter(item => !terms.length || item.score).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
-        .slice(0, limit).map(({ name, description }) => ({ name, description }))
+      const pool = namespace ? members(namespace) : tools
+      if (!pool.length) return []
+      if (!query.trim()) return pool.slice(0, limit).map(({ info: { name, description } }) => ({ name, description }))
+      const within = namespace ? [{ name: pool[0].info.namespace }] : undefined
+      return searchCatalog(index, query, limit, within).map(({ name, description }) => ({ name, description }))
     } },
   ]
 }

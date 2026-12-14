@@ -1,5 +1,6 @@
 import { hintedDescription, isCallable, isScriptOnly } from './codemode-catalog.js'
 import { modelTool } from './codemode-models.js'
+import { computerUseTools, installComputerUse } from './computer-use.js'
 
 // Separate model-facing entries from script bindings at the host's own registry/executor.
 // Both sources are scoped by the host before exposure is considered. Never use the unscoped registry for bindings.
@@ -8,9 +9,14 @@ export function installExposure(ctx, api, settings) {
   const tools = ctx.tools
   const off = () => settings().mode === 'off'
   const hidden = name => !off() && isScriptOnly(name, settings())
-  const allowed = name => name === 'codemode' ? !off()
-    : name === modelTool ? !off() && settings().models.length > 0
-      : !name.startsWith('mcp__') || !settings().deny?.includes(name)
+  const allowed = name => {
+    if (name === 'codemode') return !off()
+    if (name === modelTool) return !off() && settings().models.length > 0
+    // MCP 按需工具和电脑操作可能在 Agent 本层注册，不受预设对继承工具的限制。
+    if (name.startsWith('mcp__') || computerUseTools.includes(name)) return !settings().deny?.includes(name)
+    return true
+  }
+  installComputerUse(ctx, allowed)
   const presented = definition => {
     const schema = projectToolSchema(definition, false)
     return off() ? schema : { ...schema, description: hintedDescription(definition) }
@@ -32,13 +38,11 @@ export function installExposure(ctx, api, settings) {
   const projections = new WeakMap()
   const decorate = definition => {
     if (definition === undefined || off()) return definition
+    const cached = projections.get(definition)
+    if (cached) return cached
     const description = hintedDescription(definition)
-    if (description === definition.description) return definition
-    let view = projections.get(definition)
-    if (!view) {
-      view = Object.freeze({ ...definition, description })
-      projections.set(definition, view)
-    }
+    const view = description === definition.description ? definition : Object.freeze({ ...definition, description })
+    projections.set(definition, view)
     return view
   }
   const stepBindings = new WeakMap()

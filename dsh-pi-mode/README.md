@@ -45,7 +45,7 @@ dsh plugin --profile desktop add dsh-pi-mode
 只需固定某个 Git 版本时，用下面的地址（不提供 npm 更新入口）。其他安装方式见[仓库说明](https://github.com/fujingzhai/youxia-dsh-plugins#安装推荐-npm保留原生更新入口)，不要把合集根目录当成插件安装。
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.5&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.1.0&path:/dsh-pi-mode
 ```
 
 ### 检查更新
@@ -56,7 +56,7 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.0.5&path:
 
 ## 共用规则
 
-两个模式共用一份系统提示词，分「文件与命令 → 任务执行 → 联网资料 → 结果交付 → 关于DSH」五组。下面的规则都是对模型的行为引导，不改变执行器、超时或权限，也不保证模型每次遵循。
+两个模式共用一份系统提示词，平时分「文件与命令 → 任务执行 → 联网资料 → 结果交付 → 关于DSH」五组。电脑操作可用时，在任务执行后加上宿主的操作指引。提示词只引导模型行为，执行器、超时和权限仍由原配置决定。
 
 ### 文件与命令
 
@@ -124,6 +124,16 @@ globalThis[Symbol.for('dsh-pi-mode.web-tools')] = {
 
 首条末尾区分实现根、CLI 包根与 dsh-doc 技能目录：桌面版的实现根 `app.asar/dsh/` 是 `@deepseek-ai/dsh-desktop-runtime`，CLI 包在其 `node_modules/@deepseek-ai/dsh/`，而 dsh-doc 参考文件在与之同级的 `dsh-agent-preset` 包内。模型从实现根或 CLI 包根自行拼接文档路径时会报 not found，所以要求先核对包名、直接用技能报告的 Base directory。
 
+## 自动电脑操作
+
+**只用 Pi 或 Code Mode，无需为本次更新升级 DSH。** 插件最低支持 DSH 0.2.2-rc.2。0.2.2 系列默认只向 PTC 提供电脑操作，Pi 模式和 Pi-IM 仍可使用原有功能。DSH 的电脑操作组件从 0.2.3-alpha.1 起提供独立的 `cua_run_code`。要在 Pi 中使用它，请在支持该入口的平台和宿主版本中启用内置电脑操作插件。
+
+DSH-Pi 1.1.0 起，当宿主向当前会话提供电脑操作工具时，Pi 会把该平台的官方说明纳入提示词，包括能力检查、应用授权、打扰级别、截图坐标和输入限制。说明随宿主配置更新，篇幅较长。关闭或屏蔽工具后，后续步骤的有效提示词就不再包含这段说明。
+
+默认入口 `cua_run_code` 有独立的 TypeScript 环境，提供 `cua` 和 `inspect`。如宿主改为提供原生 `cua`，就按原生工具的参数调用。两种入口均只供直接调用，在 Code Mode 的 `on`、`only`、`off` 下都保留。Pi 不会自行开启电脑操作、申请系统权限或变更 DSH 的审批设置。
+
+若只想让桌面 Pi 具备电脑操作能力，在[个人设置](#个人设置)的 `imDeny` 中加入 `cua_run_code` 和 `cua`，保留已有名单。这个设置只屏蔽 Pi-IM 的两个内置入口，其他工具仍遵守各自的权限策略。
+
 ## Code Mode
 
 Pi 模式与 Pi-IM 默认内置 `codemode({code})` 工具，在独立的 QuickJS Worker 里运行一段 JavaScript（异步函数体，可用顶层 `await` 和 `return`）。可在「插件 → DSH-Pi」中随时开关，也可在[个人设置](#个人设置)里设为 `off`。单次操作和手写代码／正文修改直接调用原生工具，不在脚本里拼大段内容改文件；多个独立的读取、搜索或抓取优先在脚本里批量处理，只回传命中、出处和失败项。例如：
@@ -137,14 +147,21 @@ const results = await Promise.allSettled(paths.map(async file_path => {
 return results.map((r, i) => r.status === "fulfilled" ? r.value : {file_path: paths[i], error: r.reason.message})
 ```
 
-- **调用工具**：一律写 `await tools.<name>({...})`，工具不是全局函数。直接写 `read(...)` 会报 `read is not defined`，报错里会提示改法。
-- **查找工具**：`ALL_TOOLS` 是 `{name, description}` 列表；`await searchTools(query, {limit, namespace})` 按关键词查找（可限定 MCP 命名空间）；`await describeNamespace(name)` 列出某个 MCP 服务器的工具和加载器；`await describeTool(name)` 返回输入输出结构和 TypeScript 声明（传 `{format: "typescript"}` 只取声明）。这几个函数都要 `await`。
+初次使用一个工具时，可以先查输入和返回类型。下例会在同一脚本中查询多个工具，返回简短的 TypeScript 声明。已接入 MCP 时，也可传服务器名、`"服务器.工具"` 或 `{query, namespace, limit}`。
+
+```js
+return await api("read", "web_fetch", {query: "搜索记录"})
+```
+
+- 调用工具写作 `await tools.<name>({...})`。精确名称优先，大小写或标点有出入时只接受唯一匹配。直接写 `read(...)` 会报 `read is not defined`，报错里会提示改法。
+- `ALL_TOOLS` 列出本步脚本可用的名称和说明。`await searchTools(query, {limit, namespace})` 可检索名称、说明和参数，支持中文分词，仍返回 `{name, description}[]`。`await describeTool(name)` 返回输入输出结构和 TypeScript 声明，传 `{format: "typescript"}` 可只取声明。
+- `await describeNamespace(name)` 列出已加载的 MCP 工具。如果有 `loader`，先按 `loading` 的说明加载，下一步再调用新工具。DSH 为每步固定可用工具，脚本执行中不会加入新权限。
 - **返回值**：`read` 返回 `{path, offset, totalLines, lines: [{number, text}]}`；bash／pwsh 须带 `description`，返回 `{exitCode, stdout: {text, truncated}, stderr: {text, truncated}}`，非零退出不等于脚本失败；`plugin_manager` 返回 JSON 字符串，需先 `JSON.parse`；脚本内调用文件编辑时结果可能含整份文件，不宜原样返回（该提示只在脚本目录内展示，不附加在直调编辑工具说明上）。MCP 工具有受支持的输出结构时返回 `structuredContent`，否则返回文本。
 - **输出**：用 `return` 或 `text(value)` 输出（`text` 本身返回 `undefined`）。超过文本预算时保留头尾，宿主能存全文时给出路径，可用 `read` 的 `offset`／`limit` 续读。脚本状态、子调用失败／取消和 shell 非零退出分别报告。
 - **跨脚本保存**：`store(key, value)`／`load(key)` 在同一会话里保存少量 JSON，只有成功的脚本才提交，恢复会话后仍可用；`store(key, undefined)` 删除该键。
 - **执行边界**：沙箱里没有 Node、文件系统、网络和定时器，一切经由工具。子调用仍走当前步骤的 DSH 工具范围、策略、审批和取消；只有宿主判定可并发的工具会重叠执行，审批与提交按序，独占操作是屏障。脚本结束时取消未等待的调用；已完成的副作用不回滚。读图和 Office 渲染的图片由宿主附上，支持读图的模型还可用 `image(block)` 回传图片。
 
-限额：同时最多 4 个 Worker（忙时排队）；单次脚本最多 128 个子调用、8 个并发，默认 120 秒（含排队），最长 5 分钟。首行可写 `// @options: {"timeout_ms": 180000, "max_output_tokens": 4000}` 调整。运行时为 `@earendil-works/pi-codemode@1.5.2`。
+运行时为 `@earendil-works/pi-codemode@1.10.0`。同时最多 4 个 Worker，忙时排队。单次脚本最多 128 个子调用、8 个并发，默认 120 秒（含排队），最长 5 分钟。首行可写 `// @options: {"timeout_ms": 180000, "max_output_tokens": 4000}` 调整。
 
 ### 可选设置
 
@@ -159,6 +176,7 @@ return results.map((r, i) => r.status === "fulfilled" ? r.value : {file_path: pa
           apiKeyEnv: OPENROUTER_API_KEY
 ```
 
+- `mode: only` 只给模型保留提问、交付、电脑操作等独立入口和 `codemode`。提示词列出脚本工具名与 MCP 命名空间，详细签名用 `api()` 按需查。
 - `mode: off`：不再向模型声明 `codemode` 工具，移除直调工具上的 `Codemode result` 提示与提示词规则，并恢复被 `deferredMcp` 收纳的工具为直调；在插件页切换开关时，已配置的 `deferredMcp` 与 `models` 会保留。
 - `deferredMcp`：不再向模型直接声明这些服务器的工具，但脚本里仍能发现和调用，同时保留本地文件读写与命令行工具直调；填 `['*']` 可收纳全部 MCP 服务器。启用后提示词会提醒模型在脚本目录中查找已收纳的 MCP 工具；不改变连接、权限或宿主的按需加载。服务器需要先执行加载器时，可用 `describeNamespace` 查看用法。
 - `models`：脚本可用 `await models.getAvailableOfType("classifier"|"image")` 列出已配置凭据的模型；`await models.classify(model, {state, questions, images?})` 做分类（题型 `bool`／`choice`／`score`，须给说明和判据）；`await models.generateImages(model, {input: [{type: "text", text: "提示"}]}, {size?, aspectRatio?})` 生图，再对结果里的图片块调用 `image(block)`。复用宿主自带的 Pi AI，不另装，也不继承聊天模型的凭据；密钥放在启动 DSH 的进程环境里，不要写进配置或脚本。调用会把输入发给该供应商并可能计费，仍经过 DSH 工具策略。
@@ -224,11 +242,12 @@ Pi-IM 自动继承 Pi 模式的完整核心（含文件编辑、命令行、联�
 | `{{dsh_rules}}` | `shell.js`：实现位置与 dsh-doc 入口 |
 | `{{channel_rules}}` | `index.js`：桌面交付或 IM 回传 |
 | `{{gui_rules}}` | `index.js`：仅 Pi 模式的桌面 GUI 规则 |
-| `{{codemode_rules}}` | `codemode.js`：Code Mode 批量处理提示（关闭时为空） |
+| `{{codemode_rules}}` | `codemode.js` 提供批量处理提示和本步脚本工具目录，关闭时为空 |
+| `{{computer_use_rules}}` | `computer-use.js` 按当前步骤的工具声明保留 DSH 的电脑操作指引 |
 
 其余源码：`web.js`、`office.js`（工具接入）、`settings.js`（个人设置）、`progress.js`（静默提醒）、`codemode-*.js`（Code Mode 的目录、执行与输出）、`usage.js`、`client.js`（统计与插件页）。
 
-提示词用 `complete: true` 整份替换 DSH 拼装的 system，其他插件贡献的 system 段落不会保留，相关工具可能缺少引导；`includeRuntimeContext: true` 单独保留目录、权限、实现位置、GUI 地址和插件附加的动态上下文，system 变短不代表这些也被裁掉。
+提示词用 `complete: true` 整份替换 DSH 拼装的 system。Pi 只按需保留官方 `computer-use:dsh-cua` 段落，其他插件提供的 system 段落仍会省略。`includeRuntimeContext: true` 单独保留目录、权限、实现位置、GUI 地址和插件附加的动态上下文。
 
 替用户安装或定制时，在授权范围内核对实际请求，不扫描全部历史、不外传私人上下文：
 
@@ -238,9 +257,10 @@ Pi-IM 自动继承 Pi 模式的完整核心（含文件编辑、命令行、联�
 
 ## 兼容与验证
 
-- 支持 DSH 0.2.2-rc.2 及以上，同时适配 0.2.2、0.2.3 两代工具管线与 0.3.0 的会话包拆分。DSH 后续大改仍可能需要适配。
+- 支持 DSH 0.2.2-rc.2 及以上，兼容两代工具管线和从 0.2.3-alpha.4 开始的会话包拆分。DSH 后续大改仍可能需要适配。
 - 在 macOS 的 DSH 0.2.2-rc.2、0.2.3-alpha.3、0.3.0-rc.1 隔离 profile 中验证过安装、菜单和模型实际收到的工具与提示词；CI 在 macOS、Linux、Windows 上跑单元与集成测试。
-- 未实测：Windows、Linux 的完整 GUI 与 PowerShell 行为，真实供应商的缓存命中，Code Mode 的分类与生图请求。
+- 1.1.0 在 macOS 的 DSH 0.3.0-rc.2 隔离 Web profile 验证了两种预设、电脑操作开关、独立程序环境与 Code Mode 的三种设置。检查了 `cua.getCapabilities` 的方法类型，未控制真实应用。
+- Windows、Linux 的完整 GUI 与 PowerShell 行为、真实供应商的缓存命中、Code Mode 的分类与生图请求均未实测。
 
 ## 许可
 

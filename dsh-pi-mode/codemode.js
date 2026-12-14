@@ -1,4 +1,4 @@
-import { discovery, makeCatalog } from './codemode-catalog.js'
+import { discovery, makeCatalog, scriptIndex } from './codemode-catalog.js'
 import { installExposure } from './codemode-exposure.js'
 import { modelAccess, modelTool } from './codemode-models.js'
 import { boundOutput, errorText, reportText, scriptText } from './codemode-output.js'
@@ -98,28 +98,27 @@ async function forwardScriptImages(ctx, exec, images, createUserMessage) {
 
 // Tools exist only as tools.<name>; host globals return promises. Keep both visible in every call example.
 export const codemodeDescription = (shell, storeHint = '') =>
-  'Run a JavaScript async function body to batch, chain or filter DSH tool calls in QuickJS. No Node, filesystem, network or timers in the script. '
-  + 'Call tools as await tools.<name>({...args}); use Promise.allSettled() for independent reads or searches and return only key evidence and failures. '
-  + 'text(value) prints and returns undefined; return value emits it. '
-  + 'ALL_TOOLS is [{name,description}]; await searchTools(query,{limit,namespace}), await describeNamespace(name) and await describeTool(name) find tools, '
-  + 'including admitted MCP tools; describeTool returns schemas and a TypeScript declaration. '
-  + 'await tools.read({file_path}) returns {lines:[{number,text}],totalLines,path,offset}. '
-  + 'tools.' + shell + ' requires description; check foreground exitCode and stdout.text/stderr.text. tools.plugin_manager returns a JSON string. '
-  + 'Prefer direct file-edit tools when available over embedding file content in scripts; file edits in scripts may return whole files. '
-  + 'Pass // @options: {"timeout_ms":120000,"max_output_tokens":2000} as the first line to set limits. '
-  + 'Await all work; completed effects persist on failure. Use image(block) to show images from await models.generateImages(), if enabled.'
+  'Run a JavaScript async function body in QuickJS (no Node, filesystem, network or timers). '
+  + 'Before first use, return await api("read", "web_fetch") for compact signatures. Also accepts MCP namespaces, "server.tool" or {query,namespace?}. '
+  + 'ALL_TOOLS is [{name,description}]. For details use await describeTool(name), await describeNamespace(name) or await searchTools(query,{limit,namespace}). '
+  + 'Call await tools.<name>({...args}). Calls return JSON or text and reject on failure. '
+  + 'tools.' + shell + ' needs description. Check exitCode and stdout.text/stderr.text. Prefer direct file edits when available. '
+  + 'Await all work. Completed effects persist on failure. Filter with JS, emit via return, text(value) or image(block).'
   + storeHint
+  + '\nOptional first line: // @options: {"timeout_ms":120000,"max_output_tokens":2000}'
 
-export function codemodeRules(config = defaults) {
+export function codemodeRules(config = defaults, definitions = []) {
   if (config?.mode === 'off') return ''
   const mode = config?.mode === 'only' ? 'only' : 'on'
   const deferred = Array.isArray(config?.deferredMcp) && config.deferredMcp.length > 0
-  return '- 多个独立的 read、web_search、web_fetch 优先用 codemode + Promise.allSettled，只回传命中、出处和失败项；有依赖就按顺序处理。'
+  const rules = '- 多个独立的 read、web_search、web_fetch 优先用 codemode + Promise.allSettled，只回传命中、出处和失败项；有依赖就按顺序处理。'
     + (mode === 'only'
       ? '除独立声明的工具外，用脚本的工具目录查找和调用。'
       : '单次操作和手写代码／正文修改直接调用原生工具，不在脚本里拼大段内容改文件。'
         + (deferred ? '已收纳的 MCP 工具在脚本目录中查找和调用。' : ''))
-    + '\n'
+  const models = definitions.some(d => d.name === modelTool)
+    ? '- 用 await models.getAvailableOfType(type) 查可用模型（type 为 "classifier" 或 "image"）。await models.classify(model, context) 和 await models.generateImages(model, context) 会发送数据给供应商并可能计费。' : ''
+  return [rules, scriptIndex(definitions, config), models].filter(Boolean).join('\n') + '\n'
 }
 
 // A bare catalog name is the usual slip from other Code Mode conventions; QuickJS gives no hint.
@@ -140,7 +139,7 @@ const reportSchema = { type: 'object', additionalProperties: false, properties: 
   outputTruncated: { type: 'boolean' }, fullOutputPath: { type: 'string' },
 } }
 
-// 0.3.0 起插件记录的读写移到 dsh-session-store；旧宿主仍在 dsh-session。
+// 0.2.3-alpha.4 起插件记录的读写移到 dsh-session-store；旧宿主仍在 dsh-session。
 async function sessionRecords() {
   for (const name of ['@deepseek-ai/dsh-session-store', '@deepseek-ai/dsh-session']) {
     try {
@@ -176,9 +175,15 @@ export async function apply(ctx, config) {
     lastSnapshot = nextSnapshot
     ctx.emit?.('tools/change')
   })
-  ctx.systemPrompt.variable('codemode_rules', ({ toolStep }) => {
-    exposure.pin?.(toolStep)
-    return codemodeRules(settings())
+  ctx.systemPrompt.variable('codemode_rules', ({ scope, toolStep, toolSet }) => {
+    const current = settings()
+    if (current.mode === 'off') return ''
+    if (toolStep) {
+      const pinned = toolStep.agent === scope && exposure.pin(toolStep)
+      return pinned ? codemodeRules(current, pinned.defs) : ''
+    }
+    const definitions = toolSet ? exposure.bindings({ agent: scope, toolSet }) : []
+    return codemodeRules(current, definitions)
   })
   ctx.tools.register(defineTool({
     name: modelTool,

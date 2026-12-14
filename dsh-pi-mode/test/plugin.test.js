@@ -457,6 +457,7 @@ test('提示词按主题排序，整份展开后严格隔离平台命令', () =>
       .replace('{{shell_tool}}', shellTool(platform))
       .replace('{{file_rules}}', FILE_RULES)
       .replace('{{codemode_rules}}', '')
+      .replace('{{computer_use_rules}}', '')
       .replace('{{channel_rules}}', '').replace('{{dsh_rules}}', dshRules(platform)).replace('{{gui_rules}}', '')
     assert.doesNotMatch(prompt, /\{\{[a-z_]+\}\}|跑命令用 pwsh|\$env:NAME/)
     if (platform === 'win32') {
