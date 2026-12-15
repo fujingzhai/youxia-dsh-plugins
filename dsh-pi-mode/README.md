@@ -18,7 +18,7 @@
 | 预设工具 | 随 DSH 版本、profile 变化 | macOS / Linux 为 read、read_image、write、edit、apply_patch、bash、job_output / job_list / job_kill、skill、ask_user_question、plugin_manager、present、web_search、web_fetch、codemode；加载 Office 技能后按需增加三个官方工具 |
 | 精简掉的能力 | 完整默认组合 | 不挂子代理与 workflow、目标、计划模式、todo、定时任务；macOS / Linux 用 bash 搜索文件，Windows 保留官方 glob / grep，并用 pwsh 代替 bash |
 | 系统提示词 | 各插件拼装的身份、工具引导和应用说明 | 简短身份（含当前模型公开名）＋中文规则 |
-| 运行时上下文 | 当前目录、权限、审批策略、实现位置、GUI 地址及插件附加内容 | 原样保留，不裁剪 |
+| 运行时上下文 | 当前目录、权限、审批策略、实现位置、GUI 地址及插件附加内容 | 原样保留，在实现目录后附加已核实的安装版文档入口 |
 
 AGENTS.md、技能清单、时间、自动压缩和后台任务照常可用。全局插件注册的工具默认仍可见，可用[个人设置](#个人设置)屏蔽。实际可见的工具还受 profile、搜索后端和其他插件影响；输入量随版本、模型和工具组合变化，不承诺固定 token 数或提速比例。
 
@@ -45,7 +45,7 @@ dsh plugin --profile desktop add dsh-pi-mode
 只需固定某个 Git 版本时，用下面的地址（不提供 npm 更新入口）。其他安装方式见[仓库说明](https://github.com/fujingzhai/youxia-dsh-plugins#安装推荐-npm保留原生更新入口)，不要把合集根目录当成插件安装。
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.1.0&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.1.1&path:/dsh-pi-mode
 ```
 
 ### 检查更新
@@ -61,6 +61,7 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.1.0&path:
 ### 文件与命令
 
 - 看文件用 `read`，不用 `cat`、`sed`、`head`、`tail` 读正文；用 `offset`、`limit` 读指定行或续读大文件。
+- 列目录或检索时先限定范围，只取相关内容和必要上下文，不足再扩大。
 - 局部修改用 `edit`，多处或跨文件修改也可用 `apply_patch`，新建或整篇重写用 `write`。`edit` 或 `apply_patch` 前先读相关内容，`write` 覆盖前先读原文。
 - 补丁块须有足够上下文以唯一定位。预检失败时文件不变；执行中遇错即停，保留已完成的操作，重试前重读受影响文件。补丁可新增、删除、移动文件，沿用宿主的文件权限，改动可在 Review 查看。
 - 平台按运行 DSH 的 `process.platform` 判断（不是浏览器所在系统），只注入本平台规则。macOS / Linux 用 bash（ls、rg、find），同一子目录连续操作优先传 `workdir`，内联多行脚本用 `<<'EOF'`；Windows 用 pwsh 与官方 glob / grep。退出码结合命令语义判断，无匹配等正常状态不算失败。
@@ -69,6 +70,8 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.1.0&path:
 
 - 长任务主动向用户发 1—2 句可见进度，久无进展也说明在等什么；思考和工具描述不算汇报。任务未完且可继续时，同次响应接着调用工具，不因汇报而结束本轮。
 - 短任务前台执行；耗时较久且有独立工作可推进、或需持续运行时才转后台。后台任务跟踪 job id，不重复启动或轮询，及时取回结果、停掉无用任务。
+- 优先查原始资料，只补查疑点。证据充分且无矛盾时停止检索。
+- 相关查询、筛选和解析尽量合并为一次调用。
 - 互不依赖的操作优先批量、安全并行并汇总；多条命令要并发时，在同一次 bash／pwsh 调用内用脚本实现并收集各自的输出与退出码。有依赖时按顺序执行。
 
 ### 长任务静默提醒
@@ -116,13 +119,15 @@ globalThis[Symbol.for('dsh-pi-mode.web-tools')] = {
 
 提示词这一组的首尾两条：
 
-> DSH 实现位置以 runtime-context 为准；涉及 DSH 自身的功能、配置、插件、预设、工具或升级时，先加载 dsh-doc，按需查阅当前安装版本的文档，信息不足则进行联网搜索，不默认遍历、解包或通读源码。dsh-doc 的参考文件只用技能报告的 Base directory 拼；安装版文档在 $DSH_INSTALL_DIR/docs，先确认其 package.json 包名为 @deepseek-ai/dsh，实现根不一定是 CLI 包根（桌面版里 dsh-agent-preset 与 CLI 包同级）。桌面版路径在 app.asar 内：可用 read 直接读，但不要凭包名假定某个文件存在；要列目录或搜索，用 ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE"。
+> 涉及 DSH 本身先加载 dsh-doc，按需查当前版本文档，信息不足再联网，不默认遍历、解包或通读源码。检出目录用于检查或扩展 DSH，安装版文档用运行时提供的入口，勿从检出目录拼接。技能参考文件从其 Base directory 读取。入口缺失、定位组件或搜索 app.asar 时，按 references/locate-docs.md 操作，勿猜路径。
 
 > DSH 插件管理与安装用 plugin_manager；寻找新插件查 npm、项目仓库或可选集市。
 
 中间是桌面 GUI 的指代、构建与刷新、替代服务器三条规则，只在 Pi 模式中出现。
 
-首条末尾区分实现根、CLI 包根与 dsh-doc 技能目录：桌面版的实现根 `app.asar/dsh/` 是 `@deepseek-ai/dsh-desktop-runtime`，CLI 包在其 `node_modules/@deepseek-ai/dsh/`，而 dsh-doc 参考文件在与之同级的 `dsh-agent-preset` 包内。模型从实现根或 CLI 包根自行拼接文档路径时会报 not found，所以要求先核对包名、直接用技能报告的 Base directory。
+桌面版的实现根 `app.asar/dsh/` 属于 `@deepseek-ai/dsh-desktop-runtime`。用户文档在 CLI 包内，`dsh-doc` 参考文件在同级的 `dsh-agent-preset` 包内。
+
+1.1.1 起，Pi 和 Pi-IM 保留宿主的实现目录，供检查和扩展 DSH。插件通过 `profileContext.installAnchor` 核对当前 CLI 包名和 `docs/user/index.md`，再将入口文件的完整路径单独列在实现目录下一行。该文件可直接用 `read` 打开。源码检出、缺少文档或宿主隐藏实现目录时不加这一行。其他预设不受影响。
 
 ## 自动电脑操作
 
@@ -247,7 +252,7 @@ Pi-IM 自动继承 Pi 模式的完整核心（含文件编辑、命令行、联�
 
 其余源码：`web.js`、`office.js`（工具接入）、`settings.js`（个人设置）、`progress.js`（静默提醒）、`codemode-*.js`（Code Mode 的目录、执行与输出）、`usage.js`、`client.js`（统计与插件页）。
 
-提示词用 `complete: true` 整份替换 DSH 拼装的 system。Pi 只按需保留官方 `computer-use:dsh-cua` 段落，其他插件提供的 system 段落仍会省略。`includeRuntimeContext: true` 单独保留目录、权限、实现位置、GUI 地址和插件附加的动态上下文。
+提示词用 `complete: true` 整份替换 DSH 拼装的 system。Pi 只按需保留官方 `computer-use:dsh-cua` 段落，其他插件提供的 system 段落仍会省略。`includeRuntimeContext: true` 保留动态上下文。安装版文档路径只在运行时提供。
 
 替用户安装或定制时，在授权范围内核对实际请求，不扫描全部历史、不外传私人上下文：
 
@@ -260,6 +265,7 @@ Pi-IM 自动继承 Pi 模式的完整核心（含文件编辑、命令行、联�
 - 支持 DSH 0.2.2-rc.2 及以上，兼容两代工具管线和从 0.2.3-alpha.4 开始的会话包拆分。DSH 后续大改仍可能需要适配。
 - 在 macOS 的 DSH 0.2.2-rc.2、0.2.3-alpha.3、0.3.0-rc.1 隔离 profile 中验证过安装、菜单和模型实际收到的工具与提示词；CI 在 macOS、Linux、Windows 上跑单元与集成测试。
 - 1.1.0 在 macOS 的 DSH 0.3.0-rc.2 隔离 Web profile 验证了两种预设、电脑操作开关、独立程序环境与 Code Mode 的三种设置。检查了 `cua.getCapabilities` 的方法类型，未控制真实应用。
+- 1.1.1 在同版本隔离 Web profile 中验证了预设菜单和请求内容。Pi、Pi-IM 和标准模式的实现目录原文相同。两种 Pi 预设另有文档入口，模拟模型按该路径调用宿主 `read`，均读到用户文档。
 - Windows、Linux 的完整 GUI 与 PowerShell 行为、真实供应商的缓存命中、Code Mode 的分类与生图请求均未实测。
 
 ## 许可

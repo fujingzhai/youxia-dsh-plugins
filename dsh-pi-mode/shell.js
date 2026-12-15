@@ -4,8 +4,11 @@
  * 提示词是整份替换的，官方工具自己注入的英文段落不会出现，所以对应说法写在这里。
  * Windows 挂了官方 glob / grep（自带 ripgrep，不要求本机安装 rg），命令行是 PowerShell；
  * macOS / Linux 不挂这两个工具，继续用 bash 的 ls、rg、find。
- * 检测只看 process.platform，用户不用改配置。
+ * 命令按 process.platform 选择，文档从当前宿主的 CLI 包定位。
  */
+import fs from 'node:fs'
+import { dirname, isAbsolute, join, sep } from 'node:path'
+
 export const name = 'pi-mode-shell'
 export const inject = ['systemPrompt', 'tools']
 
@@ -27,11 +30,40 @@ export const shellRules = (platform = process.platform, workingDirectoryTool = f
 export const shellTool = (platform = process.platform) => platform === 'win32' ? 'pwsh' : 'bash'
 
 export function dshRules() {
-  return '- DSH 实现位置以 runtime-context 为准；涉及 DSH 自身的功能、配置、插件、预设、工具或升级时，先加载 dsh-doc，按需查阅当前安装版本的文档，信息不足则进行联网搜索，不默认遍历、解包或通读源码。dsh-doc 的参考文件只用技能报告的 Base directory 拼；安装版文档在 $DSH_INSTALL_DIR/docs，先确认其 package.json 包名为 @deepseek-ai/dsh，实现根不一定是 CLI 包根（桌面版里 dsh-agent-preset 与 CLI 包同级）。桌面版路径在 app.asar 内：可用 read 直接读，但不要凭包名假定某个文件存在；要列目录或搜索，用 ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE"。'
+  return '- 涉及 DSH 本身先加载 dsh-doc，按需查当前版本文档，信息不足再联网，不默认遍历、解包或通读源码。检出目录用于检查或扩展 DSH，安装版文档用运行时提供的入口，勿从检出目录拼接。技能参考文件从其 Base directory 读取。入口缺失、定位组件或搜索 app.asar 时，按 references/locate-docs.md 操作，勿猜路径。'
+}
+
+// 桌面宿主给出的实现根是整个运行时目录。只信当前 CLI 的安装锚点，不从工作区或 profile 依赖猜路径。
+function installedDocs(anchor) {
+  if (typeof anchor !== 'string' || !isAbsolute(anchor)) return
+  const cli = dirname(anchor)
+  if (cli.endsWith(sep + join('apps', 'cli'))) return // 源码检出保留宿主定位
+  try {
+    if (JSON.parse(fs.readFileSync(anchor, 'utf8')).name !== '@deepseek-ai/dsh') return
+    const entry = join(cli, 'docs', 'user', 'index.md')
+    if (fs.statSync(entry).isFile()) return entry
+  } catch {
+    // 旧版或精简安装可能不带文档，保留原上下文和 dsh-doc 的定位流程。
+  }
 }
 
 export function apply(ctx) {
   ctx.systemPrompt.variable('shell_tool', () => shellTool())
   ctx.systemPrompt.variable('shell_rules', () => shellRules(process.platform, ctx.tools.get('working_directory') !== undefined))
   ctx.systemPrompt.variable('dsh_rules', () => dshRules())
+
+  const entry = installedDocs(ctx.get?.('profileContext')?.installAnchor)
+  if (!entry) return
+  ctx.on('system-prompt/assemble', (assembly, _context, next) => {
+    // 保留宿主的实现目录和刷新机制。宿主隐藏本机路径时也不附加文档路径。
+    const { contexts } = assembly
+    const i = contexts.findIndex(c => c.name === 'harness:source' && c.text.trim())
+    if (i >= 0 && !contexts.some(c => c.name === 'pi-mode:docs')) {
+      contexts.splice(i + 1, 0, {
+        name: 'pi-mode:docs', interpolate: false,
+        text: `DSH 安装版文档入口：${JSON.stringify(entry)}。`,
+      })
+    }
+    return next()
+  })
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import fs, { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { apply } from '../index.js'
 import { apply as applyShell, dshRules, shellRules, shellTool } from '../shell.js'
@@ -240,7 +241,54 @@ test('关于DSH 合并文档与插件指引，保留 GUI 占位并把插件规�
   ])
   assert.equal(patch.split(pluginRule).length - 1, 1, '三个模式复用同一条插件规则')
   assert.doesNotMatch(prefix, /## DSH 环境|## DSH 插件|cordis-plugin-development|<实现位置>/)
-  assert.equal(dshRules(), '- DSH 实现位置以 runtime-context 为准；涉及 DSH 自身的功能、配置、插件、预设、工具或升级时，先加载 dsh-doc，按需查阅当前安装版本的文档，信息不足则进行联网搜索，不默认遍历、解包或通读源码。dsh-doc 的参考文件只用技能报告的 Base directory 拼；安装版文档在 $DSH_INSTALL_DIR/docs，先确认其 package.json 包名为 @deepseek-ai/dsh，实现根不一定是 CLI 包根（桌面版里 dsh-agent-preset 与 CLI 包同级）。桌面版路径在 app.asar 内：可用 read 直接读，但不要凭包名假定某个文件存在；要列目录或搜索，用 ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE"。')
+  assert.match(dshRules(), /检出目录用于检查或扩展 DSH，安装版文档用运行时提供的入口，勿从检出目录拼接/)
+  assert.match(dshRules(), /技能参考文件从其 Base directory 读取.*入口缺失、定位组件或搜索 app\.asar.*references\/locate-docs\.md.*勿猜路径/)
+  assert.doesNotMatch(dshRules(), /DSH_INSTALL_DIR|dsh-agent-preset|ELECTRON_RUN_AS_NODE/)
+})
+
+test('保留官方实现根并紧随其后附加一次文档入口，尊重宿主对路径的隐藏', t => {
+  const cli = resolve('Harness App', 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh')
+  const anchor = join(cli, 'package.json')
+  const entry = join(cli, 'docs', 'user', 'index.md')
+  t.mock.method(fs, 'readFileSync', path => path === anchor ? '{"name":"@deepseek-ai/dsh"}' : '{}')
+  t.mock.method(fs, 'statSync', path => ({ isFile: () => path === entry }))
+  let assemble
+  applyShell({
+    get: key => key === 'profileContext' ? { installAnchor: anchor } : undefined,
+    systemPrompt: { variable() {} },
+    on(event, handler) {
+      assert.equal(event, 'system-prompt/assemble')
+      assemble = handler
+    },
+  })
+  const render = contexts => assemble({ contexts }, {}, () => contexts)
+  const gui = { name: 'app:web-surface', text: 'GUI' }
+  const policy = { name: 'policy', text: 'policy' }
+  const source = Object.freeze({ name: 'harness:source', text: 'implementation checkout', interpolate: false })
+  const docs = { name: 'pi-mode:docs', text: `DSH 安装版文档入口：${JSON.stringify(entry)}。`, interpolate: false }
+  const contexts = render([policy, source, gui])
+  assert.equal(contexts[1], source)
+  assert.deepEqual(contexts, [policy, source, docs, gui])
+  assert.deepEqual(render(contexts), [policy, source, docs, gui])
+  assert.deepEqual(render([policy, gui]), [policy, gui])
+  assert.deepEqual(render([{ ...source, text: '' }]), [{ ...source, text: '' }])
+})
+
+test('源码检出、包名不符或缺少文档时保留宿主定位', t => {
+  const source = resolve('apps', 'cli', 'package.json')
+  const wrong = resolve('runtime', 'package.json')
+  const missing = resolve('installed', 'package.json')
+  t.mock.method(fs, 'readFileSync', path => JSON.stringify({ name: path === wrong ? 'desktop-runtime' : '@deepseek-ai/dsh' }))
+  t.mock.method(fs, 'statSync', path => {
+    if (path === resolve('installed', 'docs', 'user', 'index.md')) throw new Error('ENOENT')
+    return { isFile: () => true }
+  })
+  for (const installAnchor of [source, wrong, missing, undefined]) {
+    applyShell({
+      get: () => ({ installAnchor }), systemPrompt: { variable() {} },
+      on() { assert.fail(`不应覆盖宿主定位 ${installAnchor}`) },
+    })
+  }
 })
 
 test('共用技能目录从当前安装包解析，提供官方 dsh-doc 而不复制内容', () => {
@@ -406,6 +454,15 @@ test('进度简报放在现有任务执行小节，明确正文和同次响应�
   ])
 })
 
+test('共用提示词限定检索范围、明确查证何时结束，并鼓励合并查询', () => {
+  const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+  const files = patch.split('## 文件与命令')[1].split('## 任务执行')[0]
+  const tasks = patch.split('## 任务执行')[1].split('## 联网资料')[0]
+  assert.match(files, /先限定范围.*必要上下文.*不足再扩大/)
+  assert.match(tasks, /优先查原始资料.*只补查疑点.*证据充分且无矛盾时停止检索/)
+  assert.match(tasks, /查询、筛选和解析尽量合并为一次调用/)
+})
+
 test('前后台与批量并行规则在共用核心各出现一次，平台规则不再重复注入', () => {
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   const prefix = patch.match(/prefix: \|-\r?\n([\s\S]*?)(?=\r?\n {14}- id: agent-instructions)/)?.[1]
@@ -448,8 +505,7 @@ test('提示词按主题排序，整份展开后严格隔离平台命令', () =>
   for (const platform of ['darwin', 'linux', 'win32']) {
     const environment = dshRules(platform)
     assert.equal(environment.split('\n').length, 1, 'dsh-doc 入口合在关于DSH首条，不另起条目')
-    assert.match(environment, /DSH 实现位置以 runtime-context 为准；涉及 DSH 自身的功能、配置、插件、预设、工具或升级时，先加载 dsh-doc/)
-    assert.match(environment, /按需查阅当前安装版本的文档.*信息不足则进行联网搜索/)
+    assert.match(environment, /涉及 DSH 本身先加载 dsh-doc，按需查当前版本文档，信息不足再联网/)
     assert.match(environment, /不默认遍历、解包或通读源码/)
     assert.doesNotMatch(environment, /https?:|工作目录|\bpwd\b|Get-Location|当前实例|仅检查或扩展 DSH 时使用该实现/)
     const prompt = prefix.replace('{{model_name}}', 'DeepSeek-V4.1-Flash')
