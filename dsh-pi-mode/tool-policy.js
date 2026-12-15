@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { delegation, sourceCatalog } from './tool-sources.js'
+import { delegation, enableTool, sourceCatalog } from './tool-sources.js'
 
 // The Pi preset owns its baseline. Skill-gated Office tools keep their native lifecycle.
 const core = new Set([
@@ -8,10 +8,18 @@ const core = new Set([
   'web_search', 'web_fetch', 'plugin_manager',
 ])
 const office = new Set(['document_render', 'document_convert', 'document_recalculate'])
+// IM channels: community dsh-im (dsh_im_*) and the official IM host (im_*).
+// Their reply and delivery tools are core in Pi-IM, like present in Pi; the
+// others load on demand there. Pi mode is not an IM session and offers none of them.
+const delivery = new Set(['dsh_im_return_file', 'im_send', 'im_reply', 'im_send_file'])
+const officialIm = new Set(['im_read', 'im_history', 'im_members', 'im_read_image', 'im_read_file', 'im_send', 'im_reply', 'im_send_file'])
+export function imOnlyTool(name) {
+  return name.startsWith('dsh_im_') || officialIm.has(name)
+}
 const policies = new Set(['always', 'auto', 'manual'])
 const internal = new Set(['codemode', 'tool_search', 'run_code', 'pi_plus_model'])
 export function fixedTool(name) {
-  return core.has(name) || office.has(name) || internal.has(name)
+  return core.has(name) || office.has(name) || delivery.has(name) || internal.has(name)
 }
 
 export function validName(name) {
@@ -30,7 +38,7 @@ export function policyMap(value) {
 
 export function policyOf(name, settings) {
   if (name === 'tool_search') return 'always'
-  if (settings.deny?.includes(name)) return 'deny'
+  if (settings.deny?.includes(name) || (settings.channel === 'desktop' && imOnlyTool(name))) return 'deny'
   if (fixedTool(name)) return 'always'
   return settings.policy && Object.hasOwn(settings.policy, name) ? settings.policy[name] : defaultPolicy(name)
 }
@@ -57,14 +65,20 @@ export function mcpDirectory(loader, text, settings) {
   return names.length ? 'On-demand tools from MCP server ' + server + '. Load with ' + loader + ': ' + names.join(', ') : ''
 }
 
-// One loading preference, two independent masks. Each edit writes one field so
-// enabling a channel cannot change how the other channel loads the tool.
+// One loading preference, two independent masks. A mask edit names only the
+// channels it changes, so enabling one channel cannot alter the other by accident.
+// source: true also turns the tool on in its own plugin (see usage.js).
 export function validChange(change) {
-  if (!change || typeof change !== 'object' || Object.keys(change).length !== 2) return false
+  if (!change || typeof change !== 'object') return false
   const names = Object.hasOwn(change, 'name') ? [change.name] : change.names
-  return Array.isArray(names) && names.length > 0 && names.length <= 16 &&
-    names.every(name => validName(name) && !fixedTool(name)) &&
-    (policies.has(change.policy) || typeof change.deny === 'boolean' || typeof change.imDeny === 'boolean')
+  if (!Array.isArray(names) || !names.length || names.length > 16 || !names.every(name => validName(name) && !fixedTool(name))) return false
+  const keys = Object.keys(change).filter(key => key !== 'name' && key !== 'names')
+  if (keys.length !== Object.keys(change).length - 1) return false
+  if (keys.length === 1 && keys[0] === 'policy') return policies.has(change.policy)
+  const masks = keys.filter(key => key === 'deny' || key === 'imDeny')
+  return masks.length > 0 && masks.every(key => typeof change[key] === 'boolean') &&
+    keys.every(key => masks.includes(key) || (key === 'source' && change.source === true)) &&
+    (change.source !== true || masks.some(key => change[key] === false))
 }
 
 // A row edit is one configEditor transaction. Keep per-tool entries so groups
@@ -80,13 +94,17 @@ export function editPolicy(current, change) {
     }
     return { ...current, toolPolicy: next }
   }
-  const key = Object.hasOwn(change, 'imDeny') ? 'imDeny' : 'deny'
-  const list = new Set(Array.isArray(current[key]) ? current[key] : [])
-  for (const name of names) {
-    if (change[key]) list.add(name)
-    else list.delete(name)
+  const next = { ...current }
+  for (const key of ['deny', 'imDeny']) {
+    if (!Object.hasOwn(change, key)) continue
+    const list = new Set(Array.isArray(current[key]) ? current[key] : [])
+    for (const name of names) {
+      if (change[key]) list.add(name)
+      else list.delete(name)
+    }
+    next[key] = [...list]
   }
-  return { ...current, [key]: [...list] }
+  return next
 }
 
 // Keep related operations adjacent inside Official without adding subgroups.
@@ -105,33 +123,26 @@ export function registerReader(ctx, reader) {
   })
 }
 
+// The panel lists registered extensions and tools a plugin has switched off
+// but Pi can switch back on. Stale names in the personal lists stay saved, unlisted.
 export function inventory(ctx, settings) {
   const shared = ctx.get('tools')?.getAll() ?? []
   const agents = ctx.get('agents')?.list() ?? []
   const sources = sourceCatalog(ctx)
   const { toolPolicy = {}, deny = [], imDeny = [] } = settings
   const rows = new Map()
-  const add = (def, inactive = false) => {
+  const add = def => {
     const { name, description } = def
     if (!validName(name) || fixedTool(name) || rows.has(name)) return
-    const { group, blocked } = sources.inspect(def)
-    rows.set(name, { name, group, inactive, blocked,
+    const { group, blocked, fix } = sources.inspect(def)
+    rows.set(name, { name, group, blocked, ...(imOnlyTool(name) && { imOnly: true }),
+      ...(fix && { fix: fix.kind === 'subscriptions' ? { kind: fix.kind, tool: fix.tool, providers: fix.providers } : { kind: fix.kind } }),
       description: description?.split('\n')[0].slice(0, 220),
       policy: policyOf(name, { policy: toolPolicy }), deny: deny.includes(name), imDeny: imDeny.includes(name) })
   }
   for (const def of shared) add(def)
-  // A global registration can still be withheld from individual sessions.
-  // Never count our own channel deny as evidence of a source restriction.
-  const sessions = []
-  for (const reader of readers) reader(agents, add, (mode, definitions) => {
-    sessions.push({ mode, names: new Set(definitions.map(d => d.name)) })
-  })
-  for (const def of shared) {
-    const row = rows.get(def.name)
-    if (!row || row.blocked || sources.hasPreference(def)) continue
-    const eligible = sessions.filter(s => !(s.mode === 'pi' ? row.deny : row.imDeny))
-    if (eligible.length && eligible.every(s => !s.names.has(def.name))) row.blocked = 'session'
-  }
+  // Agent-level registrations (MCP members, computer use) only exist inside sessions.
+  for (const reader of readers) reader(agents, add)
   for (const name of sources.disabledNames()) add({ name })
   // The CUA provider can be enabled before the first session exists.
   if (ctx.get('computerUse')?.providerName === 'dsh-cua') {
@@ -140,7 +151,24 @@ export function inventory(ctx, settings) {
     const selected = entry?.options.config?.agentPreset ?? 'ptc'
     for (const mode of ['pi', 'pi-im']) add({ name: selected === false || selected === mode ? 'cua' : 'cua_run_code' })
   }
-  for (const name of [...deny, ...imDeny, ...Object.keys(toolPolicy)]) add({ name }, true)
   return [...rows.values()].sort((a, b) =>
     (priority.get(a.name) ?? order.length) - (priority.get(b.name) ?? order.length) || a.name.localeCompare(b.name))
+}
+
+// Turn the tools on where their plugins store the switch. Subscriptions keeps its
+// own store behind an RPC, so the client enables those before saving the masks.
+export async function enableSources(ctx, names) {
+  const editor = ctx.get?.('configEditor')
+  const sources = sourceCatalog(ctx)
+  const registered = new Map((ctx.get?.('tools')?.getAll() ?? []).map(def => [def.name, def]))
+  const edits = new Map()
+  for (const name of names) {
+    const { fix } = sources.inspect(registered.get(name) ?? { name })
+    if (fix?.kind !== 'config' || !fix.row) continue
+    if (!edits.has(fix.row)) edits.set(fix.row, [])
+    edits.get(fix.row).push(name)
+  }
+  for (const [row, list] of edits) {
+    await editor.edit(row, current => list.reduce((config, name) => enableTool(config, name), current))
+  }
 }

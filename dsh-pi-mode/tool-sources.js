@@ -122,25 +122,45 @@ function subscriptionFlags(home) {
   }
 }
 
-function toolFlag(config, name) {
-  // Restrict recognition to tool-specific booleans and explicit lists in
-  // the owning plugin. Missing keys do not mean that a tool is disabled.
-  for (const table of [config.tools, config.toolSettings]) {
-    if (!table || !Object.hasOwn(table, name)) continue
+// Restrict recognition to tool-specific booleans and explicit lists in the
+// owning plugin. Missing keys do not mean that a tool is disabled. Each site can
+// also turn its own flag on, so enabling from Pi edits the same key the plugin reads.
+function flagSite(config, name) {
+  for (const key of ['tools', 'toolSettings']) {
+    const table = config[key]
+    if (!table || typeof table !== 'object' || Array.isArray(table) || !Object.hasOwn(table, name)) continue
     const value = table[name]
-    if (typeof value === 'boolean') return value
-    if (typeof value?.enabled === 'boolean') return value.enabled
-    if (typeof value?.disabled === 'boolean') return !value.disabled
+    const put = next => ({ ...config, [key]: { ...table, [name]: next } })
+    if (typeof value === 'boolean') return { value, enable: () => put(true) }
+    if (typeof value?.enabled === 'boolean') return { value: value.enabled, enable: () => put({ ...value, enabled: true }) }
+    if (typeof value?.disabled === 'boolean') return { value: !value.disabled, enable: () => put({ ...value, disabled: false }) }
   }
-  if (Array.isArray(config.disabledTools) && config.disabledTools.includes(name)) return false
+  if (Array.isArray(config.disabledTools) && config.disabledTools.includes(name)) {
+    return { value: false, enable: () => ({ ...config, disabledTools: config.disabledTools.filter(item => item !== name) }) }
+  }
   if (Array.isArray(config.enabledTools) && config.enabledTools.every(item => typeof item === 'string')) {
-    return config.enabledTools.includes(name)
+    return { value: config.enabledTools.includes(name), enable: () => ({ ...config, enabledTools: [...config.enabledTools, name] }) }
   }
   const camel = name.replace(/[-_]([a-z])/g, (_, c) => c.toUpperCase())
   const lower = camel.charAt(0).toLowerCase() + camel.slice(1)
   for (const key of [name + 'Enabled', lower + 'Enabled', 'enable' + camel.charAt(0).toUpperCase() + camel.slice(1)]) {
-    if (typeof config[key] === 'boolean') return config[key]
+    if (typeof config[key] === 'boolean') return { value: config[key], enable: () => ({ ...config, [key]: true }) }
   }
+}
+
+function toolFlag(config, name) {
+  return flagSite(config, name)?.value
+}
+
+// Flip every site that still reports false. A removed denial can expose an allow-list.
+export function enableTool(config, name) {
+  let next = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
+  for (let i = 0; i < 4; i++) {
+    const site = flagSite(next, name)
+    if (!site || site.value) return next
+    next = site.enable()
+  }
+  return next
 }
 
 export function sourceCatalog(ctx, readFlags = subscriptionFlags) {
@@ -148,10 +168,12 @@ export function sourceCatalog(ctx, readFlags = subscriptionFlags) {
   const packages = pluginPackages(entries)
   const options = new Map()
   const explicit = new Map()
-  for (const { options: entry } of entries) {
+  for (const row of entries) {
+    const entry = row.options
     const pkg = entry?.name?.match(packagePattern)?.[0]
     if (!pkg || pkg.startsWith('@deepseek-ai/') || pkg === 'dsh-pi-mode') continue
-    if (!options.has(pkg) || entry.name === pkg) options.set(pkg, entry)
+    // Keep the editor row: writing back must target the same entry that was read.
+    if (!options.has(pkg) || entry.name === pkg) options.set(pkg, row)
     const remember = name => {
       if (typeof name === 'string' && toolFlag(entry.config, name) !== undefined) {
         explicit.set(name, explicit.has(name) && explicit.get(name) !== pkg ? null : pkg)
@@ -172,32 +194,39 @@ export function sourceCatalog(ctx, readFlags = subscriptionFlags) {
     const { name } = def
     let group = groupFor(def, packages)
     if (group === 'other' && explicit.get(name)) group = explicit.get(name)
-    const entry = options.get(group)
+    const row = options.get(group)
+    const entry = row?.options
     const config = entry?.config ?? {}
     let enabled = toolFlag(config, name)
+    // fix: how Pi can turn the source back on. A disabled plugin is left to the plugin page.
+    let blocked, fix = enabled === false ? { kind: 'config', row } : undefined
     const tool = name.replace(/^dsh_subscriptions_/, '')
-    let blocked
     if (group === subscriptions && subscriptionTools.includes(tool)) {
       if (flags === undefined) flags = readFlags(home)
-      const providers = tool === 'image_generate' ? ['codex', 'grok'] : ['grok']
+      const providers = (tool === 'image_generate' ? ['codex', 'grok'] : ['grok'])
+        .filter(provider => !Array.isArray(config.providers) || config.providers.includes(provider))
       if (flags === null) blocked = 'unreadable'
-      else enabled = enabled !== false && providers.some(provider =>
-        (!Array.isArray(config.providers) || config.providers.includes(provider)) && flags[provider]?.[tool] !== false)
+      else if (enabled !== false && !providers.some(provider => flags[provider]?.[tool] !== false)) {
+        enabled = false
+        fix = providers.length ? { kind: 'subscriptions', tool, providers } : undefined
+      }
     }
-    if (entry?.disabled === true || config.enabled === false || enabled === false) blocked = 'source'
-    const result = { group, blocked, configured: enabled !== undefined || !!blocked }
+    if (entry?.disabled === true || config.enabled === false) {
+      blocked = 'source'
+      fix = undefined
+    } else if (enabled === false) blocked = 'source'
+    const result = { group, blocked, fix }
     memo.set(def, result)
     return result
   }
   return {
     inspect,
-    hasPreference: def => inspect(def).configured,
     *disabledNames() {
       for (const [name, pkg] of explicit) {
-        if (pkg && inspect({ name }).blocked) yield name
+        if (pkg && inspect({ name }).fix) yield name
       }
       for (const name of ['ImageGen', 'ImageSearch']) {
-        if (inspect({ name }).blocked) yield name
+        if (inspect({ name }).fix) yield name
       }
     },
   }

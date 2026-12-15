@@ -1,4 +1,4 @@
-import { editPolicy, inventory, validChange } from './tool-policy.js'
+import { editPolicy, enableSources, inventory, validChange } from './tool-policy.js'
 import { watchSources } from './tool-sources.js'
 import { createHmac, randomBytes } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -132,16 +132,19 @@ export function settingsRoute(ctx, isGlobalOff) {
       }
       try {
         if (change.tool) {
+          const names = change.tool.names ?? [change.tool.name]
           if (ctx.get?.('tools')) {
             const rows = new Map(inventory(ctx, settings).map(row => [row.name, row]))
-            for (const name of change.tool.names ?? [change.tool.name]) {
+            for (const name of names) {
               const row = rows.get(name)
-              if (!row || row.blocked || row.inactive || (change.tool.policy && row.deny && row.imDeny)) {
+              // A tool off at its plugin accepts mask edits only when Pi can switch the plugin back on.
+              if (!row || (row.blocked && !row.fix) || (change.tool.policy && (row.blocked || (row.deny && row.imDeny)))) {
                 return { status: 409, error: 'unavailable' }
               }
             }
           }
           await edit(current => editPolicy(current, change.tool))
+          if (change.tool.source) await enableSources(ctx, names)
         } else if (typeof change.codeMode === 'boolean') {
           await edit(current => {
             const existing = current?.codemode && typeof current.codemode === 'object' && !Array.isArray(current.codemode)

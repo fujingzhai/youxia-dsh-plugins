@@ -8,12 +8,14 @@ window.__ModuleLoader__.load({
     const text = {
       zh: {
         toolHeading: '工具管理', sources: '工具来源', tools: '工具', loadMode: '加载方式',
-        explain: '这里管理常驻工具以外的扩展。Pi（桌面和网页）与 IM（机器人）分别开关，共用加载方式。点组名可逐项设置。',
+        explain: 'Pi 模式与 Pi-IM 只常驻核心工具，其余扩展工具默认延迟加载，可在此改为常驻，或在 Pi（桌面和网页）、IM（机器人）中分别禁用。设置只作用于这两个模式，不影响 DSH 其他模式。',
+        syncNote: '插件里已关闭的工具在此显示为关；在此打开会同时打开插件自身的开关，该工具在所有模式下恢复可用。',
         autoNote: '由模型按需决定', manualNote: '你明确提出后才用', alwaysNote: '每轮直接可用',
         findTool: '在当前来源中查找', auto: '自主加载', manual: '仅用户要求时', always: '常驻',
-        source: '来源已关闭', bothOff: '已禁用', session: '当前会话不可用', unreadable: '无法读取来源设置',
+        pluginOff: '插件已停用', unreadable: '无法读取插件设置', offHint: 'Pi 和 IM 都关闭，不会加载',
+        sourceOffHint: '插件里已关闭，打开会同时开启插件里的开关', teamNote: '需在会话的模型菜单开启「使用智能体团队」', imOnly: '仅在 Pi-IM 中提供',
         autoHelp: '模型按需加载', manualHelp: '只有用户在本轮明确要求时才加载', alwaysHelp: '随会话直接提供',
-        official: '官方', experimental: '实验性', other: '其他插件', inactive: '来源未注册', empty: '此来源暂无可用工具。', noResults: '没有匹配的工具。',
+        official: '官方', experimental: '实验性', other: '其他插件', empty: '此来源暂无可用工具。', noResults: '没有匹配的工具。',
         schedule: '定时任务', agents: '子代理', team: '团队任务', computer: '电脑操作', goal: '目标管理',
         resources: 'MCP 资源', worktree: '工作树', sessions: '会话检索', terminal: '终端', userTerminal: '用户终端',
         some: '部分', mixed: '已分别设置', enable: '启用', disable: '禁用',
@@ -29,17 +31,20 @@ window.__ModuleLoader__.load({
         off: '关闭统计',
         done: '知道了',
         error: '设置未保存，请重试。',
+        sourceError: '未能打开插件里的开关，请到该插件的设置中开启。',
         unavailable: '暂时无法读取设置。',
         globalOff: '已随 DSH 遥测设置停用。',
       },
       en: {
         toolHeading: 'Tools', sources: 'Tool sources', tools: 'Tool', loadMode: 'Loading',
-        explain: 'Manage extensions beyond Pi’s core tools. Pi and IM have separate switches and share a loading mode. Expand a group to adjust individual tools.',
+        explain: 'Pi Mode and Pi-IM keep only core tools resident. Other extension tools load on demand by default; here you can make them resident or disable them separately for Pi (desktop and web) and IM (bots). These settings apply only to these two modes, never to other DSH modes.',
+        syncNote: 'A tool turned off in its plugin shows as off here. Turning it on here also turns on the plugin’s own switch, which makes the tool available in every mode.',
         autoNote: 'the agent decides', manualNote: 'only when you ask', alwaysNote: 'ready every turn',
         findTool: 'Search this source', auto: 'As needed', manual: 'On request', always: 'Always',
-        source: 'Off in source plugin', bothOff: 'Disabled', session: 'Unavailable in this session', unreadable: 'Source settings unavailable',
+        pluginOff: 'Plugin disabled', unreadable: 'Plugin settings unavailable', offHint: 'Off for both Pi and IM; not loaded',
+        sourceOffHint: 'Off in its plugin; turning it on here also turns it on there', teamNote: 'Turn on “Use agent team” in the session’s model menu', imOnly: 'Pi-IM only',
         autoHelp: 'Load as needed', manualHelp: 'Load only if the user explicitly asks this turn', alwaysHelp: 'Available from the start',
-        official: 'Official', experimental: 'Experimental', other: 'Other plugins', inactive: 'Inactive', empty: 'No tools available from this source.', noResults: 'No matching tools.',
+        official: 'Official', experimental: 'Experimental', other: 'Other plugins', empty: 'No tools available from this source.', noResults: 'No matching tools.',
         schedule: 'Schedules', agents: 'Subagents', team: 'Team tasks', computer: 'Computer use', goal: 'Goals',
         resources: 'MCP resources', worktree: 'Worktrees', sessions: 'Session search', terminal: 'Terminal', userTerminal: 'User terminal',
         some: 'Some', mixed: 'Mixed', enable: 'Enable', disable: 'Disable',
@@ -55,6 +60,7 @@ window.__ModuleLoader__.load({
         off: 'Turn off',
         done: 'Got it',
         error: 'Could not save setting. Please try again.',
+        sourceError: 'Could not turn it on in its plugin. Enable it in that plugin’s settings.',
         unavailable: 'Settings are temporarily unavailable.',
         globalOff: 'Disabled by DSH telemetry setting.',
       },
@@ -117,12 +123,48 @@ window.__ModuleLoader__.load({
       return /[\u3400-\u9fff]/.test(chinese) ? chinese : '扩展工具'
     }
 
-    const usable = row => !row.inactive && !row.blocked
+    // A channel is on when its plugin provides the tool and Pi does not mask it.
+    // A tool its plugin switched off stays editable when Pi knows how to switch it back on.
+    const editable = row => !row.blocked || (row.blocked === 'source' && Boolean(row.fix))
+    // IM channel tools never apply to Pi mode, so their Pi switch stays off.
+    const channelOn = (row, key) => !row.blocked && !row[key] && !(key === 'deny' && row.imOnly)
     function controlState(members) {
-      const available = members.filter(usable)
-      const active = available.filter(r => !r.deny || !r.imDeny)
-      const reason = !available.length ? members[0].blocked || 'inactive' : !active.length ? 'bothOff' : null
-      return { available, active, reason, policy: active.length ? commonValue(active, 'policy') : null }
+      const available = members.filter(editable)
+      const active = available.filter(r => channelOn(r, 'deny') || channelOn(r, 'imDeny'))
+      const reason = available.length ? null : members[0].blocked === 'unreadable' ? 'unreadable' : 'pluginOff'
+      return { available, active, reason, policy: available.length ? commonValue(active.length ? active : available, 'policy') : null }
+    }
+
+    // Enabling a channel for a tool switched off at its plugin: turn the plugin
+    // switch on and keep the other channel off, as the panel showed it.
+    function enableChanges(rows, key) {
+      const other = key === 'deny' ? 'imDeny' : 'deny'
+      const live = rows.filter(r => !r.blocked), restored = rows.filter(r => r.blocked)
+      const target = list => list.length === 1 ? { name: list[0].name } : { names: list.map(r => r.name) }
+      return [
+        live.length && { change: { ...target(live), [key]: false } },
+        restored.length && { change: { ...target(restored), [key]: false, [other]: true, source: true },
+          subscriptions: restored.filter(r => r.fix?.kind === 'subscriptions').map(r => r.fix) },
+      ].filter(Boolean)
+    }
+
+    // dsh-plugin-subscriptions keeps tool switches in its own store. Use its RPC
+    // (read, then write the full preferences back) instead of editing the file.
+    async function enableSubscriptionTool(rpc, { tool, providers }) {
+      if (!rpc?.call) throw new Error('RPC unavailable')
+      let done = false
+      for (const provider of providers) {
+        try {
+          const read = await rpc.call('/api', 'subscriptions-auth.providerSettings', { provider })
+          if (!read?.ok) continue
+          const settings = read.value?.settings ?? {}
+          if (settings.tools?.[tool] !== false) { done = true; continue }
+          const saved = await rpc.call('/api', 'subscriptions-auth.setProviderSettings',
+            { provider, settings: { ...settings, tools: { ...settings.tools, [tool]: true } } })
+          if (saved?.ok) done = true
+        } catch { /* Try the next provider. */ }
+      }
+      if (!done) throw new Error('Subscription tool not enabled')
     }
 
     const loadingModes = ['auto', 'manual', 'always']
@@ -141,7 +183,8 @@ window.__ModuleLoader__.load({
     const familyOf = new Map(Object.entries(families).flatMap(([key, names]) => names.map(name => [name, key])))
 
     function sourcesFor(rows) {
-      const sources = new Map([['official', []], ['experimental', []]])
+      // Official is always present; other tabs appear only when they have tools.
+      const sources = new Map([['official', []]])
       for (const row of rows) {
         if (!sources.has(row.group)) sources.set(row.group, [])
         sources.get(row.group).push(row)
@@ -166,12 +209,12 @@ window.__ModuleLoader__.load({
       return rows.every(row => row[key] === first) ? first : 'mixed'
     }
 
-    function pendingRows(rows, changes) {
-      if (!changes.length) return rows
+    function pendingRows(rows, pending) {
+      if (!pending.length) return rows
       return rows.map(row => {
         let view = row
-        for (const { names, name, ...patch } of changes) {
-          if (name === row.name || names?.includes(row.name)) view = { ...view, ...patch }
+        for (const { change: { names, name, source, ...patch } } of pending) {
+          if (name === row.name || names?.includes(row.name)) view = { ...view, ...patch, ...(source && { blocked: undefined, fix: undefined }) }
         }
         return view
       })
@@ -208,6 +251,7 @@ window.__ModuleLoader__.load({
 .yxpi-tools .yxpi-help{display:flex;flex-wrap:wrap;gap:2px 18px}
 .yxpi-help strong{color:var(--dsw-alias-label-primary,inherit);font-weight:550;margin-inline-end:5px}
 .yxpi-note{display:grid;gap:3px}
+.yxpi-note-line{flex-basis:100%;font-weight:400}
 .yxpi-setting{margin-block-start:2px}
 @container (max-width:640px){.yxpi-grid{grid-template-columns:minmax(0,1fr) 55px 55px;gap:7px;padding:9px 10px}.yxpi-modes,.yxpi-reason{grid-column:1/-1;grid-row:2}.yxpi-columns{padding-block:0}.yxpi-columns span:nth-child(2){display:none}.yxpi-child .yxpi-name{padding-inline-start:8px}.yxpi-sources{gap:13px}}
 .yxpi-section{display:flex;flex-direction:column;gap:10px}
@@ -226,7 +270,7 @@ window.__ModuleLoader__.load({
 .yxpi-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
 `
 
-    function createController({ fetchImpl = fetch, signal } = {}) {
+    function createController({ fetchImpl = fetch, signal, rpc } = {}) {
       let state = {
         data: null,
         pendingTools: [],
@@ -302,11 +346,15 @@ window.__ModuleLoader__.load({
           try {
             while (!isAborted()) {
               if (state.pendingTools.length) {
+                const { change, subscriptions = [] } = state.pendingTools[0]
+                let step = 'source'
                 try {
-                  const data = await callApi({ tool: state.pendingTools[0] })
+                  for (const fix of subscriptions) await enableSubscriptionTool(rpc, fix)
+                  step = 'save'
+                  const data = await callApi({ tool: change })
                   update({ data, pendingTools: state.pendingTools.slice(1) })
                 } catch {
-                  update({ pendingTools: state.pendingTools.slice(1), toolError: true })
+                  update({ pendingTools: state.pendingTools.slice(1), toolError: step === 'source' ? 'source' : true })
                 }
                 continue
               }
@@ -467,10 +515,10 @@ window.__ModuleLoader__.load({
         dismissNotice,
         turnOffFromNotice,
         autoHideNotice,
-        setPolicy(tool) {
-          if (!state.data?.editable) return
+        setPolicy(...items) {
+          if (!state.data?.editable || !items.length) return
           mutationEpoch++
-          update({ pendingTools: [...state.pendingTools, tool], toolError: false })
+          update({ pendingTools: [...state.pendingTools, ...items], toolError: false })
           return flush()
         },
         toggleCodeMode,
@@ -481,9 +529,9 @@ window.__ModuleLoader__.load({
     return {
       // Exposed pure helpers permit regression tests without a browser DOM.
       createController,
-      sourcesFor, toolGroups, commonValue, pendingRows, translatedName, controlState,
+      sourcesFor, toolGroups, commonValue, pendingRows, translatedName, controlState, enableChanges,
       text,
-      inject: ['slots', 'locale'],
+      inject: ['slots', 'locale', 'connection'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(namespace, text))
         ctx.effect(() => {
@@ -495,7 +543,7 @@ window.__ModuleLoader__.load({
         })
 
         const lifecycle = new AbortController()
-        const controller = createController({ signal: lifecycle.signal })
+        const controller = createController({ signal: lifecycle.signal, rpc: ctx.get('connection')?.rpc })
         function useSettings() {
           const value = React.useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
           React.useEffect(() => { void controller.load() }, [])
@@ -536,30 +584,33 @@ window.__ModuleLoader__.load({
           }
           function controls(members, title) {
             const { available, active, reason, policy } = controlState(members)
-            const change = (rows, patch) => {
-              const target = rows.length === 1 ? { name: rows[0].name } : { names: rows.map(r => r.name) }
-              controller.setPolicy({ ...target, ...patch })
-            }
+            const target = rows => rows.length === 1 ? { name: rows[0].name } : { names: rows.map(r => r.name) }
             function channel(key, name) {
-              const mask = available.length ? commonValue(available, key) : true
-              const mixed = mask === 'mixed'
-              const hint = !available.length ? t(reason) : mixed ? t('someHelp') : t(mask ? 'enable' : 'disable')
+              const pool = key === 'deny' ? available.filter(r => !r.imOnly) : available
+              const states = pool.map(r => channelOn(r, key))
+              const mixed = states.some(Boolean) && !states.every(Boolean)
+              const checked = states.some(Boolean)
+              const restoring = !checked && pool.some(r => r.blocked)
+              const hint = reason ? t(reason) : !pool.length ? t('imOnly') : mixed ? t('someHelp') : restoring ? t('sourceOffHint') : t(checked ? 'disable' : 'enable')
               return h('div', { key, className: 'yxpi-channel' },
                 h(Switch, {
                   label: title + ' · ' + name + (mixed ? ' · ' + t('some') : ''),
-                  checked: mask !== true, disabled: !data.editable || !available.length,
+                  checked, disabled: !data.editable || !pool.length,
                   title: name + ' · ' + hint,
-                  onChange: enabled => change(available, { [key]: !enabled }),
+                  onChange: enabled => enabled ? controller.setPolicy(...enableChanges(pool, key))
+                    : controller.setPolicy({ change: { ...target(pool), [key]: true } }),
                 }),
                 mixed && h('span', { className: 'yxpi-desc' }, t('some')))
             }
+            const idle = !active.length
             return [
               reason ? h('span', { key: 'mode', className: 'yxpi-reason yxpi-desc' }, t(reason)) :
-                h('div', { key: 'mode', role: 'group', className: 'yxpi-modes', 'aria-label': title + ' · ' + t('loadMode') },
+                h('div', { key: 'mode', role: 'group', className: 'yxpi-modes', 'aria-label': title + ' · ' + t('loadMode'),
+                  title: idle ? t('offHint') : undefined },
                   loadingModes.map(mode => h(Button, {
-                    key: mode, size: 'sm', variant: policy === mode ? 'primary' : 'ghost', disabled: !data.editable,
-                    'aria-pressed': policy === mode, title: t(mode + 'Help'),
-                    onClick: () => { if (mode !== policy) change(active, { policy: mode }) },
+                    key: mode, size: 'sm', variant: policy === mode ? 'primary' : 'ghost', disabled: !data.editable || idle,
+                    'aria-pressed': policy === mode, title: idle ? t('offHint') : t(mode + 'Help'),
+                    onClick: () => { if (mode !== policy) controller.setPolicy({ change: { ...target(active), policy: mode } }) },
                   }, t(mode)))),
               channel('deny', 'Pi'), channel('imDeny', 'IM'),
             ]
@@ -592,7 +643,8 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'yxpi-chevron', 'aria-hidden': true }),
                   h('span', null, title), h('span', { className: 'yxpi-desc' }, english),
                   h('span', { className: 'yxpi-desc' }, members.length + ' ' + t('items')),
-                  mixed && h('span', { className: 'yxpi-tag' }, t('mixed'))),
+                  mixed && h('span', { className: 'yxpi-tag' }, t('mixed')),
+                  family === 'team' && h('span', { className: 'yxpi-desc yxpi-note-line' }, t('teamNote'))),
                 ...controls(members, title)),
               open && members.map(row => single(row, true)))
           }
@@ -605,13 +657,14 @@ window.__ModuleLoader__.load({
                 onChange: event => setQuery(event.target.value) })),
             h('div', { className: 'yxpi-note yxpi-desc' },
               h('span', null, t('explain')),
+              h('span', null, t('syncNote')),
               h('div', { className: 'yxpi-help' }, loadingModes.map(mode =>
                 h('span', { key: mode }, h('strong', null, t(mode)), t(mode + 'Note'))))),
             h('div', { className: 'yxpi-sources', role: 'tablist', 'aria-label': t('sources'), onKeyDown: moveTab },
               sources.map(([key], i) => h('button', { key, id: id + '-' + i, type: 'button', role: 'tab',
                 'aria-controls': id, 'aria-selected': key === current, tabIndex: key === current ? 0 : -1,
                 onClick: () => selectSource(key) }, sourceTitle(key)))),
-            error && h('p', { role: 'alert', className: 'yxpi-error' }, t('error')),
+            error && h('p', { role: 'alert', className: 'yxpi-error' }, t(error === 'source' ? 'sourceError' : 'error')),
             h('div', { className: 'yxpi-card yxpi-list', role: 'tabpanel', id, 'aria-labelledby': id + '-' + tabIndex },
               content.length ? h('div', { className: 'yxpi-grid yxpi-columns', 'aria-hidden': true },
                 h('span', null, t('tools')), h('span', null, t('loadMode')), h('span', null, 'Pi'), h('span', null, 'IM')) : null,

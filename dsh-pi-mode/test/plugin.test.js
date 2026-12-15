@@ -176,7 +176,7 @@ test('结果交付与 GUI 分别登记变量，IM 不注入桌面 GUI', () => {
 
 test('组合补丁保持通用默认值，不带 IM 定制名单', () => {
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-  // 所有 deny / imDeny 都是空名单（个人名单只写在用户 profile 里）
+  // 所有 deny / imDeny 都是空名单（个人名单只写在用户 profile 里；IM 渠道工具按渠道由 tool-policy.js 处理）
   for (const line of patch.split(/\r?\n/).filter(line => /^\s+(deny|imDeny):/.test(line))) assert.match(line, /: \[\]$/)
   // Windows checkouts may use CRLF line endings.
   assert.match(patch, /- id: pi-mode-settings\r?\n\s+name: 'dsh-pi-mode\/settings\.js'\r?\n\s+config:\r?\n\s+deny: \[\]\r?\n\s+imDeny: \[\]/)
@@ -318,7 +318,7 @@ test('两个模式共用官方按需 Office 工具，不复制工具、技能或
   assert.doesNotMatch(prefix, /(?:office|document)_(?:render|convert|recalculate)|LibreOffice/)
   assert.doesNotMatch(patch, /name: '@deepseek-ai\/dsh-(?:office-kit|skill-office)'/)
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.equal(manifest.engines.dsh, '>=0.2.2-rc.2')
+  assert.equal(manifest.engines.dsh, '>=0.3.0-rc.2')
   for (const [name, minimum] of [['office', '0.2.2-rc.2'], ['document', '0.2.3-alpha.3']]) {
     const peer = '@deepseek-ai/dsh-tool-' + name
     assert.equal(manifest.peerDependencies[peer], '>=' + minimum)
@@ -512,6 +512,7 @@ test('提示词按主题排序，整份展开后严格隔离平台命令', () =>
       .replace('{{shell_rules}}', shellRules(platform))
       .replace('{{shell_tool}}', shellTool(platform))
       .replace('{{file_rules}}', FILE_RULES)
+      .replace('{{tool_search_rules}}', '').replace('{{tool_guidance}}', '')
       .replace('{{codemode_rules}}', '')
       .replace('{{computer_use_rules}}', '')
       .replace('{{channel_rules}}', '').replace('{{dsh_rules}}', dshRules(platform)).replace('{{gui_rules}}', '')

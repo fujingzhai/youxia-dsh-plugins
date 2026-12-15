@@ -120,16 +120,13 @@ export function createGate(settings) {
 }
 
 export function installSearch(ctx, { gate, inventory, available, defineTool, scopeOf, channelInfo, pin, settings }) {
-  registerReader(ctx, (agents, add, observe) => {
+  registerReader(ctx, (agents, add) => {
     const mode = channelInfo()?.mode
     if (!mode) return
     for (const def of inventory(scopeOf(ctx))) add(def)
     const presets = ctx.get('agentPresets')
     for (const agent of agents) {
-      if (presets?.composedPreset(agent.ctx) !== mode) continue
-      const defs = inventory(agent)
-      observe(mode, defs)
-      for (const def of defs) add(def)
+      if (presets?.composedPreset(agent.ctx) === mode) inventory(agent).forEach(add)
     }
   })
   ctx.on('agent/inbox/claimed', event => gate.claim(event))
@@ -156,6 +153,8 @@ export function installSearch(ctx, { gate, inventory, available, defineTool, sco
     if (toolStep && toolStep.agent === scope) {
       const defs = [...toolStep.declarations, ...(pin(toolStep)?.defs ?? [])]
       const sections = new Set(), loaders = new Map(), guidance = new Map()
+      // IM host guidance renders empty outside its own sessions, so both presets keep it.
+      sections.add('tool:im').add('im:dispatcher')
       for (const { name, guidance: guide } of defs) {
         if (name === 'workflow') sections.add('tool:workflow')
         if (name.startsWith('team_task_')) sections.add('team:policy')

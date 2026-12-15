@@ -27,6 +27,7 @@ function loadClientModule() {
   const React = { createElement() { return null } }
   return loaded.factory(name => {
     if (name === 'react') return React
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Switch() {}, Button() {} }
     throw new Error('Unexpected require: ' + name)
   })
 }
@@ -188,6 +189,10 @@ test('设置接口兼容 0.2.2 与 0.2.3 认证，支持 Code Mode 开关并保�
 
     // 不再通过插件页接口修改 progressReminder，也不允许把 usageNoticeSeen 重置为 false 或传入非法 codeMode。
     for (const invalidBody of [
+      { tool: { name: '__proto__', policy: 'always' } },
+      { tool: { mode: 'all', name: 'any', policy: 'deny' } },
+      { tool: { mode: 'pi', name: 'codemode', policy: 'deny' } },
+      { tool: { mode: 'pi-im', name: 'schedule_list', policy: 'allow' } },
       { progressReminder: false },
       { usageNoticeSeen: false },
       { codeMode: 'only' },
@@ -212,6 +217,18 @@ test('设置接口兼容 0.2.2 与 0.2.3 认证，支持 Code Mode 开关并保�
     assert.deepEqual(offRes.json(), { codeMode: true, codeModeMode: 'on', shareUsage: false, showNotice: false, editable: true, globalOff: false })
     assert.equal(currentConfig.shareUsage, false)
     assert.equal(currentConfig.usageNoticeSeen, true)
+
+    const a = mockRes(), b = mockRes()
+    await Promise.all([
+      handler(mockReq('PATCH', { tool: { name: 'schedule_list', policy: 'always' } }, patchHeaders), a, owner),
+      handler(mockReq('PATCH', { tool: { name: 'schedule_list', imDeny: true } }, patchHeaders), b, owner),
+    ])
+    assert.equal(a.status, 200)
+    assert.equal(b.status, 200)
+    assert.deepEqual(currentConfig.toolPolicy, { schedule_list: 'always' })
+    assert.deepEqual(currentConfig.imDeny, ['schedule_list'])
+    assert.deepEqual(currentConfig.deny, [])
+    assert.equal(currentConfig.shareUsage, false)
 
     // 已经标记看过后，重复的 usageNoticeSeen 确认不再重复写盘。
     const callsBefore = editCalls
@@ -399,4 +416,127 @@ test('客户端文案明确插件归属与隐私边界，Code Mode 与统计开�
   assert.equal(await ctrl3.turnOffFromNotice(), true)
   assert.equal(ctrl3.getSnapshot().noticeOpen, false)
   assert.equal(ctrl3.getSnapshot().data.shareUsage, false)
+})
+
+test('横向来源依次为官方、实验性和插件。按用途合并任务，同源的不同插件工具保持独立', () => {
+  const { sourcesFor, toolGroups, commonValue } = loadClientModule()
+  const rows = ['schedule_list', 'schedule_view', 'schedule_create', 'schedule_edit', 'todo_write',
+    'subagent', 'subagent_fork', 'list_agents', 'team_task_get', 'team_task_create', 'workflow']
+    .map(name => ({ name, group: 'official', policy: 'auto', deny: false, imDeny: false }))
+  const all = sourcesFor([...rows, { group: 'zz', name: 'query' }, { group: 'abc', name: 'add' },
+    { group: 'abc', name: 'remove' }, { group: 'experimental', name: 'enter_worktree' }])
+  assert.deepEqual(Array.from(all, x => x[0]), ['official', 'experimental', 'abc', 'zz'])
+  const groups = toolGroups('official', all[0][1])
+  assert.deepEqual(Array.from(groups, g => g.members.length), [4, 1, 3, 2, 1])
+  assert.equal(toolGroups('abc', all[2][1]).length, 2)
+  const schedule = groups[0].members
+  assert.equal(commonValue(schedule, 'policy'), 'auto')
+  rows[0].deny = true
+  rows[1].policy = 'manual'
+  assert.equal(commonValue(schedule, 'deny'), 'mixed')
+  assert.equal(commonValue(schedule, 'imDeny'), false)
+  assert.equal(commonValue(schedule, 'policy'), 'mixed')
+  assert.deepEqual(Array.from(sourcesFor([]), x => x[0]), ['official'])
+})
+
+test('连续操作同组和单项，界面立即显示后一次选择并依次保存，失败只撤回对应一项', async () => {
+  const { createController, pendingRows } = loadClientModule()
+  const rows = ['schedule_list', 'schedule_edit'].map(name => ({ name, policy: 'auto', deny: false, imDeny: false }))
+  const waiting = []
+  const controller = createController({ fetchImpl: async (_url, options) => {
+    if (options.body) return new Promise(resolve => waiting.push({ resolve, body: JSON.parse(options.body) }))
+    return { ok: true, json: async () => ({ editable: true, tools: rows }) }
+  } })
+  await controller.load()
+  const view = () => {
+    const state = controller.getSnapshot()
+    return pendingRows(state.data.tools, state.pendingTools)
+  }
+  const both = { names: rows.map(r => r.name), deny: true }
+  const save = controller.setPolicy({ change: both })
+  controller.setPolicy({ change: { name: 'schedule_list', deny: false } })
+  controller.setPolicy({ change: { name: 'schedule_edit', imDeny: true } })
+  assert.deepEqual(waiting[0].body.tool, both)
+  assert.deepEqual(view().map(r => r.deny), [false, true])
+  assert.equal(view()[1].imDeny, true)
+  const set = rows.map(r => ({ ...r, deny: true }))
+  waiting.shift().resolve({ ok: true, json: async () => ({ editable: true, tools: set }) })
+  await setImmediate()
+  assert.equal(view()[0].deny, false)
+  waiting.shift().resolve({ ok: false })
+  await setImmediate()
+  assert.equal(view()[0].deny, true)
+  assert.equal(view()[1].imDeny, true)
+  waiting.shift().resolve({ ok: true, json: async () => ({ editable: true, tools: [set[0], { ...set[1], imDeny: true }] }) })
+  await save
+  assert.equal(controller.getSnapshot().pendingTools.length, 0)
+  assert.equal(controller.getSnapshot().toolError, true)
+})
+
+test('订阅插件的工具先经它自己的 RPC 打开，成功后才保存 Pi 的渠道设置', async () => {
+  const { createController } = loadClientModule()
+  const calls = []
+  const stored = { codex: { displayName: 'GPT', tools: { image_generate: false, web_search: false } } }
+  let reject = false
+  const rpc = { async call(channel, method, payload) {
+    calls.push([method, payload.provider])
+    assert.equal(channel, '/api')
+    if (reject || !stored[payload.provider]) return { ok: false, error: { message: 'not configured' } }
+    if (method.endsWith('.providerSettings')) return { ok: true, value: { settings: structuredClone(stored[payload.provider]) } }
+    stored[payload.provider] = payload.settings
+    return { ok: true, value: { ok: true } }
+  } }
+  const patches = []
+  const controller = createController({ rpc, fetchImpl: async (_url, options) => {
+    if (options.body) patches.push(JSON.parse(options.body).tool)
+    return { ok: true, json: async () => ({ editable: true, tools: [] }) }
+  } })
+  await controller.load()
+  const fix = { kind: 'subscriptions', tool: 'image_generate', providers: ['codex', 'grok'] }
+  const change = { name: 'image_generate', deny: false, imDeny: true, source: true }
+  await controller.setPolicy({ change, subscriptions: [fix] })
+  assert.deepEqual(JSON.parse(JSON.stringify(stored.codex)), { displayName: 'GPT', tools: { image_generate: true, web_search: false } })
+  assert.deepEqual(calls.map(c => c.join(':')), ['subscriptions-auth.providerSettings:codex',
+    'subscriptions-auth.setProviderSettings:codex', 'subscriptions-auth.providerSettings:grok'])
+  assert.deepEqual(patches, [change])
+  assert.equal(controller.getSnapshot().toolError, false)
+  reject = true
+  await controller.setPolicy({ change, subscriptions: [fix] })
+  assert.equal(patches.length, 1)
+  assert.equal(controller.getSnapshot().toolError, 'source')
+})
+
+test('工具与设置都使用官方组件，开关同步来源插件，两个渠道都关时只置灰加载方式', () => {
+  const { controlState, enableChanges, translatedName, text } = loadClientModule()
+  const plain = value => JSON.parse(JSON.stringify(value))
+  const on = { name: 'schedule_list', policy: 'auto', deny: false, imDeny: true }
+  const off = { name: 'schedule_edit', policy: 'always', deny: true, imDeny: true }
+  const sourceOff = { name: 'ImageGen', policy: 'manual', blocked: 'source', fix: { kind: 'config' }, deny: false, imDeny: false }
+  const pluginOff = { name: 'archive_read', policy: 'auto', blocked: 'source', deny: false, imDeny: false }
+  const state = controlState([on, off, sourceOff, pluginOff])
+  assert.equal(state.policy, 'auto')
+  assert.deepEqual(state.available, [on, off, sourceOff])
+  assert.deepEqual(state.active, [on])
+  // 两个渠道都关（含来源插件里关掉的）仍可直接打开，只是加载方式没有作用对象
+  assert.deepEqual(plain([controlState([off]).reason, controlState([off]).active, controlState([off]).policy]), [null, [], 'always'])
+  assert.deepEqual([controlState([sourceOff]).reason, controlState([sourceOff]).active.length], [null, 0])
+  assert.equal(controlState([pluginOff]).reason, 'pluginOff')
+  assert.equal(controlState([{ name: 'x_search', blocked: 'unreadable' }]).reason, 'unreadable')
+  // 打开 Pi：来源开着的只解除 Pi 禁用；来源关着的连同插件开关一起打开，并保持 IM 仍为关
+  const subscription = { name: 'x_search', blocked: 'source', fix: { kind: 'subscriptions', tool: 'x_search', providers: ['grok'] }, deny: false, imDeny: false }
+  assert.deepEqual(plain(enableChanges([off, sourceOff, subscription], 'deny')), [
+    { change: { name: 'schedule_edit', deny: false } },
+    { change: { names: ['ImageGen', 'x_search'], deny: false, imDeny: true, source: true }, subscriptions: [subscription.fix] },
+  ])
+  assert.deepEqual(plain(enableChanges([sourceOff], 'imDeny')), [{ change: { name: 'ImageGen', imDeny: false, deny: true, source: true }, subscriptions: [] }])
+  for (const key of ['source', 'bothOff', 'session', 'inactive']) assert(!Object.hasOwn(text.zh, key), key)
+  assert.equal(text.zh.auto, '自主加载')
+  assert.match(text.zh.explain, /延迟加载/)
+  assert.match(text.zh.explain, /不影响 DSH 其他模式/)
+  assert.equal(translatedName({ name: 'dsh_subscriptions_x_search' }), '搜索 X')
+  assert.equal(translatedName({ name: 'mcp__books__search_papers' }), '搜索论文')
+  assert.equal(translatedName({ name: 'vendor_name', description: '读取条目。说明' }), '读取条目')
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.equal((source.match(/h\(Switch,/g) ?? []).length, 3)
+  assert(!source.includes('yxpi-toggle'))
 })

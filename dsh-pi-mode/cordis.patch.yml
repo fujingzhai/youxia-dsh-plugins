@@ -187,6 +187,7 @@
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
           # channel 行：分别提供结果交付与桌面 GUI 规矩，并只挡点名的全局工具（个人名单取 pi-mode-settings 的 deny）
+          # IM 渠道工具（dsh_im_*、官方 im_*）只在 IM 会话里有用，Pi 模式一律不提供（见 tool-policy.js 的 imOnlyTool）。
           - id: channel
             name: 'dsh-pi-mode'
             config:
@@ -214,7 +215,8 @@
             name: 'dsh-pi-mode/usage.js'
             config:
               mode: pi-im
-          # IM 里看不到 present 卡片和本机文件链接，所以不挂 present；个人名单取 pi-mode-settings 的 imDeny。
+          # IM 里看不到 present 卡片和本机文件链接，所以不挂 present，改由 IM 插件的回复与交付工具常驻；个人名单取 pi-mode-settings 的 imDeny。
+          # 规矩里提到的工具本步不存在时（如官方 IM 宿主没有 dsh_im_return_file），index.js 略去那一行。
           # 规矩只写 IM 工具的用法，不在系统提示词里交代"用户在用某个 IM"：渠道由 dsh-im 的「上下文增强」逐条消息附带（见 README）。
           - id: channel
             name: 'dsh-pi-mode'

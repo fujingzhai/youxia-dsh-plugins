@@ -175,6 +175,72 @@ test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔�
       assert.equal(new Set(events.map(e => e.data.subCallId)).size, 2)
       assert(events.every(e => e.data.rootCallId === 'outer-1' && e.data.parentCallId === 'outer-1'))
     })
+    if (modern) await t.test('Tool Search 在 on、off、only 下按步加载，电脑指引随声明出现，脚本无法提前调用', async () => {
+      for (const mode of ['on', 'only', 'off']) {
+        const handle = await root.agents.create({ sessionId: 'pi-loader-' + mode, agentOptions: agent.options,
+          setup: async ctx => {
+            await apply(ctx, { mode, toolSearch: true })
+            ctx.systemPrompt.section({ name: 'pi-complete', order: 1, complete: true,
+              text: 'Pi\n{{tool_search_rules}}{{codemode_rules}}{{tool_guidance}}{{computer_use_rules}}' })
+          } })
+        const target = handle.agent
+        try {
+          const ctx = target.ctx
+          ctx.systemPrompt.section({ name: 'computer-use:dsh-cua', order: 3, text: 'platform instructions' })
+          for (const name of ['cua_run_code', 'subagent', 'schedule_list']) {
+            ctx.tools.register(defineTool({ name, description: name, parameters: {}, output, execute: async () => name }))
+          }
+          const toolStep = ToolStep.capture(ctx.tools, target)
+          const first = await ctx.systemPrompt.assemble({ scope: target, agent: target, toolStep })
+          const before = renderPrompt(first)
+          assert.match(before, /cua_run_code/)
+          assert.match(before, /schedule_list/)
+          assert.doesNotMatch(before, /platform instructions|subagent/)
+          assert(!first.tools.some(d => ['cua_run_code', 'subagent', 'schedule_list'].includes(d.name)))
+          const call = (name, args) => invoke(name, args, undefined, target, { toolStep })
+          assert((await call('tool_search', { query: 'subagent' })).isError)
+          assert.match((await call('tool_search', { query: 'cua_run_code,schedule_list' })).value, /schedule_list/)
+          assert((await call('schedule_list', {})).isError)
+          const code = 'return ALL_TOOLS.filter(t=>["schedule_list","subagent","cua_run_code","tool_search"].includes(t.name)).map(t=>t.name)'
+          if (mode !== 'off') assert.equal((await call('codemode', { code })).value.output, '[]')
+          const after = await assemble(target)
+          assert.match(after.prompt, /platform instructions/)
+          assert(after.names.includes('cua_run_code'))
+          assert.equal(after.names.includes('schedule_list'), mode !== 'only')
+          if (mode !== 'off') assert.equal((await run(code, undefined, target)).value.output, '["schedule_list"]')
+          if (mode !== 'only') assert.equal((await invoke('schedule_list', {}, undefined, target)).value, 'schedule_list')
+        } finally { await handle.dispose() }
+      }
+    })
+    if (modern) await t.test('IM 渠道：Pi-IM 常驻回复与交付工具并保留 IM 宿主指引，Pi 模式不提供任何 IM 工具', async () => {
+      const removals = ['im_reply', 'im_read', 'dsh_im_group_history', 'dsh_im_return_file'].map(name =>
+        root.tools.register(defineTool({ name, description: name, parameters: {}, output, execute: async () => name })))
+      const make = (sessionId, channel) => root.agents.create({ sessionId, agentOptions: agent.options, async setup(ctx) {
+        applyChannel(ctx, { channel, deny: [], rules: '- 交付用 present\n- 回传用 dsh_im_return_file\n- 通用' })
+        await apply(ctx, { toolSearch: true })
+        ctx.systemPrompt.section({ name: 'pi-complete', order: 1, complete: true, text: 'Pi\n{{channel_rules}}\n{{tool_search_rules}}{{tool_guidance}}' })
+        ctx.systemPrompt.section({ name: 'tool:im', order: 80, text: 'IM host guidance' })
+        ctx.systemPrompt.section({ name: 'other-plugin', order: 2, text: 'other instructions' })
+      } })
+      const desktop = await make('pi-channel-desktop', 'desktop'), im = await make('pi-channel-im', 'im')
+      try {
+        const view = async target => {
+          const toolStep = ToolStep.capture(target.ctx.tools, target)
+          const assembly = await target.ctx.systemPrompt.assemble({ scope: target, agent: target, toolStep })
+          return { prompt: renderPrompt(assembly), names: toolStep.declarations.map(d => d.name) }
+        }
+        const pi = await view(desktop.agent), bot = await view(im.agent)
+        assert(!pi.names.some(n => n.startsWith('im_') || n.startsWith('dsh_im_')), pi.names.join())
+        assert.doesNotMatch(pi.prompt, /im_read|im_reply|dsh_im_group_history|dsh_im_return_file|other instructions/)
+        assert.match(pi.prompt, /IM host guidance/)
+        assert(bot.names.includes('im_reply') && bot.names.includes('dsh_im_return_file'), bot.names.join())
+        assert(!bot.names.includes('im_read') && !bot.names.includes('dsh_im_group_history'))
+        assert.match(bot.prompt, /可按需加载：[^\n]*dsh_im_group_history[^\n]*im_read/)
+        assert.match(bot.prompt, /IM host guidance/)
+        assert.match(bot.prompt, /回传用 dsh_im_return_file/)
+        assert.doesNotMatch(bot.prompt, /交付用 present|other instructions/)
+      } finally { await desktop.dispose(); await im.dispose(); removals.forEach(remove => remove()) }
+    })
     await t.test('电脑操作仅在当前作用域同时有工具和官方段落时注入，开关与脚本目录相互独立', async () => {
       for (const mode of ['on', 'only', 'off']) {
         const handle = await root.agents.create({ sessionId: 'pi-cua-' + mode, agentOptions: agent.options,

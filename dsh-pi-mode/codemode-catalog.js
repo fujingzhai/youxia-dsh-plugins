@@ -5,7 +5,9 @@ import { findToolNamed } from '@earendil-works/pi-codemode/names'
 import { modelTool } from './codemode-models.js'
 import { computerUseTools } from './computer-use.js'
 
-const directOnly = new Set(['codemode', 'tool_search', 'run_code', ...computerUseTools, 'ask_user_question', 'present', 'dsh_im_return_file'])
+// Delivery publishes to the user once per tool call; keep it out of scripts.
+const directOnly = new Set(['codemode', 'tool_search', 'run_code', ...computerUseTools, 'ask_user_question', 'present',
+  'dsh_im_return_file', 'im_send', 'im_reply', 'im_send_file'])
 export const isCallable = name => !directOnly.has(name)
 const namespaceID = name => toCodemodeIdentifier(name.replace(/^mcp__/i, '')).toLowerCase()
 

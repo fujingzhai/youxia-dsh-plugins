@@ -164,7 +164,7 @@ export async function apply(ctx, config) {
     const own = info?.deny ?? []
     const deny = own.length ? [...new Set([...own, ...personal])] : personal
     const policy = current?.toolPolicy
-    return { ...(current?.codemode ?? fallback), deny, policy }
+    return { ...(current?.codemode ?? fallback), deny, policy, channel: info?.channel }
   }
   const exposure = installExposure(ctx, { projectToolSchema, ...pipelineModule, scopeOf, defineTool, channelInfo, toolSearch: config?.toolSearch }, settings)
   const pipeline = new pipelineModule.ToolExecutionPipeline(ctx, { get: exposure.lookup })

@@ -5,7 +5,7 @@
  * 2. 登记当前预设作用域对应的渠道信息（channel / mode / personalKey / deny），供共用核心里的 codemode.js 按预设读取
  *    各自的 deny / imDeny 与使用统计模式，避免桌面端与 IM 串线。
  * 3. 全局工具屏蔽：先在继承层处理全局名单。PiRoot 再对当前作用域的全部工具执行按需加载和禁用策略。
- *    名单＝config.deny ＋ 个人名单（pi-mode-settings 的 deny 对应 desktop、imDeny 对应 im）。
+ *    名单＝config.deny ＋ 个人名单（pi-mode-settings 的 deny 对应 desktop、imDeny 对应 im）；IM 渠道工具在 Pi 模式由 PiRoot 按 tool-policy.js 的 imOnlyTool 拒绝。
  *    在预设作用域用 tools.restrict 屏蔽，模型声明与执行使用同一份限制；先用不带作用域的 tools.get 确认是全局注册，
  *    跳过预设工具和暂未注册的名字；注册表或个人设置变化时重算。DSH 0.2.2 起 assemble 监听器不再接收工具列表。
  */
@@ -34,7 +34,13 @@ export function apply(ctx, config) {
   let disposed = false
 
   registerPresetChannel(ctx, { channel, mode, personalKey, deny: own })
-  ctx.systemPrompt.variable('channel_rules', () => rules)
+  // A rule naming a delivery tool this step does not declare (another IM host, or none) is left out.
+  const delivery = ['present', 'dsh_im_return_file']
+  ctx.systemPrompt.variable('channel_rules', ({ toolStep } = {}) => {
+    if (!toolStep?.declarations) return rules
+    const declared = new Set(toolStep.declarations.map(d => d.name))
+    return rules.split('\n').filter(line => delivery.every(name => declared.has(name) || !line.includes(name))).join('\n')
+  })
   ctx.systemPrompt.variable('gui_rules', () => guiRules)
 
   function refresh() {
