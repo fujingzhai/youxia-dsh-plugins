@@ -11,7 +11,7 @@
   "bugs": {
     "url": "https://github.com/fujingzhai/youxia-dsh-plugins/issues"
   },
-  "description": "DSH-Pi 为 Pi 模式与 Pi-IM 提供按名称加载工具的 Tool Search、共用工具设置与分渠道禁用和 Code Mode。",
+  "description": "DSH-Pi：为 DeepSeek Harness 增加 Pi 模式与 Pi-IM，核心工具常驻，扩展工具按需加载，内置 Code Mode。",
   "type": "module",
   "main": "index.js",
   "license": "MIT",

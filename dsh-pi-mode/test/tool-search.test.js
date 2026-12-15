@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { enableTool, sourceCatalog, sourceFilter, watchSources } from '../tool-sources.js'
+import { enableTool, setTool, sourceCatalog, sourceFilter, watchSources } from '../tool-sources.js'
 import { createGate } from '../tool-search.js'
-import { defaultPolicy, editPolicy, enableSources, inventory, policyMap, policyOf, validChange, registerReader } from '../tool-policy.js'
+import { defaultPolicy, editPolicy, setSources, inventory, policyMap, policyOf, validChange, registerReader } from '../tool-policy.js'
 
 const user = (text, kind = 'user') => ({ source: { kind }, content: [{ type: 'text', text }] })
 const stepFor = agent => ({ agent, declarations: [{ name: 'tool_search' }] })
@@ -88,6 +88,12 @@ test('IM 只核对用户正文，引用、代码、历史、非用户来源和�
   gate.directory(toolStep, defs)
   gate.load('subagent', { agent, toolStep }, () => defs, 'Have another agent review this change.')
   assert(gate.visible(agent, defs[0]))
+  // 官方 IM 宿主把每条消息包在 <im-message> 里，标签边界也算句子边界
+  const official = createGate(() => ({})), bot = {}, step = stepFor(bot)
+  official.claim({ agent: bot, turn: 1, message: user('<im-chat key="lark:oc_1"/>\n<im-message seq="12" from="张三" time="14:07">派个子代理审查一下</im-message>') })
+  official.directory(step, defs)
+  official.load('subagent', { agent: bot, toolStep: step }, () => defs, '派个子代理审查一下')
+  assert(official.visible(bot, defs[0]))
 })
 
 test('插件页按来源列出扩展，核心工具不出现在清单，设置接口不接受核心工具修改', () => {
@@ -299,7 +305,7 @@ test('会话里暂未提供的工具（如未开团队模式）照常可设置�
   } finally { unregister() }
 })
 
-test('来源插件里关掉的工具可从 Pi 打开：改写原插件读取的同一个键，插件整体停用时不代为启用', async () => {
+test('来源插件开关双向同步：改写原插件读取的同一个键，插件整体停用时不代为启用', async () => {
   const config = { tools: { a: false, b: { enabled: false }, c: { disabled: true } }, disabledTools: ['d'], enabledTools: ['x', 'd2'] }
   for (const name of ['a', 'b', 'c', 'd2', 'eEnabled']) assert(!enableTool({}, name).tools)
   assert.deepEqual(enableTool(config, 'a').tools.a, true)
@@ -324,9 +330,32 @@ test('来源插件里关掉的工具可从 Pi 打开：改写原插件读取的�
   assert(validChange({ name: 'ImageGen', deny: false, imDeny: true, source: true }))
   for (const bad of [{ name: 'ImageGen', deny: true, source: true }, { name: 'ImageGen', source: true }, { name: 'ImageGen', policy: 'auto', source: true },
     { name: 'ImageGen', deny: false, extra: 1 }]) assert(!validChange(bad))
-  await enableSources(ctx, ['ImageGen', 'archive_read'])
+  await setSources(ctx, ['ImageGen', 'archive_read'], true)
   assert.deepEqual(edits, ['dsh-subscription-qoder'])
   assert.deepEqual(rows[0].options.config, { imageSearchEnabled: false, imageGenEnabled: true, model: 'keep' })
   assert.deepEqual(rows[1].options.config.tools, { archive_read: false })
   assert.deepEqual(editPolicy({ deny: ['y'] }, { name: 'ImageGen', deny: false, imDeny: true, source: true }), { deny: ['y'], imDeny: ['ImageGen'] })
+
+  // 关掉最后一个渠道：插件开关一并关闭，两份名单清掉该工具，之后只看插件自己的开关
+  assert(validChange({ name: 'ImageGen', deny: false, imDeny: false, source: false }))
+  for (const bad of [{ name: 'ImageGen', deny: true, imDeny: false, source: false }, { name: 'ImageGen', deny: false, source: false }]) assert(!validChange(bad))
+  assert.deepEqual(editPolicy({ deny: ['ImageGen', 'y'], imDeny: ['ImageGen'] }, { name: 'ImageGen', deny: false, imDeny: false, source: false }),
+    { deny: ['y'], imDeny: [] })
+  await setSources(ctx, ['ImageGen', 'ImageSearch'], false)
+  assert.deepEqual(rows[0].options.config, { imageSearchEnabled: false, imageGenEnabled: false, model: 'keep' })
+  assert.equal(edits.length, 2)
+  // Qoder 默认不写这两个键：按其默认开启处理，关闭时写入它自己读取的键
+  rows[0].options.config = { model: 'keep' }
+  assert.deepEqual(inventory(ctx, { deny: [], imDeny: [] }).map(r => r.name), [])
+  await setSources({ get: key => key === 'tools' ? { getAll: () => [{ name: 'ImageGen' }] } : ctx.get(key) }, ['ImageGen'], false)
+  assert.deepEqual(rows[0].options.config, { model: 'keep', imageGenEnabled: false })
+  for (const [config, name, on, expected] of [
+    [{ tools: { a: true } }, 'a', false, { tools: { a: false } }],
+    [{ tools: { b: { enabled: true, x: 1 } } }, 'b', false, { tools: { b: { enabled: false, x: 1 } } }],
+    [{ tools: { c: { disabled: false } } }, 'c', false, { tools: { c: { disabled: true } } }],
+    [{ enabledTools: ['d', 'x'] }, 'd', false, { enabledTools: ['x'] }],
+    [{ disabledTools: ['x'] }, 'e', false, { disabledTools: ['x', 'e'] }],
+    [{ fEnabled: true }, 'f', false, { fEnabled: false }],
+    [{}, 'g', false, {}],
+  ]) assert.deepEqual(setTool(config, name, on), expected, name)
 })

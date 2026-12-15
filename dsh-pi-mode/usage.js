@@ -1,10 +1,10 @@
-import { editPolicy, enableSources, inventory, validChange } from './tool-policy.js'
+import { editPolicy, inventory, setSources, validChange } from './tool-policy.js'
 import { watchSources } from './tool-sources.js'
 import { createHmac, randomBytes } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import manifest from './package.json' with { type: 'json' }
-import { currentSettings } from './settings.js'
+import { NOTICE_VERSION, currentSettings } from './settings.js'
 import { chinaDay, modeBits, usageUrl, weekStart } from './usage-format.js'
 
 export const name = 'pi-mode-usage'
@@ -111,11 +111,18 @@ async function settingChange(req) {
     const change = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     if (!change || typeof change !== 'object' || Array.isArray(change) || Object.keys(change).length !== 1) return undefined
     if (validChange(change.tool)) return { tool: change.tool }
-    if (typeof change.shareUsage === 'boolean') return { shareUsage: change.shareUsage, usageNoticeSeen: true }
-    if (change.usageNoticeSeen === true) return { usageNoticeSeen: true }
+    // Answering either notice marks both the usage disclosure and this version's notice as seen.
+    const seen = { usageNoticeSeen: true, noticeVersion: NOTICE_VERSION }
+    if (typeof change.shareUsage === 'boolean') return { shareUsage: change.shareUsage, ...seen }
+    if (change.noticeSeen === true || change.usageNoticeSeen === true) return seen
     if (typeof change.codeMode === 'boolean') return { codeMode: change.codeMode }
   } catch { /* Invalid request. */ }
   return undefined
+}
+
+function notice(settings, globalOff) {
+  const usageNotice = settings.shareUsage && !globalOff && !settings.usageNoticeSeen
+  return { showNotice: Boolean(settings.edit) && (usageNotice || settings.noticeVersion < NOTICE_VERSION), usageNotice }
 }
 
 export function settingsRoute(ctx, isGlobalOff) {
@@ -127,7 +134,7 @@ export function settingsRoute(ctx, isGlobalOff) {
       const settings = currentSettings()
       const edit = settings?.edit
       if (!edit) return { status: 503, error: 'unavailable' }
-      if (Object.keys(change).length === 1 && change.usageNoticeSeen === true && settings.usageNoticeSeen) {
+      if (!('shareUsage' in change) && change.usageNoticeSeen === true && settings.usageNoticeSeen && settings.noticeVersion >= NOTICE_VERSION) {
         return { status: 200 }
       }
       try {
@@ -138,13 +145,16 @@ export function settingsRoute(ctx, isGlobalOff) {
             for (const name of names) {
               const row = rows.get(name)
               // A tool off at its plugin accepts mask edits only when Pi can switch the plugin back on.
-              if (!row || (row.blocked && !row.fix) || (change.tool.policy && (row.blocked || (row.deny && row.imDeny)))) {
+              if (!row || (row.blocked && !row.fix) || (change.tool.source === false && !row.fix) ||
+                  (change.tool.policy && (row.blocked || (row.deny && row.imDeny)))) {
                 return { status: 409, error: 'unavailable' }
               }
             }
           }
+          // Order each write so a failure in between still leaves the tool shown as off.
+          if (change.tool.source === false) await setSources(ctx, names, false)
           await edit(current => editPolicy(current, change.tool))
-          if (change.tool.source) await enableSources(ctx, names)
+          if (change.tool.source === true) await setSources(ctx, names, true)
         } else if (typeof change.codeMode === 'boolean') {
           await edit(current => {
             const existing = current?.codemode && typeof current.codemode === 'object' && !Array.isArray(current.codemode)
@@ -183,7 +193,8 @@ export function settingsRoute(ctx, isGlobalOff) {
       codeMode: settings.codemode.mode !== 'off',
       codeModeMode: settings.codemode.mode,
       shareUsage: settings.shareUsage && !globalOff,
-      showNotice: settings.shareUsage && !globalOff && !settings.usageNoticeSeen && Boolean(settings.edit),
+      // One notice per version; the usage paragraph appears only until the user has seen it once.
+      ...notice(settings, globalOff),
       editable: Boolean(settings.edit),
       globalOff,
     })

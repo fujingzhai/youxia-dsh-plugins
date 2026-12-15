@@ -124,44 +124,54 @@ function subscriptionFlags(home) {
 
 // Restrict recognition to tool-specific booleans and explicit lists in the
 // owning plugin. Missing keys do not mean that a tool is disabled. Each site can
-// also turn its own flag on, so enabling from Pi edits the same key the plugin reads.
-function flagSite(config, name) {
+// also switch its own flag, so Pi edits the same key the plugin reads.
+// fallback: a known key of a plugin that defaults to on and omits the key.
+function flagSite(config, name, fallback) {
   for (const key of ['tools', 'toolSettings']) {
     const table = config[key]
     if (!table || typeof table !== 'object' || Array.isArray(table) || !Object.hasOwn(table, name)) continue
     const value = table[name]
     const put = next => ({ ...config, [key]: { ...table, [name]: next } })
-    if (typeof value === 'boolean') return { value, enable: () => put(true) }
-    if (typeof value?.enabled === 'boolean') return { value: value.enabled, enable: () => put({ ...value, enabled: true }) }
-    if (typeof value?.disabled === 'boolean') return { value: !value.disabled, enable: () => put({ ...value, disabled: false }) }
+    if (typeof value === 'boolean') return { value, set: on => put(on) }
+    if (typeof value?.enabled === 'boolean') return { value: value.enabled, set: on => put({ ...value, enabled: on }) }
+    if (typeof value?.disabled === 'boolean') return { value: !value.disabled, set: on => put({ ...value, disabled: !on }) }
   }
-  if (Array.isArray(config.disabledTools) && config.disabledTools.includes(name)) {
-    return { value: false, enable: () => ({ ...config, disabledTools: config.disabledTools.filter(item => item !== name) }) }
+  const denied = Array.isArray(config.disabledTools) ? config.disabledTools : undefined
+  if (denied?.includes(name)) {
+    return { value: false, set: on => on ? { ...config, disabledTools: denied.filter(item => item !== name) } : config }
   }
   if (Array.isArray(config.enabledTools) && config.enabledTools.every(item => typeof item === 'string')) {
-    return { value: config.enabledTools.includes(name), enable: () => ({ ...config, enabledTools: [...config.enabledTools, name] }) }
+    const list = config.enabledTools, value = list.includes(name)
+    return { value, set: on => on === value ? config : { ...config, enabledTools: on ? [...list, name] : list.filter(item => item !== name) } }
   }
   const camel = name.replace(/[-_]([a-z])/g, (_, c) => c.toUpperCase())
   const lower = camel.charAt(0).toLowerCase() + camel.slice(1)
   for (const key of [name + 'Enabled', lower + 'Enabled', 'enable' + camel.charAt(0).toUpperCase() + camel.slice(1)]) {
-    if (typeof config[key] === 'boolean') return { value: config[key], enable: () => ({ ...config, [key]: true }) }
+    if (typeof config[key] === 'boolean') return { value: config[key], set: on => ({ ...config, [key]: on }) }
   }
+  // A deny list without this tool: the tool is on, and the list can turn it off.
+  if (denied) return { value: true, set: on => on ? config : { ...config, disabledTools: [...denied, name] } }
+  if (fallback) return { value: true, set: on => ({ ...config, [fallback]: on }) }
 }
 
 function toolFlag(config, name) {
   return flagSite(config, name)?.value
 }
 
-// Flip every site that still reports false. A removed denial can expose an allow-list.
-export function enableTool(config, name) {
+// Switch every site that still disagrees. A removed denial can expose an allow-list.
+export function setTool(config, name, on, fallback) {
   let next = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
   for (let i = 0; i < 4; i++) {
-    const site = flagSite(next, name)
-    if (!site || site.value) return next
-    next = site.enable()
+    const site = flagSite(next, name, fallback)
+    if (!site || site.value === on) return next
+    next = site.set(on)
   }
   return next
 }
+export const enableTool = (config, name, fallback) => setTool(config, name, true, fallback)
+
+// Qoder writes these keys only after its own settings page changes them.
+const defaultKeys = new Map([['ImageGen', 'imageGenEnabled'], ['ImageSearch', 'imageSearchEnabled']])
 
 export function sourceCatalog(ctx, readFlags = subscriptionFlags) {
   const entries = ctx.get?.('configEditor')?.entries?.() ?? []
@@ -197,17 +207,19 @@ export function sourceCatalog(ctx, readFlags = subscriptionFlags) {
     const row = options.get(group)
     const entry = row?.options
     const config = entry?.config ?? {}
-    let enabled = toolFlag(config, name)
-    // fix: how Pi can turn the source back on. A disabled plugin is left to the plugin page.
-    let blocked, fix = enabled === false ? { kind: 'config', row } : undefined
+    const fallback = group === 'dsh-subscription-qoder' ? defaultKeys.get(name) : undefined
+    const site = flagSite(config, name, fallback)
+    let enabled = site?.value
+    // fix: how Pi can switch the tool in its own plugin. A disabled plugin is left to the plugin page.
+    let blocked, fix = site ? { kind: 'config', row, fallback } : undefined
     const tool = name.replace(/^dsh_subscriptions_/, '')
     if (group === subscriptions && subscriptionTools.includes(tool)) {
       if (flags === undefined) flags = readFlags(home)
       const providers = (tool === 'image_generate' ? ['codex', 'grok'] : ['grok'])
         .filter(provider => !Array.isArray(config.providers) || config.providers.includes(provider))
       if (flags === null) blocked = 'unreadable'
-      else if (enabled !== false && !providers.some(provider => flags[provider]?.[tool] !== false)) {
-        enabled = false
+      else {
+        if (enabled !== false && !providers.some(provider => flags[provider]?.[tool] !== false)) enabled = false
         fix = providers.length ? { kind: 'subscriptions', tool, providers } : undefined
       }
     }
@@ -222,11 +234,12 @@ export function sourceCatalog(ctx, readFlags = subscriptionFlags) {
   return {
     inspect,
     *disabledNames() {
+      const off = name => { const { blocked, fix } = inspect({ name }); return blocked === 'source' && fix }
       for (const [name, pkg] of explicit) {
-        if (pkg && inspect({ name }).fix) yield name
+        if (pkg && off(name)) yield name
       }
-      for (const name of ['ImageGen', 'ImageSearch']) {
-        if (inspect({ name }).fix) yield name
+      for (const name of defaultKeys.keys()) {
+        if (off(name)) yield name
       }
     },
   }

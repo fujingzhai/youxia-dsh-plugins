@@ -26,7 +26,8 @@ function userText(message) {
 
 // Require an intact user clause. A substring of a negated instruction is not
 // enough. No trigger words or tool-specific aliases are evaluated here.
-const boundary = /[\n。！？；，、,.!?;：:]/
+// Markup edges count too: the official IM host wraps each message in <im-message>.
+const boundary = /[\n。！？；，、,.!?;：:<>]/
 function fromUser(body, quote) {
   if (!body || typeof quote !== 'string') return false
   const part = quote.trim().replace(/^[。！？；，、,.!?;：:]+|[。！？；，、,.!?;：:]+$/g, '').trim()

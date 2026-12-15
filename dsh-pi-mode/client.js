@@ -9,11 +9,11 @@ window.__ModuleLoader__.load({
       zh: {
         toolHeading: '工具管理', sources: '工具来源', tools: '工具', loadMode: '加载方式',
         explain: 'Pi 模式与 Pi-IM 只常驻核心工具，其余扩展工具默认延迟加载，可在此改为常驻，或在 Pi（桌面和网页）、IM（机器人）中分别禁用。设置只作用于这两个模式，不影响 DSH 其他模式。',
-        syncNote: '插件里已关闭的工具在此显示为关；在此打开会同时打开插件自身的开关，该工具在所有模式下恢复可用。',
+        syncNote: '有自身开关的插件工具与插件设置双向同步：在此打开会打开插件里的开关，Pi 与 IM 都关闭时也会关掉它，DSH 其他模式随之变化。',
         autoNote: '由模型按需决定', manualNote: '你明确提出后才用', alwaysNote: '每轮直接可用',
         findTool: '在当前来源中查找', auto: '自主加载', manual: '仅用户要求时', always: '常驻',
         pluginOff: '插件已停用', unreadable: '无法读取插件设置', offHint: 'Pi 和 IM 都关闭，不会加载',
-        sourceOffHint: '插件里已关闭，打开会同时开启插件里的开关', teamNote: '需在会话的模型菜单开启「使用智能体团队」', imOnly: '仅在 Pi-IM 中提供',
+        sourceOffHint: '插件里已关闭，打开会同时开启插件里的开关', sourceCloseHint: '另一侧已关，关闭后插件里的开关也会关闭', teamNote: '需在会话的模型菜单开启「使用智能体团队」', imOnly: '仅在 Pi-IM 中提供',
         autoHelp: '模型按需加载', manualHelp: '只有用户在本轮明确要求时才加载', alwaysHelp: '随会话直接提供',
         official: '官方', experimental: '实验性', other: '其他插件', empty: '此来源暂无可用工具。', noResults: '没有匹配的工具。',
         schedule: '定时任务', agents: '子代理', team: '团队任务', computer: '电脑操作', goal: '目标管理',
@@ -26,6 +26,9 @@ window.__ModuleLoader__.load({
         codeModeOnlyTag: '仅脚本',
         codeModeOnlyHint: '当前在个人配置中设为仅脚本模式（only）；关闭后再开启将恢复默认模式（on）。',
         share: '帮助改进 Pi 模式插件',
+        noticeTitle: '欢迎使用 DSH-Pi 2.0',
+        noticeBody: 'Pi 模式与 Pi-IM 只常驻核心工具，其余扩展工具改为延迟加载：模型需要时才会取用，子代理等则在你明确提出时才会使用。',
+        noticeTip: '如需调整，可在「插件 → DSH-Pi → 工具管理」中把常用工具设为常驻，或为桌面与 IM 分别关闭。',
         defaultOn: '默认开启，可随时在「插件 → DSH-Pi」关闭。',
         details: '仅在使用 Pi 模式或 Pi-IM 时发送匿名统计：日期、插件版本、每周轮换的随机编号、当天用过的模式，以及是否用过 Code Mode。不收集对话、代码、脚本内容、文件路径或账号等任何隐私信息；原始记录保留 14 天后自动清理。',
         off: '关闭统计',
@@ -38,11 +41,11 @@ window.__ModuleLoader__.load({
       en: {
         toolHeading: 'Tools', sources: 'Tool sources', tools: 'Tool', loadMode: 'Loading',
         explain: 'Pi Mode and Pi-IM keep only core tools resident. Other extension tools load on demand by default; here you can make them resident or disable them separately for Pi (desktop and web) and IM (bots). These settings apply only to these two modes, never to other DSH modes.',
-        syncNote: 'A tool turned off in its plugin shows as off here. Turning it on here also turns on the plugin’s own switch, which makes the tool available in every mode.',
+        syncNote: 'Plugin tools with their own switch stay in sync with the plugin: turning one on here turns on the plugin’s switch, and closing both Pi and IM turns it off, which also applies to other DSH modes.',
         autoNote: 'the agent decides', manualNote: 'only when you ask', alwaysNote: 'ready every turn',
         findTool: 'Search this source', auto: 'As needed', manual: 'On request', always: 'Always',
         pluginOff: 'Plugin disabled', unreadable: 'Plugin settings unavailable', offHint: 'Off for both Pi and IM; not loaded',
-        sourceOffHint: 'Off in its plugin; turning it on here also turns it on there', teamNote: 'Turn on “Use agent team” in the session’s model menu', imOnly: 'Pi-IM only',
+        sourceOffHint: 'Off in its plugin; turning it on here also turns it on there', sourceCloseHint: 'The other channel is off; closing this also turns off the plugin’s switch', teamNote: 'Turn on “Use agent team” in the session’s model menu', imOnly: 'Pi-IM only',
         autoHelp: 'Load as needed', manualHelp: 'Load only if the user explicitly asks this turn', alwaysHelp: 'Available from the start',
         official: 'Official', experimental: 'Experimental', other: 'Other plugins', empty: 'No tools available from this source.', noResults: 'No matching tools.',
         schedule: 'Schedules', agents: 'Subagents', team: 'Team tasks', computer: 'Computer use', goal: 'Goals',
@@ -55,6 +58,9 @@ window.__ModuleLoader__.load({
         codeModeOnlyTag: 'Script-only',
         codeModeOnlyHint: 'Currently set to script-only mode (only) in your profile config; turning off and back on restores default mode (on).',
         share: 'Help improve the Pi Mode plugin',
+        noticeTitle: 'Welcome to DSH-Pi 2.0',
+        noticeBody: 'Pi Mode and Pi-IM now keep only core tools resident. Other tools load on demand when the model needs them, and subagents are used only when you ask.',
+        noticeTip: 'To adjust this, open Plugins → DSH-Pi → Tools to make a tool resident or turn it off separately for desktop and IM.',
         defaultOn: 'On by default. You can turn this off anytime in Plugins → DSH-Pi.',
         details: 'Sends anonymous usage counts only when you use Pi Mode or Pi-IM: the date, plugin version, a weekly rotating random ID, which modes were used that day, and whether Code Mode was used. No conversations, code, scripts, file paths, accounts, or other personal data are collected; raw records are automatically deleted after 14 days.',
         off: 'Turn off',
@@ -135,36 +141,51 @@ window.__ModuleLoader__.load({
       return { available, active, reason, policy: available.length ? commonValue(active.length ? active : available, 'policy') : null }
     }
 
-    // Enabling a channel for a tool switched off at its plugin: turn the plugin
-    // switch on and keep the other channel off, as the panel showed it.
+    // The panel mirrors each plugin's own switch. Opening a channel of a tool its
+    // plugin switched off turns that switch on and keeps the other channel off.
+    // Closing the last open channel turns the plugin's switch off again.
+    const target = list => list.length === 1 ? { name: list[0].name } : { names: list.map(r => r.name) }
+    const otherKey = key => key === 'deny' ? 'imDeny' : 'deny'
     function enableChanges(rows, key) {
-      const other = key === 'deny' ? 'imDeny' : 'deny'
       const live = rows.filter(r => !r.blocked), restored = rows.filter(r => r.blocked)
-      const target = list => list.length === 1 ? { name: list[0].name } : { names: list.map(r => r.name) }
       return [
         live.length && { change: { ...target(live), [key]: false } },
-        restored.length && { change: { ...target(restored), [key]: false, [other]: true, source: true },
+        restored.length && { change: { ...target(restored), [key]: false, [otherKey(key)]: true, source: true },
           subscriptions: restored.filter(r => r.fix?.kind === 'subscriptions').map(r => r.fix) },
+      ].filter(Boolean)
+    }
+    function disableChanges(rows, key) {
+      const last = rows.filter(r => r.fix && !r.blocked && !channelOn(r, otherKey(key)))
+      const rest = rows.filter(r => !last.includes(r))
+      return [
+        rest.length && { change: { ...target(rest), [key]: true } },
+        last.length && { change: { ...target(last), deny: false, imDeny: false, source: false },
+          subscriptions: last.filter(r => r.fix.kind === 'subscriptions').map(r => r.fix) },
       ].filter(Boolean)
     }
 
     // dsh-plugin-subscriptions keeps tool switches in its own store. Use its RPC
     // (read, then write the full preferences back) instead of editing the file.
-    async function enableSubscriptionTool(rpc, { tool, providers }) {
+    // Switch every configured provider. Turning off fails if any of them stays on.
+    async function setSubscriptionTool(rpc, { tool, providers }, on) {
       if (!rpc?.call) throw new Error('RPC unavailable')
-      let done = false
+      let reached = 0
       for (const provider of providers) {
-        try {
-          const read = await rpc.call('/api', 'subscriptions-auth.providerSettings', { provider })
-          if (!read?.ok) continue
-          const settings = read.value?.settings ?? {}
-          if (settings.tools?.[tool] !== false) { done = true; continue }
+        let read
+        try { read = await rpc.call('/api', 'subscriptions-auth.providerSettings', { provider }) } catch { continue }
+        if (!read?.ok) continue
+        const settings = read.value?.settings ?? {}
+        if ((settings.tools?.[tool] !== false) !== on) {
           const saved = await rpc.call('/api', 'subscriptions-auth.setProviderSettings',
-            { provider, settings: { ...settings, tools: { ...settings.tools, [tool]: true } } })
-          if (saved?.ok) done = true
-        } catch { /* Try the next provider. */ }
+            { provider, settings: { ...settings, tools: { ...settings.tools, [tool]: on } } }).catch(() => undefined)
+          if (!saved?.ok) {
+            if (on) continue
+            throw new Error('Subscription tool still on')
+          }
+        }
+        reached++
       }
-      if (!done) throw new Error('Subscription tool not enabled')
+      if (!reached) throw new Error('Subscription tool not switched')
     }
 
     const loadingModes = ['auto', 'manual', 'always']
@@ -214,7 +235,9 @@ window.__ModuleLoader__.load({
       return rows.map(row => {
         let view = row
         for (const { change: { names, name, source, ...patch } } of pending) {
-          if (name === row.name || names?.includes(row.name)) view = { ...view, ...patch, ...(source && { blocked: undefined, fix: undefined }) }
+          if (name === row.name || names?.includes(row.name)) {
+            view = { ...view, ...patch, ...(source === true && { blocked: undefined }), ...(source === false && { blocked: 'source' }) }
+          }
         }
         return view
       })
@@ -267,6 +290,8 @@ window.__ModuleLoader__.load({
 .yxpi-error{margin:0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-error,#e44848)}
 .yxpi-notice{position:fixed;inset-inline-end:20px;bottom:24px;z-index:1050;width:min(368px,calc(100vw - 40px));box-sizing:border-box;padding:14px 16px;font-size:13px;line-height:1.55;color:var(--dsw-alias-label-primary,#222);background:var(--dsw-specific-menu,Canvas);backdrop-filter:var(--dsw-menu-backdrop-filter,none);border:.5px solid var(--dsw-alias-border-l1,var(--dsw-alias-border-l4,#8886));border-radius:var(--dsw-radius-lg,12px);box-shadow:var(--dsw-elevation-prominent,0 6px 24px #0002);display:flex;flex-direction:column;gap:6px}
 .yxpi-notice-title{margin:0;font-size:13px;line-height:20px;font-weight:600;color:var(--dsw-alias-label-primary,inherit)}
+.yxpi-notice-subtitle{margin:6px 0 0;font-size:12px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-primary,inherit)}
+.yxpi-notice .yxpi-desc{margin:0}
 .yxpi-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
 `
 
@@ -278,6 +303,7 @@ window.__ModuleLoader__.load({
         optimisticCodeMode: null,
         optimisticShareUsage: null,
         noticeOpen: false,
+        noticeUsage: false,
         noticeBusy: false,
         settingsError: null,
         noticeError: false,
@@ -349,7 +375,7 @@ window.__ModuleLoader__.load({
                 const { change, subscriptions = [] } = state.pendingTools[0]
                 let step = 'source'
                 try {
-                  for (const fix of subscriptions) await enableSubscriptionTool(rpc, fix)
+                  for (const fix of subscriptions) await setSubscriptionTool(rpc, fix, change.source !== false)
                   step = 'save'
                   const data = await callApi({ tool: change })
                   update({ data, pendingTools: state.pendingTools.slice(1) })
@@ -407,7 +433,7 @@ window.__ModuleLoader__.load({
                 pendingNoticeAck = false
                 if (noticeAcked) continue
                 try {
-                  const data = await callApi({ usageNoticeSeen: true })
+                  const data = await callApi({ noticeSeen: true })
                   if (isAborted()) return
                   noticeAcked = true
                   update({ data, noticeError: false })
@@ -427,7 +453,8 @@ window.__ModuleLoader__.load({
       function openNoticeOnce() {
         if (noticeTriggered || !state.data?.showNotice) return false
         noticeTriggered = true
-        update({ noticeOpen: true, noticeError: false })
+        // Fix the content when the card opens: acknowledging in the background refreshes the data.
+        update({ noticeOpen: true, noticeUsage: Boolean(state.data.usageNotice), noticeError: false })
         return true
       }
 
@@ -529,7 +556,7 @@ window.__ModuleLoader__.load({
     return {
       // Exposed pure helpers permit regression tests without a browser DOM.
       createController,
-      sourcesFor, toolGroups, commonValue, pendingRows, translatedName, controlState, enableChanges,
+      sourcesFor, toolGroups, commonValue, pendingRows, translatedName, controlState, enableChanges, disableChanges,
       text,
       inject: ['slots', 'locale', 'connection'],
       apply(ctx) {
@@ -584,21 +611,21 @@ window.__ModuleLoader__.load({
           }
           function controls(members, title) {
             const { available, active, reason, policy } = controlState(members)
-            const target = rows => rows.length === 1 ? { name: rows[0].name } : { names: rows.map(r => r.name) }
             function channel(key, name) {
               const pool = key === 'deny' ? available.filter(r => !r.imOnly) : available
               const states = pool.map(r => channelOn(r, key))
               const mixed = states.some(Boolean) && !states.every(Boolean)
               const checked = states.some(Boolean)
               const restoring = !checked && pool.some(r => r.blocked)
-              const hint = reason ? t(reason) : !pool.length ? t('imOnly') : mixed ? t('someHelp') : restoring ? t('sourceOffHint') : t(checked ? 'disable' : 'enable')
+              const closing = checked && pool.some(r => r.fix && !r.blocked && !channelOn(r, otherKey(key)))
+              const hint = reason ? t(reason) : !pool.length ? t('imOnly') : mixed ? t('someHelp') : restoring ? t('sourceOffHint')
+                : closing ? t('sourceCloseHint') : t(checked ? 'disable' : 'enable')
               return h('div', { key, className: 'yxpi-channel' },
                 h(Switch, {
                   label: title + ' · ' + name + (mixed ? ' · ' + t('some') : ''),
                   checked, disabled: !data.editable || !pool.length,
                   title: name + ' · ' + hint,
-                  onChange: enabled => enabled ? controller.setPolicy(...enableChanges(pool, key))
-                    : controller.setPolicy({ change: { ...target(pool), [key]: true } }),
+                  onChange: enabled => controller.setPolicy(...(enabled ? enableChanges : disableChanges)(pool, key)),
                 }),
                 mixed && h('span', { className: 'yxpi-desc' }, t('some')))
             }
@@ -721,7 +748,7 @@ window.__ModuleLoader__.load({
         }
 
         function Notice({ t }) {
-          const { data, noticeOpen, noticeBusy, noticeError } = useSettings()
+          const { data, noticeOpen, noticeUsage, noticeBusy, noticeError } = useSettings()
           const showNotice = Boolean(data?.showNotice)
 
           React.useEffect(() => {
@@ -738,7 +765,7 @@ window.__ModuleLoader__.load({
             if (!noticeOpen) return
             let ackTimer
             let hideTimer
-            let remaining = 30_000
+            let remaining = 60_000
             let startedAt = 0
             let ackScheduled = false
 
@@ -777,13 +804,18 @@ window.__ModuleLoader__.load({
           }, [noticeOpen])
 
           if (!noticeOpen) return null
-          return h('aside', { 'aria-label': t('share'), className: 'yxpi-notice' },
-            h('p', { className: 'yxpi-notice-title' }, t('share')),
-            h('p', { className: 'yxpi-desc' }, t('defaultOn')),
-            h('p', { className: 'yxpi-desc' }, t('details')),
+          // The usage paragraph is a disclosure shown until the user has seen it once.
+          const usage = noticeUsage
+          return h('aside', { 'aria-label': t('noticeTitle'), className: 'yxpi-notice' },
+            h('p', { className: 'yxpi-notice-title' }, t('noticeTitle')),
+            h('p', { className: 'yxpi-desc' }, t('noticeBody')),
+            h('p', { className: 'yxpi-desc' }, t('noticeTip')),
+            usage && h('p', { className: 'yxpi-notice-subtitle' }, t('share')),
+            usage && h('p', { className: 'yxpi-desc' }, t('defaultOn')),
+            usage && h('p', { className: 'yxpi-desc' }, t('details')),
             noticeError && h('p', { role: 'alert', className: 'yxpi-error' }, t('error')),
             h('div', { className: 'yxpi-actions' },
-              h(Button, { size: 'sm', variant: 'outline', disabled: noticeBusy, onClick: () => void controller.turnOffFromNotice() }, t('off')),
+              usage && h(Button, { size: 'sm', variant: 'outline', disabled: noticeBusy, onClick: () => void controller.turnOffFromNotice() }, t('off')),
               h(Button, { size: 'sm', variant: 'primary', disabled: noticeBusy, onClick: () => void controller.dismissNotice() }, t('done'))))
         }
 

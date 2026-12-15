@@ -184,7 +184,7 @@ test('设置接口兼容 0.2.2 与 0.2.3 认证，支持 Code Mode 开关并保�
     const initial = mockRes()
     await handler(mockReq('GET'), initial, owner)
     assert.equal(initial.status, 200)
-    assert.deepEqual(initial.json(), { codeMode: true, codeModeMode: 'on', shareUsage: true, showNotice: true, editable: true, globalOff: false })
+    assert.deepEqual(initial.json(), { codeMode: true, codeModeMode: 'on', shareUsage: true, showNotice: true, usageNotice: true, editable: true, globalOff: false })
     assert.equal('progressReminder' in initial.json(), false)
 
     // 不再通过插件页接口修改 progressReminder，也不允许把 usageNoticeSeen 重置为 false 或传入非法 codeMode。
@@ -214,9 +214,10 @@ test('设置接口兼容 0.2.2 与 0.2.3 认证，支持 Code Mode 开关并保�
     await Promise.all([first, second])
     assert.equal(ackRes.status, 200)
     assert.equal(offRes.status, 200)
-    assert.deepEqual(offRes.json(), { codeMode: true, codeModeMode: 'on', shareUsage: false, showNotice: false, editable: true, globalOff: false })
+    assert.deepEqual(offRes.json(), { codeMode: true, codeModeMode: 'on', shareUsage: false, showNotice: false, usageNotice: false, editable: true, globalOff: false })
     assert.equal(currentConfig.shareUsage, false)
     assert.equal(currentConfig.usageNoticeSeen, true)
+    assert.equal(currentConfig.noticeVersion, 2)
 
     const a = mockRes(), b = mockRes()
     await Promise.all([
@@ -230,12 +231,25 @@ test('设置接口兼容 0.2.2 与 0.2.3 认证，支持 Code Mode 开关并保�
     assert.deepEqual(currentConfig.deny, [])
     assert.equal(currentConfig.shareUsage, false)
 
-    // 已经标记看过后，重复的 usageNoticeSeen 确认不再重复写盘。
+    // 已经标记看过后，重复的确认（旧客户端的 usageNoticeSeen 或新的 noticeSeen）不再重复写盘。
     const callsBefore = editCalls
-    const dupRes = mockRes()
-    await handler(mockReq('PATCH', { usageNoticeSeen: true }, patchHeaders), dupRes, owner)
-    assert.equal(dupRes.status, 200)
+    for (const body of [{ usageNoticeSeen: true }, { noticeSeen: true }]) {
+      const dupRes = mockRes()
+      await handler(mockReq('PATCH', body, patchHeaders), dupRes, owner)
+      assert.equal(dupRes.status, 200)
+    }
     assert.equal(editCalls, callsBefore)
+
+    // 1.x 里看过统计提示的用户：2.0 提示仍弹一次，但不再重复统计说明；确认后不再弹。
+    disposer()
+    currentConfig = { deny: [], imDeny: [], shareUsage: true, usageNoticeSeen: true }
+    mount(currentConfig)
+    const upgraded = mockRes()
+    await handler(mockReq('GET'), upgraded, owner)
+    assert.deepEqual([upgraded.json().showNotice, upgraded.json().usageNotice], [true, false])
+    const seenRes = mockRes()
+    await handler(mockReq('PATCH', { noticeSeen: true }, patchHeaders), seenRes, owner)
+    assert.deepEqual([seenRes.json().showNotice, currentConfig.noticeVersion, currentConfig.shareUsage], [false, 2, true])
 
     // 切换 Code Mode 开关时保留 codemode 里的 deferredMcp 与 models 子字段。
     disposer()
@@ -279,7 +293,8 @@ test('设置接口兼容 0.2.2 与 0.2.3 认证，支持 Code Mode 开关并保�
     globalOff = true
     const offByEnv = mockRes()
     await handler(mockReq('GET'), offByEnv, owner)
-    assert.deepEqual(offByEnv.json(), { codeMode: true, codeModeMode: 'on', shareUsage: false, showNotice: false, editable: true, globalOff: true })
+    // 2.0 提示与统计无关：关闭统计的用户也会看到一次，只是不带统计说明。
+    assert.deepEqual(offByEnv.json(), { codeMode: true, codeModeMode: 'on', shareUsage: false, showNotice: true, usageNotice: false, editable: true, globalOff: true })
   } finally {
     disposer()
     if (previous === undefined) delete globalThis[SETTINGS_KEY]
@@ -292,6 +307,8 @@ test('客户端文案明确插件归属与隐私边界，Code Mode 与统计开�
   assert.equal(client.text.zh.codeMode, 'Code Mode')
   assert.match(client.text.zh.codeModeDesc, /Pi 模式.*Pi-IM/)
   assert.match(client.text.zh.share, /Pi 模式插件/)
+  assert.match(client.text.zh.noticeTip, /插件 → DSH-Pi → 工具管理/)
+  assert.match(client.text.en.noticeTip, /Plugins → DSH-Pi → Tools/)
   assert.match(client.text.zh.defaultOn, /DSH-Pi/)
   assert.match(client.text.zh.details, /不收集.*隐私/)
   assert.doesNotMatch(client.text.zh.details, /Pi\+/)
@@ -303,13 +320,13 @@ test('客户端文案明确插件归属与隐私边界，Code Mode 与统计开�
 
   // 1) 悬浮提示只弹出一次：后台落盘 usageNoticeSeen 后卡片仍停留，点知道了即时关闭且不再重弹。
   const calls = []
-  let serverState = { codeMode: true, codeModeMode: 'on', shareUsage: true, showNotice: true, editable: true, globalOff: false }
+  let serverState = { codeMode: true, codeModeMode: 'on', shareUsage: true, showNotice: true, usageNotice: true, editable: true, globalOff: false }
   const ctrl = client.createController({
     async fetchImpl(url, options = {}) {
       assert.equal(url, '/dsh-pi-mode/settings')
       const body = options.body ? JSON.parse(options.body) : undefined
       calls.push({ method: options.method ?? 'GET', body })
-      if (body?.usageNoticeSeen) serverState = { ...serverState, showNotice: false }
+      if (body?.noticeSeen) serverState = { ...serverState, showNotice: false, usageNotice: false }
       if (typeof body?.shareUsage === 'boolean') serverState = { ...serverState, shareUsage: body.shareUsage, showNotice: false }
       if (typeof body?.codeMode === 'boolean') serverState = { ...serverState, codeMode: body.codeMode, codeModeMode: body.codeMode ? 'on' : 'off' }
       return { ok: true, json: async () => ({ ...serverState }) }
@@ -323,6 +340,7 @@ test('客户端文案明确插件归属与隐私边界，Code Mode 与统计开�
   await setImmediate()
   assert.equal(ctrl.getSnapshot().data.showNotice, false)
   assert.equal(ctrl.getSnapshot().noticeOpen, true, '后台落盘后卡片仍应留在屏幕上供用户决定')
+  assert.equal(ctrl.getSnapshot().noticeUsage, true, '后台落盘后统计说明不得从卡片上消失')
   const countBeforeDismiss = calls.length
   assert.equal(await ctrl.dismissNotice(), true)
   assert.equal(ctrl.getSnapshot().noticeOpen, false)
@@ -504,6 +522,28 @@ test('订阅插件的工具先经它自己的 RPC 打开，成功后才保存 Pi
   await controller.setPolicy({ change, subscriptions: [fix] })
   assert.equal(patches.length, 1)
   assert.equal(controller.getSnapshot().toolError, 'source')
+  // 关掉最后一个渠道：先关订阅插件里的开关，成功后再清 Pi 的名单
+  reject = false
+  const off = { name: 'image_generate', deny: false, imDeny: false, source: false }
+  await controller.setPolicy({ change: off, subscriptions: [fix] })
+  assert.equal(stored.codex.tools.image_generate, false)
+  assert.deepEqual(patches.at(-1), off)
+  assert.equal(controller.getSnapshot().toolError, false)
+})
+
+test('关闭方向：另一侧已关时连同插件开关一起关，另一侧仍开时只关本侧', () => {
+  const { disableChanges } = loadClientModule()
+  const plain = value => JSON.parse(JSON.stringify(value))
+  const fix = { kind: 'subscriptions', tool: 'image_generate', providers: ['codex', 'grok'] }
+  const lastOpen = { name: 'image_generate', fix, deny: false, imDeny: true }
+  const bothOpen = { name: 'ImageGen', fix: { kind: 'config' }, deny: false, imDeny: false }
+  const official = { name: 'schedule_list', deny: false, imDeny: true }
+  assert.deepEqual(plain(disableChanges([lastOpen, bothOpen, official], 'deny')), [
+    { change: { names: ['ImageGen', 'schedule_list'], deny: true } },
+    { change: { name: 'image_generate', deny: false, imDeny: false, source: false }, subscriptions: [fix] },
+  ])
+  assert.deepEqual(plain(disableChanges([{ ...bothOpen, imDeny: true }], 'deny')),
+    [{ change: { name: 'ImageGen', deny: false, imDeny: false, source: false }, subscriptions: [] }])
 })
 
 test('工具与设置都使用官方组件，开关同步来源插件，两个渠道都关时只置灰加载方式', () => {

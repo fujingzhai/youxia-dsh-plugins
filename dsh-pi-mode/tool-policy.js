@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { delegation, enableTool, sourceCatalog } from './tool-sources.js'
+import { delegation, setTool, sourceCatalog } from './tool-sources.js'
 
 // The Pi preset owns its baseline. Skill-gated Office tools keep their native lifecycle.
 const core = new Set([
@@ -67,7 +67,9 @@ export function mcpDirectory(loader, text, settings) {
 
 // One loading preference, two independent masks. A mask edit names only the
 // channels it changes, so enabling one channel cannot alter the other by accident.
-// source: true also turns the tool on in its own plugin (see usage.js).
+// source: true also turns the tool on in its own plugin. source: false turns it off
+// there when Pi closes its last channel; both masks are cleared, so the plugin's
+// switch alone decides again (see usage.js).
 export function validChange(change) {
   if (!change || typeof change !== 'object') return false
   const names = Object.hasOwn(change, 'name') ? [change.name] : change.names
@@ -77,8 +79,9 @@ export function validChange(change) {
   if (keys.length === 1 && keys[0] === 'policy') return policies.has(change.policy)
   const masks = keys.filter(key => key === 'deny' || key === 'imDeny')
   return masks.length > 0 && masks.every(key => typeof change[key] === 'boolean') &&
-    keys.every(key => masks.includes(key) || (key === 'source' && change.source === true)) &&
-    (change.source !== true || masks.some(key => change[key] === false))
+    keys.every(key => masks.includes(key) || (key === 'source' && typeof change.source === 'boolean')) &&
+    (change.source !== true || masks.some(key => change[key] === false)) &&
+    (change.source !== false || (masks.length === 2 && masks.every(key => change[key] === false)))
 }
 
 // A row edit is one configEditor transaction. Keep per-tool entries so groups
@@ -155,20 +158,20 @@ export function inventory(ctx, settings) {
     (priority.get(a.name) ?? order.length) - (priority.get(b.name) ?? order.length) || a.name.localeCompare(b.name))
 }
 
-// Turn the tools on where their plugins store the switch. Subscriptions keeps its
-// own store behind an RPC, so the client enables those before saving the masks.
-export async function enableSources(ctx, names) {
+// Switch the tools where their plugins store the switch. Subscriptions keeps its
+// own store behind an RPC, so the client switches those before saving the masks.
+export async function setSources(ctx, names, on) {
   const editor = ctx.get?.('configEditor')
   const sources = sourceCatalog(ctx)
   const registered = new Map((ctx.get?.('tools')?.getAll() ?? []).map(def => [def.name, def]))
   const edits = new Map()
   for (const name of names) {
-    const { fix } = sources.inspect(registered.get(name) ?? { name })
-    if (fix?.kind !== 'config' || !fix.row) continue
+    const { blocked, fix } = sources.inspect(registered.get(name) ?? { name })
+    if (fix?.kind !== 'config' || !fix.row || (on ? !blocked : blocked)) continue
     if (!edits.has(fix.row)) edits.set(fix.row, [])
-    edits.get(fix.row).push(name)
+    edits.get(fix.row).push([name, fix.fallback])
   }
   for (const [row, list] of edits) {
-    await editor.edit(row, current => list.reduce((config, name) => enableTool(config, name), current))
+    await editor.edit(row, current => list.reduce((config, [name, fallback]) => setTool(config, name, on, fallback), current))
   }
 }
