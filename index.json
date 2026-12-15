@@ -16,8 +16,8 @@
         "zh": "DSH-Pi"
       },
       "description": {
-        "en": "Choose Pi Mode or Pi-IM for a new conversation. Both include apply_patch and built-in Code Mode for composing tools and filtering results (can be toggled in plugin settings).",
-        "zh": "新建会话时选择 Pi 模式或 Pi-IM。两种模式均内置 apply_patch 与 Code Mode，可在脚本中组合工具并筛选结果（可在插件设置中关闭 Code Mode）。"
+        "en": "Pi and Pi-IM use concise prompts and built-in Code Mode. Load extensions as needed or only when the user asks.",
+        "zh": "Pi 模式与 Pi-IM 精简系统提示词，内置 Code Mode。扩展工具可由模型自主加载，也可限定为用户明确要求时使用。"
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0IDQiIHNoYXBlLXJlbmRlcmluZz0iY3Jpc3BFZGdlcyI+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjMiIGhlaWdodD0iMSIgZmlsbD0icmdiKDIyOCAxMzggMTIyKSIvPjxyZWN0IHg9IjIiIHk9IjEiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9InJnYigyMjggMTM4IDEyMikiLz48cmVjdCB4PSIwIiB5PSIxIiB3aWR0aD0iMSIgaGVpZ2h0PSIzIiBmaWxsPSJyZ2IoNzkgMTQyIDE3OSkiLz48cmVjdCB4PSIxIiB5PSIyIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSJyZ2IoNzkgMTQyIDE3OSkiLz48cmVjdCB4PSIzIiB5PSIyIiB3aWR0aD0iMSIgaGVpZ2h0PSIyIiBmaWxsPSJyZ2IoMjM0IDE4MiA5MykiLz48L3N2Zz4K",
       "author": "youxia",
@@ -36,17 +36,17 @@
         ]
       },
       "dist-tags": {
-        "latest": "1.1.1"
+        "latest": "2.0.0"
       },
       "versions": [
         {
-          "version": "1.1.1",
-          "publishTimestamp": 1797357534,
+          "version": "2.0.0",
+          "publishTimestamp": 1797373301,
           "source": {
             "type": "npm"
           },
           "engines": {
-            "dsh": ">=0.2.2-rc.2"
+            "dsh": ">=0.3.0-rc.2"
           }
         }
       ]
