@@ -2,10 +2,22 @@ window.__ModuleLoader__.load({
   id: 'dsh-pi-mode',
   factory(require) {
     const React = require('react')
+    const { Switch, Button } = require('@deepseek-ai/dsh-client-ui-primitives/client')
     const h = React.createElement
     const namespace = 'youxiaPiMode'
     const text = {
       zh: {
+        toolHeading: '工具管理', sources: '工具来源', tools: '工具', loadMode: '加载方式',
+        explain: '这里管理常驻工具以外的扩展。Pi（桌面和网页）与 IM（机器人）分别开关，共用加载方式。点组名可逐项设置。',
+        autoNote: '由模型按需决定', manualNote: '你明确提出后才用', alwaysNote: '每轮直接可用',
+        findTool: '在当前来源中查找', auto: '自主加载', manual: '仅用户要求时', always: '常驻',
+        source: '来源已关闭', bothOff: '已禁用', session: '当前会话不可用', unreadable: '无法读取来源设置',
+        autoHelp: '模型按需加载', manualHelp: '只有用户在本轮明确要求时才加载', alwaysHelp: '随会话直接提供',
+        official: '官方', experimental: '实验性', other: '其他插件', inactive: '来源未注册', empty: '此来源暂无可用工具。', noResults: '没有匹配的工具。',
+        schedule: '定时任务', agents: '子代理', team: '团队任务', computer: '电脑操作', goal: '目标管理',
+        resources: 'MCP 资源', worktree: '工作树', sessions: '会话检索', terminal: '终端', userTerminal: '用户终端',
+        some: '部分', mixed: '已分别设置', enable: '启用', disable: '禁用',
+        someHelp: '部分启用，点击全部关闭', items: '项', toggle: '展开或收起', saving: '保存中…',
         heading: '设置',
         codeMode: 'Code Mode',
         codeModeDesc: '默认开启，同时作用于 Pi 模式与 Pi-IM。允许模型用 JavaScript 批量、链式调用工具并筛选结果；关闭后仅使用原生工具直调，对后续请求生效。',
@@ -21,6 +33,17 @@ window.__ModuleLoader__.load({
         globalOff: '已随 DSH 遥测设置停用。',
       },
       en: {
+        toolHeading: 'Tools', sources: 'Tool sources', tools: 'Tool', loadMode: 'Loading',
+        explain: 'Manage extensions beyond Pi’s core tools. Pi and IM have separate switches and share a loading mode. Expand a group to adjust individual tools.',
+        autoNote: 'the agent decides', manualNote: 'only when you ask', alwaysNote: 'ready every turn',
+        findTool: 'Search this source', auto: 'As needed', manual: 'On request', always: 'Always',
+        source: 'Off in source plugin', bothOff: 'Disabled', session: 'Unavailable in this session', unreadable: 'Source settings unavailable',
+        autoHelp: 'Load as needed', manualHelp: 'Load only if the user explicitly asks this turn', alwaysHelp: 'Available from the start',
+        official: 'Official', experimental: 'Experimental', other: 'Other plugins', inactive: 'Inactive', empty: 'No tools available from this source.', noResults: 'No matching tools.',
+        schedule: 'Schedules', agents: 'Subagents', team: 'Team tasks', computer: 'Computer use', goal: 'Goals',
+        resources: 'MCP resources', worktree: 'Worktrees', sessions: 'Session search', terminal: 'Terminal', userTerminal: 'User terminal',
+        some: 'Some', mixed: 'Mixed', enable: 'Enable', disable: 'Disable',
+        someHelp: 'Partially enabled. Click to disable all.', items: 'tools', toggle: 'Expand or collapse', saving: 'Saving…',
         heading: 'Settings',
         codeMode: 'Code Mode',
         codeModeDesc: 'On by default for both Pi Mode and Pi-IM. Lets the model batch, chain, and filter tool calls in JavaScript; turn off to use direct native tools only on subsequent requests.',
@@ -37,7 +60,156 @@ window.__ModuleLoader__.load({
       },
     }
 
+    // The panel can explain a name without adding labels to the model's directory.
+    const toolLabels = {
+      schedule_create: '创建定时任务', schedule_edit: '修改定时任务', schedule_list: '列出定时任务', schedule_view: '查看任务详情',
+      subagent: '新建子代理', subagent_fork: '带上下文分派', list_subagent_models: '列出可选模型',
+      send_message: '发送协作消息', list_agents: '列出协作者', wait_agent: '等待协作者', workflow: '多代理工作流',
+      team_task_create: '新建团队任务', team_task_get: '查看团队任务', team_task_list: '列出团队任务', team_task_update: '更新团队任务',
+      cua_run_code: '电脑操作', cua: '原生电脑操作', todo_write: '待办事项',
+      load_workspace_dependencies: '加载工作区依赖', dsh_im_return_file: '回传文件', dsh_im_group_file: '群文件',
+      dsh_im_group_history: '群聊记录', enter_worktree: '进入工作树', exit_worktree: '退出工作树',
+      session_search: '搜索会话', session_event_search: '搜索会话事件', session_trace: '会话追踪',
+      session_event_read: '读取会话事件', session_event_trace: '会话事件追踪', session_send_message: '跨会话发消息',
+      terminal_open: '打开终端', terminal_list: '列出终端', terminal_read: '读取终端', terminal_close: '关闭终端',
+      terminal_signal: '发送信号', terminal_send: '发送输入', user_terminal_list: '列出用户终端', user_terminal_read: '读取用户终端',
+      list_mcp_resources: '资源列表', list_mcp_resource_templates: '资源模板', read_mcp_resource: '读取资源',
+      create_goal: '创建目标', get_goal: '查看目标', update_goal: '更新目标', ralph: '循环任务', plugin_market: '插件市场',
+      exit_plan_mode: '退出计划模式', timeline_tree: '时间线结构', timeline_tasks: '时间线任务',
+      timeline_pull: '拉取时间线', timeline_read: '读取时间线', timeline_reply: '回复时间线消息',
+      ImageGen: '生成图片', ImageSearch: '搜索图片', image_generate: '生成图片', video_generate: '生成视频', x_search: '搜索 X', default_reasoning_level: '推理强度',
+    }
+
+    // Translate names locally. Prefer a known translation or a Chinese title
+    // supplied by the plugin. Preserve its exact identifier alongside it.
+    const words = {
+      repository: '仓库', repositories: '仓库', branch: '分支', commit: '提交', pr: '拉取请求', pull: '拉取',
+      request: '请求', review: '审查', comment: '评论', notification: '通知', issue: '议题', label: '标签',
+      stats: '统计', usage: '用量', quota: '额度', summary: '摘要', summarize: '总结',
+      memory: '记忆', knowledge: '知识', base: '库', path: '路径',
+      table: '表格', row: '行', column: '列', sheet: '工作表', block: '块', reference: '引用', citation: '引文',
+      browser: '浏览器', tab: '标签页', screenshot: '截图', id: '编号', url: '网址',
+      weather: '天气', city: '城市', time: '时间', date: '日期', location: '位置', map: '地图', route: '路线',
+      list: '列出', get: '获取', find: '查找', search: '搜索', query: '查询', read: '读取', lookup: '查询',
+      open: '打开', close: '关闭', fetch: '获取', create: '创建', add: '添加', remove: '移除', delete: '删除',
+      insert: '插入', edit: '编辑', update: '更新', set: '设置', write: '写入', save: '保存', send: '发送',
+      generate: '生成', execute: '执行', run: '运行', show: '显示', download: '下载', upload: '上传',
+      translate: '翻译', convert: '转换', load: '加载', tools: '工具', workspace: '工作区', project: '项目',
+      file: '文件', folder: '文件夹', image: '图片', video: '视频', audio: '音频', web: '网页', page: '页面',
+      document: '文档', doc: '文档', book: '图书', paper: '论文', note: '笔记', catalog: '目录', text: '文本',
+      author: '作者', title: '标题', data: '数据', record: '记录', archive: '档案', database: '数据库',
+      event: '事件', calendar: '日历', account: '账号', user: '用户', profile: '资料', email: '邮件',
+      mail: '邮件', message: '消息', chat: '聊天', repo: '仓库', ticket: '工单',
+      task: '任务', model: '模型', code: '代码', detail: '详情', history: '历史', status: '状态',
+      info: '信息', version: '版本', resource: '资源', content: '内容', tag: '标签', by: '按',
+    }
+    function translatedName({ name, description }) {
+      const canonical = name.replace(/^dsh_subscriptions_/, '')
+      if (Object.hasOwn(toolLabels, canonical)) return toolLabels[canonical]
+      const first = description?.trim().split(/[。；\n]/)[0]
+      if (first && first.length <= 28 && /[\u3400-\u9fff]/.test(first)) return first
+      const raw = name.replace(/^mcp__.+?__/, '')
+      const tokens = raw.replace(/([a-z])([A-Z])/g, '$1_$2').split(/[_.-]+/).filter(Boolean)
+      const chinese = tokens.map(token => {
+        const key = token.toLowerCase()
+        return Object.hasOwn(words, key) ? words[key] : Object.hasOwn(words, key.replace(/s$/, '')) ? words[key.replace(/s$/, '')] : token
+      }).join('')
+      return /[\u3400-\u9fff]/.test(chinese) ? chinese : '扩展工具'
+    }
+
+    const usable = row => !row.inactive && !row.blocked
+    function controlState(members) {
+      const available = members.filter(usable)
+      const active = available.filter(r => !r.deny || !r.imDeny)
+      const reason = !available.length ? members[0].blocked || 'inactive' : !active.length ? 'bothOff' : null
+      return { available, active, reason, policy: active.length ? commonValue(active, 'policy') : null }
+    }
+
+    const loadingModes = ['auto', 'manual', 'always']
+    const families = {
+      schedule: ['schedule_list', 'schedule_view', 'schedule_create', 'schedule_edit'],
+      agents: ['subagent', 'subagent_fork', 'list_subagent_models', 'list_agents', 'wait_agent', 'send_message', 'interrupt_agent'],
+      team: ['team_task_list', 'team_task_get', 'team_task_create', 'team_task_update'],
+      computer: ['cua', 'cua_run_code'],
+      goal: ['get_goal', 'create_goal', 'update_goal'],
+      resources: ['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'],
+      worktree: ['enter_worktree', 'exit_worktree'],
+      sessions: ['session_search', 'session_event_search', 'session_trace', 'session_event_trace', 'session_event_read'],
+      terminal: ['terminal_open', 'terminal_send', 'terminal_read', 'terminal_signal', 'terminal_list', 'terminal_close'],
+      userTerminal: ['user_terminal_list', 'user_terminal_read'],
+    }
+    const familyOf = new Map(Object.entries(families).flatMap(([key, names]) => names.map(name => [name, key])))
+
+    function sourcesFor(rows) {
+      const sources = new Map([['official', []], ['experimental', []]])
+      for (const row of rows) {
+        if (!sources.has(row.group)) sources.set(row.group, [])
+        sources.get(row.group).push(row)
+      }
+      const rank = key => key === 'official' ? 0 : key === 'experimental' ? 1 : key === 'other' ? 3 : 2
+      return [...sources].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+    }
+
+    function toolGroups(source, rows) {
+      const groups = new Map()
+      for (const row of rows) {
+        const family = ['official', 'experimental'].includes(source) && familyOf.get(row.name)
+        const key = family ? '/' + family : row.name
+        if (!groups.has(key)) groups.set(key, { key, family, members: [] })
+        groups.get(key).members.push(row)
+      }
+      return [...groups.values()]
+    }
+
+    function commonValue(rows, key) {
+      const first = rows[0][key]
+      return rows.every(row => row[key] === first) ? first : 'mixed'
+    }
+
+    function pendingRows(rows, changes) {
+      if (!changes.length) return rows
+      return rows.map(row => {
+        let view = row
+        for (const { names, name, ...patch } of changes) {
+          if (name === row.name || names?.includes(row.name)) view = { ...view, ...patch }
+        }
+        return view
+      })
+    }
+
     const css = `
+.yxpi-tools{margin-top:10px;min-width:0;container-type:inline-size;--pi-line:var(--dsw-alias-border-l2,#8883);--pi-tint:var(--dsw-alias-bg-layer-4,#8881)}
+.yxpi-heading-line{display:flex;align-items:center;gap:10px}
+.yxpi-tools input[type=search]{margin-inline-start:auto;border:1px solid var(--pi-line);border-radius:8px;color:inherit;background:transparent;font:inherit;font-size:12px;height:30px;padding:0 10px;min-width:0;width:min(205px,52%);box-sizing:border-box}
+.yxpi-sources button,.yxpi-disclosure{box-sizing:border-box;font:inherit;cursor:pointer;color:inherit;background:none;border:0;padding:0}
+.yxpi-sources button:focus-visible,.yxpi-disclosure:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#5288ff);outline-offset:2px}
+.yxpi-tools button:disabled{opacity:.55;cursor:default}
+.yxpi-sources{display:flex;gap:20px;min-width:0;overflow-x:auto;scrollbar-width:thin;border-bottom:1px solid var(--pi-line)}
+.yxpi-sources button{padding:8px 3px 10px;font-size:13px;line-height:20px;font-weight:500;white-space:nowrap;flex:none;border-bottom:3px solid transparent;opacity:.76}
+.yxpi-sources button:focus-visible{outline-offset:-3px}
+.yxpi-sources button[aria-selected=true]{border-color:var(--dsw-alias-state-business-primary,#5288ff);opacity:1;font-weight:650}
+.yxpi-sources button:hover{opacity:1}
+.yxpi-grid{display:grid;grid-template-columns:minmax(0,1fr) 284px 54px 54px;gap:10px;align-items:center;padding:10px 14px;min-height:34px;font-size:13px;line-height:19px}
+.yxpi-grid>:not(:first-child){justify-self:center}
+.yxpi-list>*+*,.yxpi-child{border-top:1px solid var(--pi-line)}
+.yxpi-columns{background:var(--pi-tint);color:var(--dsw-alias-label-secondary,#808080);font-size:12px;font-weight:500;padding-block:2px}
+.yxpi-empty{padding:24px 12px;text-align:center}
+.yxpi-name,.yxpi-disclosure{min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;overflow-wrap:anywhere;text-align:start;font-weight:500}
+.yxpi-name code{min-width:0;font-size:12px;font-weight:400;user-select:text}
+.yxpi-tools .yxpi-disclosure{padding:6px 0;font-weight:550}
+.yxpi-disclosure:hover{color:var(--dsw-alias-brand-primary,#6282ff)}
+.yxpi-chevron{width:6px;height:6px;flex:none;transform:rotate(-45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0;margin:0 4px 0 1px}
+.yxpi-disclosure[aria-expanded=true] .yxpi-chevron{transform:rotate(45deg) translateY(-2px)}
+.yxpi-child{background:color-mix(in srgb,currentColor 3%,transparent);padding-block:7px}
+.yxpi-child .yxpi-name{padding-inline-start:18px;font-weight:400}
+.yxpi-modes{display:grid;grid-template-columns:1.15fr 1.65fr 1fr;gap:2px;border:1px solid var(--pi-line);border-radius:11px;background:var(--pi-tint);padding:3px;width:100%;box-sizing:border-box}
+.yxpi-modes button{padding-inline:3px;min-width:0;font-size:12px}
+.yxpi-channel{display:flex;align-items:center;justify-content:center;gap:2px;flex-direction:column}
+.yxpi-tools .yxpi-help{display:flex;flex-wrap:wrap;gap:2px 18px}
+.yxpi-help strong{color:var(--dsw-alias-label-primary,inherit);font-weight:550;margin-inline-end:5px}
+.yxpi-note{display:grid;gap:3px}
+.yxpi-setting{margin-block-start:2px}
+@container (max-width:640px){.yxpi-grid{grid-template-columns:minmax(0,1fr) 55px 55px;gap:7px;padding:9px 10px}.yxpi-modes,.yxpi-reason{grid-column:1/-1;grid-row:2}.yxpi-columns{padding-block:0}.yxpi-columns span:nth-child(2){display:none}.yxpi-child .yxpi-name{padding-inline-start:8px}.yxpi-sources{gap:13px}}
 .yxpi-section{display:flex;flex-direction:column;gap:10px}
 .yxpi-heading{margin:0;font-size:14px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-primary,inherit)}
 .yxpi-card{display:flex;flex-direction:column;border:.5px solid var(--dsw-alias-border-l2,#8883);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-2,transparent);overflow:hidden}
@@ -49,26 +221,16 @@ window.__ModuleLoader__.load({
 .yxpi-tag{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font-size:11px;line-height:1;font-weight:500;color:var(--dsw-alias-label-secondary,#666);background:var(--dsw-alias-bg-layer-4,#8881);border:.5px solid var(--dsw-alias-border-l2,#8883)}
 .yxpi-desc{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary,#666)}
 .yxpi-error{margin:0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-error,#e44848)}
-.yxpi-switch{box-sizing:border-box;position:relative;flex:none;width:36px;height:20px;padding:2px;margin-top:2px;border:0;border-radius:999px;background:var(--dsw-alias-border-l3,#8885);cursor:pointer;transition:background-color .12s;-webkit-tap-highlight-color:transparent}
-.yxpi-switch[aria-checked=true]{background:var(--dsw-alias-brand-primary,#4d6bfe)}
-.yxpi-switch:disabled{cursor:default;opacity:.5}
-.yxpi-switch:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#4d6bfe));outline-offset:2px}
-.yxpi-thumb{display:block;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-switch-thumb,#fff);transition:transform .12s;pointer-events:none}
-.yxpi-switch[aria-checked=true] .yxpi-thumb{background:var(--dsw-alias-label-primary-foreground,#fff);transform:translateX(16px)}
 .yxpi-notice{position:fixed;inset-inline-end:20px;bottom:24px;z-index:1050;width:min(368px,calc(100vw - 40px));box-sizing:border-box;padding:14px 16px;font-size:13px;line-height:1.55;color:var(--dsw-alias-label-primary,#222);background:var(--dsw-specific-menu,Canvas);backdrop-filter:var(--dsw-menu-backdrop-filter,none);border:.5px solid var(--dsw-alias-border-l1,var(--dsw-alias-border-l4,#8886));border-radius:var(--dsw-radius-lg,12px);box-shadow:var(--dsw-elevation-prominent,0 6px 24px #0002);display:flex;flex-direction:column;gap:6px}
 .yxpi-notice-title{margin:0;font-size:13px;line-height:20px;font-weight:600;color:var(--dsw-alias-label-primary,inherit)}
 .yxpi-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
-.yxpi-btn{box-sizing:border-box;appearance:none;font:inherit;font-size:12px;line-height:18px;height:28px;padding:0 11px;border-radius:var(--dsw-radius-sm,6px);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-primary,inherit);background:transparent;border:.5px solid transparent;box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l3,#8885)}
-.yxpi-btn:disabled{opacity:.45;cursor:not-allowed}
-.yxpi-btn:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#4d6bfe));outline-offset:2px}
-.yxpi-btn.primary{box-shadow:none;background:var(--dsw-alias-button-primary-fill,var(--dsw-alias-brand-primary,#4d6bfe));color:var(--dsw-alias-label-primary-foreground,#fff)}
-@media (hover:hover){.yxpi-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,#8882)}.yxpi-btn.primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover,var(--dsw-alias-brand-primary,#4d6bfe))}}
-@media (prefers-reduced-motion:reduce){.yxpi-switch,.yxpi-thumb{transition:none}}
 `
 
     function createController({ fetchImpl = fetch, signal } = {}) {
       let state = {
         data: null,
+        pendingTools: [],
+        toolError: false,
         optimisticCodeMode: null,
         optimisticShareUsage: null,
         noticeOpen: false,
@@ -114,6 +276,7 @@ window.__ModuleLoader__.load({
 
       function load() {
         if (isAborted()) return Promise.resolve()
+        if (flushing) return flushing
         if (loading) return loading
         const epoch = mutationEpoch
         loading = (async () => {
@@ -121,7 +284,9 @@ window.__ModuleLoader__.load({
             const data = await callApi()
             if (isAborted() || epoch !== mutationEpoch) return
             if (data.showNotice === false) noticeAcked = true
-            update({ data, settingsError: null })
+            if (JSON.stringify(state.data) !== JSON.stringify(data) || state.settingsError === 'load') {
+              update({ data, settingsError: null })
+            }
           } catch {
             if (!isAborted() && !state.data) update({ settingsError: 'load' })
           } finally {
@@ -136,6 +301,15 @@ window.__ModuleLoader__.load({
         flushing = (async () => {
           try {
             while (!isAborted()) {
+              if (state.pendingTools.length) {
+                try {
+                  const data = await callApi({ tool: state.pendingTools[0] })
+                  update({ data, pendingTools: state.pendingTools.slice(1) })
+                } catch {
+                  update({ pendingTools: state.pendingTools.slice(1), toolError: true })
+                }
+                continue
+              }
               if (desiredCodeMode !== null) {
                 const target = desiredCodeMode
                 desiredCodeMode = null
@@ -196,7 +370,7 @@ window.__ModuleLoader__.load({
             }
           } finally {
             flushing = null
-            if (!isAborted() && (desiredCodeMode !== null || desiredShareUsage !== null || (pendingNoticeAck && !noticeAcked))) void flush()
+            if (!isAborted() && (state.pendingTools.length || desiredCodeMode !== null || desiredShareUsage !== null || (pendingNoticeAck && !noticeAcked))) void flush()
           }
         })()
         return flushing
@@ -293,6 +467,12 @@ window.__ModuleLoader__.load({
         dismissNotice,
         turnOffFromNotice,
         autoHideNotice,
+        setPolicy(tool) {
+          if (!state.data?.editable) return
+          mutationEpoch++
+          update({ pendingTools: [...state.pendingTools, tool], toolError: false })
+          return flush()
+        },
         toggleCodeMode,
         toggleShareUsage,
       }
@@ -301,6 +481,7 @@ window.__ModuleLoader__.load({
     return {
       // Exposed pure helpers permit regression tests without a browser DOM.
       createController,
+      sourcesFor, toolGroups, commonValue, pendingRows, translatedName, controlState,
       text,
       inject: ['slots', 'locale'],
       apply(ctx) {
@@ -321,8 +502,124 @@ window.__ModuleLoader__.load({
           return value
         }
 
+        function ToolSettings({ t, data, pending, error }) {
+          const [source, setSource] = React.useState('official')
+          const [query, setQuery] = React.useState('')
+          const [expanded, setExpanded] = React.useState({})
+          const id = React.useId()
+          React.useEffect(() => {
+            const refresh = () => { if (document.visibilityState === 'visible') void controller.load() }
+            const timer = setInterval(refresh, 3500)
+            document.addEventListener('visibilitychange', refresh)
+            return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
+          }, [])
+          const sources = sourcesFor(pendingRows(data.tools ?? [], pending))
+          const [current, rows] = sources.find(([key]) => key === source) ?? sources[0]
+          React.useEffect(() => {
+            if (source !== current) { setSource(current); setQuery('') }
+          }, [source, current])
+          if (!Array.isArray(data.tools)) return null
+          const term = query.trim().toLowerCase()
+          const sourceTitle = key => ['official', 'experimental', 'other'].includes(key) ? t(key) : key
+          const tabIndex = sources.findIndex(([key]) => key === current)
+          function selectSource(key) {
+            setSource(key)
+            setQuery('')
+          }
+          function moveTab(e) {
+            const keys = { ArrowRight: tabIndex + 1, ArrowLeft: tabIndex - 1, Home: 0, End: sources.length - 1 }
+            if (!Object.hasOwn(keys, e.key)) return
+            e.preventDefault()
+            const target = (keys[e.key] + sources.length) % sources.length
+            selectSource(sources[target][0])
+            e.currentTarget.children[target].focus()
+          }
+          function controls(members, title) {
+            const { available, active, reason, policy } = controlState(members)
+            const change = (rows, patch) => {
+              const target = rows.length === 1 ? { name: rows[0].name } : { names: rows.map(r => r.name) }
+              controller.setPolicy({ ...target, ...patch })
+            }
+            function channel(key, name) {
+              const mask = available.length ? commonValue(available, key) : true
+              const mixed = mask === 'mixed'
+              const hint = !available.length ? t(reason) : mixed ? t('someHelp') : t(mask ? 'enable' : 'disable')
+              return h('div', { key, className: 'yxpi-channel' },
+                h(Switch, {
+                  label: title + ' · ' + name + (mixed ? ' · ' + t('some') : ''),
+                  checked: mask !== true, disabled: !data.editable || !available.length,
+                  title: name + ' · ' + hint,
+                  onChange: enabled => change(available, { [key]: !enabled }),
+                }),
+                mixed && h('span', { className: 'yxpi-desc' }, t('some')))
+            }
+            return [
+              reason ? h('span', { key: 'mode', className: 'yxpi-reason yxpi-desc' }, t(reason)) :
+                h('div', { key: 'mode', role: 'group', className: 'yxpi-modes', 'aria-label': title + ' · ' + t('loadMode') },
+                  loadingModes.map(mode => h(Button, {
+                    key: mode, size: 'sm', variant: policy === mode ? 'primary' : 'ghost', disabled: !data.editable,
+                    'aria-pressed': policy === mode, title: t(mode + 'Help'),
+                    onClick: () => { if (mode !== policy) change(active, { policy: mode }) },
+                  }, t(mode)))),
+              channel('deny', 'Pi'), channel('imDeny', 'IM'),
+            ]
+          }
+          function single(row, child) {
+            const name = translatedName(row)
+            return h('div', { key: row.name, className: 'yxpi-grid yxpi-single' + (child ? ' yxpi-child' : ''), 'data-tool': row.name },
+              h('div', { className: 'yxpi-name', title: row.description },
+                h('span', null, name), h('code', { className: 'yxpi-desc' }, row.name)),
+              ...controls([row], name + ' ' + row.name))
+          }
+          function feature({ key, family, members }) {
+            const title = family && text.zh[family]
+            const english = family && text.en[family]
+            const matched = !term || title && (title.includes(term) || english.toLowerCase().includes(term))
+            const hits = matched ? members : members.filter(row =>
+              row.name.toLowerCase().includes(term) || translatedName(row).toLowerCase().includes(term))
+            if (!hits.length) return null
+            if (members.length === 1) return single(members[0], false)
+            // A search for a member shows only the matched commands. A group action
+            // must never silently change commands outside the search results.
+            if (!matched) return hits.map(row => single(row, false))
+            const open = Boolean(expanded[key])
+            const mixed = controlState(members).policy === 'mixed'
+            return h('div', { key, className: 'yxpi-family', 'data-family': family },
+              h('div', { className: 'yxpi-grid' },
+                h('button', { type: 'button', className: 'yxpi-disclosure', 'aria-expanded': open,
+                  'aria-label': t('toggle') + ' ' + title + ' ' + english, title: members.map(r => r.name).join(', '),
+                  onClick: () => setExpanded(prev => ({ ...prev, [key]: !prev[key] })) },
+                  h('span', { className: 'yxpi-chevron', 'aria-hidden': true }),
+                  h('span', null, title), h('span', { className: 'yxpi-desc' }, english),
+                  h('span', { className: 'yxpi-desc' }, members.length + ' ' + t('items')),
+                  mixed && h('span', { className: 'yxpi-tag' }, t('mixed'))),
+                ...controls(members, title)),
+              open && members.map(row => single(row, true)))
+          }
+          const content = toolGroups(current, rows).map(feature).filter(Boolean)
+          return h('section', { className: 'yxpi-section yxpi-tools' },
+            h('div', { className: 'yxpi-heading-line' },
+              h('h4', { className: 'yxpi-heading' }, t('toolHeading')),
+              pending.length > 0 && h('span', { className: 'yxpi-desc', role: 'status' }, t('saving')),
+              h('input', { type: 'search', value: query, placeholder: t('findTool'), 'aria-label': t('findTool'),
+                onChange: event => setQuery(event.target.value) })),
+            h('div', { className: 'yxpi-note yxpi-desc' },
+              h('span', null, t('explain')),
+              h('div', { className: 'yxpi-help' }, loadingModes.map(mode =>
+                h('span', { key: mode }, h('strong', null, t(mode)), t(mode + 'Note'))))),
+            h('div', { className: 'yxpi-sources', role: 'tablist', 'aria-label': t('sources'), onKeyDown: moveTab },
+              sources.map(([key], i) => h('button', { key, id: id + '-' + i, type: 'button', role: 'tab',
+                'aria-controls': id, 'aria-selected': key === current, tabIndex: key === current ? 0 : -1,
+                onClick: () => selectSource(key) }, sourceTitle(key)))),
+            error && h('p', { role: 'alert', className: 'yxpi-error' }, t('error')),
+            h('div', { className: 'yxpi-card yxpi-list', role: 'tabpanel', id, 'aria-labelledby': id + '-' + tabIndex },
+              content.length ? h('div', { className: 'yxpi-grid yxpi-columns', 'aria-hidden': true },
+                h('span', null, t('tools')), h('span', null, t('loadMode')), h('span', null, 'Pi'), h('span', null, 'IM')) : null,
+              content.length ? content : h('p', { className: 'yxpi-empty yxpi-desc' }, t(term ? 'noResults' : 'empty'))))
+        }
+
         function Settings({ t }) {
-          const { data, optimisticCodeMode, optimisticShareUsage, settingsError } = useSettings()
+          const { data, optimisticCodeMode, optimisticShareUsage, settingsError, pendingTools, toolError } = useSettings()
           const codeLabelId = React.useId()
           const codeDescId = React.useId()
           const shareLabelId = React.useId()
@@ -352,30 +649,21 @@ window.__ModuleLoader__.load({
                     h('span', { id: codeLabelId, className: 'yxpi-label' }, t('codeMode')),
                     showOnlyTag && h('span', { className: 'yxpi-tag' }, t('codeModeOnlyTag'))),
                   h('p', { id: codeDescId, className: 'yxpi-desc' }, codeModeDetails)),
-                h('button', {
-                  type: 'button',
-                  role: 'switch',
-                  className: 'yxpi-switch',
-                  'aria-checked': codeModeChecked,
-                  'aria-labelledby': codeLabelId,
-                  'aria-describedby': codeDescId,
-                  disabled: codeModeDisabled,
-                  onClick: () => controller.toggleCodeMode(!codeModeChecked),
-                }, h('span', { className: 'yxpi-thumb', 'aria-hidden': true }))),
+                h(Switch, {
+                  className: 'yxpi-setting', label: t('codeMode'), describedBy: codeDescId,
+                  checked: codeModeChecked, disabled: codeModeDisabled,
+                  onChange: controller.toggleCodeMode,
+                })),
               h('div', { className: 'yxpi-row' },
                 h('div', { className: 'yxpi-copy' },
                   h('span', { id: shareLabelId, className: 'yxpi-label' }, t('share')),
                   h('p', { id: shareDescId, className: 'yxpi-desc' }, shareDetails)),
-                h('button', {
-                  type: 'button',
-                  role: 'switch',
-                  className: 'yxpi-switch',
-                  'aria-checked': shareChecked,
-                  'aria-labelledby': shareLabelId,
-                  'aria-describedby': shareDescId,
-                  disabled: shareDisabled,
-                  onClick: () => controller.toggleShareUsage(!shareChecked),
-                }, h('span', { className: 'yxpi-thumb', 'aria-hidden': true })))),
+                h(Switch, {
+                  className: 'yxpi-setting', label: t('share'), describedBy: shareDescId,
+                  checked: shareChecked, disabled: shareDisabled,
+                  onChange: controller.toggleShareUsage,
+                }))),
+            h(ToolSettings, { t, data, pending: pendingTools, error: toolError }),
             settingsError === 'save' && h('p', { role: 'alert', className: 'yxpi-error' }, t('error')))
         }
 
@@ -442,8 +730,8 @@ window.__ModuleLoader__.load({
             h('p', { className: 'yxpi-desc' }, t('details')),
             noticeError && h('p', { role: 'alert', className: 'yxpi-error' }, t('error')),
             h('div', { className: 'yxpi-actions' },
-              h('button', { type: 'button', className: 'yxpi-btn', disabled: noticeBusy, onClick: () => void controller.turnOffFromNotice() }, t('off')),
-              h('button', { type: 'button', className: 'yxpi-btn primary', disabled: noticeBusy, onClick: () => void controller.dismissNotice() }, t('done'))))
+              h(Button, { size: 'sm', variant: 'outline', disabled: noticeBusy, onClick: () => void controller.turnOffFromNotice() }, t('off')),
+              h(Button, { size: 'sm', variant: 'primary', disabled: noticeBusy, onClick: () => void controller.dismissNotice() }, t('done'))))
         }
 
         ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({ name: 'plugins.bundle.config', key: 'dsh-pi-mode', locale: namespace }, Settings))

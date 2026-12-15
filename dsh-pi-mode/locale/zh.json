@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH-Pi",
-    "description": "新建会话时选择 Pi 模式或 Pi-IM。两种模式均内置 apply_patch 与 Code Mode，可在脚本中组合工具并筛选结果（可在插件设置中关闭 Code Mode）。"
+    "description": "Pi 模式与 Pi-IM 精简系统提示词，内置 Code Mode。扩展工具可由模型自主加载，也可限定为用户明确要求时使用。"
   }
 }

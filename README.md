@@ -6,7 +6,7 @@
 
 | 插件 | 当前版本 | 作用 |
 |---|---|---|
-| [dsh-pi-mode](dsh-pi-mode) | 1.1.1 | DSH-Pi 提供 Pi 模式与 Pi-IM，均内置补丁编辑与 Code Mode，按需接入 DSH 的电脑操作指引 |
+| [dsh-pi-mode](dsh-pi-mode) | 2.0.0 | Pi 模式与 Pi-IM 内置 Tool Search 和 Code Mode。核心工具常驻，扩展工具可由模型自主加载，也可限定为用户明确要求时使用 |
 | [dsh-session-history](dsh-session-history) | 0.6.3 | 各 agent（Claude Code、Codex 等）的对话历史：原始记录归档、原文日志与工具记录离线检索，以一个共用技能提供给所有 agent |
 | [dsh-session-fee](dsh-session-fee) | 1.0.4 | 按原厂 API 价格估算会话及子代理费用，在详情页编辑模型价格与排序 |
 | [dsh-default-reasoning](dsh-default-reasoning) | 0.1.4 | 在「设置 → 模型」统一选择默认推理档位，并按各模型的可用档位映射 |
@@ -18,7 +18,7 @@
 | [dsh-agents-cli](dsh-agents-cli) | 0.1.9 | 在主面板使用本机 CLI Agents：持久终端、后台工作／完成提醒、可编辑入口 |
 | [dsh-subscription-qoder](dsh-subscription-qoder) | 0.6.10 | Qoder：在 DSH 中使用 Qoder 订阅，支持带图续聊 |
 
-兼容要求与使用说明见各插件目录；当前 Pi 模式要求 DSH 0.2.2-rc.2 或更新版本。
+兼容要求与使用说明见各插件目录；当前 Pi 模式要求 DSH 0.3.0-rc.2 或更新版本。
 
 ## 安装（推荐 npm，保留原生更新入口）
 
@@ -102,7 +102,7 @@ https://cdn.jsdelivr.net/gh/fujingzhai/youxia-dsh-plugins@main/index.json
 只在有意固定版本时使用，地址必须包含标签和子目录；各地址独立：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@1.1.1&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@2.0.0&path:/dsh-pi-mode
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.6.3&path:/dsh-session-history
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@1.0.4&path:/dsh-session-fee
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.4&path:/dsh-default-reasoning

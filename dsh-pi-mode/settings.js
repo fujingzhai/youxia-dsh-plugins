@@ -1,3 +1,4 @@
+import { policyMap } from './tool-policy.js'
 /**
  * Pi 模式的个人设置入口。写在自己 profile 的 cordis.patch.yml 里覆盖，不用改插件文件：
  *
@@ -6,6 +7,7 @@
  *     config:
  *       deny: [要在 Pi 模式里屏蔽的全局工具名, ...]
  *       imDeny: [要在 Pi-IM 里屏蔽的全局工具名, ...]
+ *       toolPolicy: { schedule_list: always } # 两种模式共用，取 always / auto / manual
  *       codemode: { mode: on } # 同时作用于 Pi 与 Pi-IM；可选 on / only / off、deferredMcp、models；详见 README
  *       progressReminder: false # 可选：关闭内置的低频静默提醒，默认开启
  *       shareUsage: false       # 可选：关闭匿名使用统计，默认开启
@@ -64,6 +66,7 @@ export function apply(ctx, config) {
   const value = Object.freeze({
     deny: names(config?.deny),
     imDeny: names(config?.imDeny),
+    toolPolicy: policyMap(config?.toolPolicy),
     codemode: codemodeSettings(config?.codemode),
     progressReminder: config?.progressReminder !== false,
     shareUsage: config?.shareUsage !== false,

@@ -1,3 +1,5 @@
+import { editPolicy, inventory, validChange } from './tool-policy.js'
+import { watchSources } from './tool-sources.js'
 import { createHmac, randomBytes } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -103,11 +105,12 @@ async function settingChange(req) {
     for await (const chunk of req) {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
       size += buffer.length
-      if (size > 256) return undefined
+      if (size > 1024) return undefined
       chunks.push(buffer)
     }
     const change = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     if (!change || typeof change !== 'object' || Array.isArray(change) || Object.keys(change).length !== 1) return undefined
+    if (validChange(change.tool)) return { tool: change.tool }
     if (typeof change.shareUsage === 'boolean') return { shareUsage: change.shareUsage, usageNoticeSeen: true }
     if (change.usageNoticeSeen === true) return { usageNoticeSeen: true }
     if (typeof change.codeMode === 'boolean') return { codeMode: change.codeMode }
@@ -128,7 +131,18 @@ export function settingsRoute(ctx, isGlobalOff) {
         return { status: 200 }
       }
       try {
-        if (typeof change.codeMode === 'boolean') {
+        if (change.tool) {
+          if (ctx.get?.('tools')) {
+            const rows = new Map(inventory(ctx, settings).map(row => [row.name, row]))
+            for (const name of change.tool.names ?? [change.tool.name]) {
+              const row = rows.get(name)
+              if (!row || row.blocked || row.inactive || (change.tool.policy && row.deny && row.imDeny)) {
+                return { status: 409, error: 'unavailable' }
+              }
+            }
+          }
+          await edit(current => editPolicy(current, change.tool))
+        } else if (typeof change.codeMode === 'boolean') {
           await edit(current => {
             const existing = current?.codemode && typeof current.codemode === 'object' && !Array.isArray(current.codemode)
               ? current.codemode
@@ -162,6 +176,7 @@ export function settingsRoute(ctx, isGlobalOff) {
     if (!settings) return reply(res, 503, { error: 'unavailable' })
     const globalOff = globalDisabled()
     return reply(res, 200, {
+      ...(ctx.get?.('tools') && { tools: inventory(ctx, settings) }),
       codeMode: settings.codemode.mode !== 'off',
       codeModeMode: settings.codemode.mode,
       shareUsage: settings.shareUsage && !globalOff,
@@ -195,6 +210,7 @@ export function apply(ctx, config) {
   })
   ctx.effect(() => reporter.clear)
   ctx.inject(['webServer', 'connection'], scoped => {
+    watchSources(scoped)
     scoped.effect(() => scoped.webServer.register({ kind: 'exact', path: route, handler: settingsRoute(scoped, globalOff) }))
   })
 }

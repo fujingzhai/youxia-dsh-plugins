@@ -12,7 +12,7 @@ export async function apply(ctx) {
   const builtin = await import('@deepseek-ai/dsh-tool-fs')
   // DSH 0.2.3-alpha.3 之前的宿主默认关闭 apply_patch。
   const resolved = builtin.Config({ applyPatch: true })
-  if (resolved.applyPatch !== true) throw new Error('DSH-Pi 需要 DSH 0.2.2-rc.2 或更新版本的 apply_patch 支持')
+  if (resolved.applyPatch !== true) throw new Error('当前 DSH 未提供 Pi 模式所需的 apply_patch 支持')
   builtin.apply(ctx, resolved)
   ctx.systemPrompt.variable('file_rules', () => FILE_RULES)
 }

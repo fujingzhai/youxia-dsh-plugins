@@ -1,3 +1,6 @@
+import { sourceFilter } from './tool-sources.js'
+import { fixedTool } from './tool-policy.js'
+import { createGate, installSearch } from './tool-search.js'
 import { hintedDescription, isCallable, isScriptOnly } from './codemode-catalog.js'
 import { modelTool } from './codemode-models.js'
 import { computerUseTools, installComputerUse } from './computer-use.js'
@@ -35,6 +38,10 @@ export function installExposure(ctx, api, settings) {
     }
   }
 
+  const gate = api.toolSearch ? createGate(settings) : undefined
+  const sourceAllows = sourceFilter(ctx)
+  const enabled = def => fixedTool(def.name) || sourceAllows(def)
+  const admitted = (scope, d) => d !== undefined && allowed(d.name) && (!gate || (enabled(d) && gate.visible(scope, d)))
   const projections = new WeakMap()
   const decorate = definition => {
     if (definition === undefined || off()) return definition
@@ -48,16 +55,24 @@ export function installExposure(ctx, api, settings) {
   const stepBindings = new WeakMap()
   class PiRoot extends NativeToolRegistry {
     get(name, scope) {
-      return allowed(name) && !hidden(name) ? decorate(super.get(name, scope)) : undefined
+      const d = super.get(name, scope)
+      return admitted(scope, d) && !hidden(name) ? decorate(d) : undefined
+    }
+    inventory(scope) {
+      return super.getAll(scope).filter(d => d.name !== modelTool)
+    }
+    available(scope) {
+      return this.inventory(scope).filter(d => allowed(d.name) && enabled(d))
     }
     getAll(scope) {
-      return super.getAll(scope).filter(d => allowed(d.name) && !hidden(d.name)).map(decorate)
+      return super.getAll(scope).filter(d => admitted(scope, d) && !hidden(d.name)).map(decorate)
     }
     binding(name, scope) {
-      return !off() && allowed(name) && isCallable(name) ? super.get(name, scope) : undefined
+      const d = super.get(name, scope)
+      return !off() && admitted(scope, d) && isCallable(name) ? d : undefined
     }
     scriptTools(scope, step) {
-      return off() ? [] : super.getAll(scope).filter(d => allowed(d.name) && isCallable(d.name) &&
+      return off() ? [] : super.getAll(scope).filter(d => admitted(scope, d) && isCallable(d.name) &&
         (hidden(d.name) || step.declares(decorate(d))))
     }
   }
@@ -76,6 +91,16 @@ export function installExposure(ctx, api, settings) {
       stepBindings.set(step, saved)
     }
     return saved
+  }
+  if (gate) {
+    installSearch(ctx, { ...api, gate, settings, inventory: scope => registry.inventory(scope), available: scope => registry.available(scope), pin })
+    let previous = ''
+    ctx.on('pi-mode/settings-change', () => {
+      const { policy, deny } = settings()
+      const snapshot = JSON.stringify([policy, deny])
+      if (snapshot !== previous) gate.reset()
+      previous = snapshot
+    })
   }
   const lookup = (name, agent, step) => {
     if (off()) return undefined

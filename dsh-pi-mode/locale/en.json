@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH-Pi",
-    "description": "Choose Pi Mode or Pi-IM for a new conversation. Both include apply_patch and built-in Code Mode for composing tools and filtering results (can be toggled in plugin settings)."
+    "description": "Pi and Pi-IM use concise prompts and built-in Code Mode. Load extensions as needed or only when the user asks."
   }
 }

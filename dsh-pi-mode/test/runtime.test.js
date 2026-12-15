@@ -30,6 +30,7 @@ test('真实 AgentLoop：思考不解除升级，第三次仍提醒，正文与�
     .split(/\r?\n/).map(line => line.trimStart()).join('\n').trimEnd()
     .replace('{{model_name}}', 'Fixture')
     .replace('{{file_rules}}', FILE_RULES)
+    .replace('{{tool_search_rules}}', '').replace('{{tool_guidance}}', '')
     .replace('{{codemode_rules}}', '')
     .replace('{{computer_use_rules}}', '')
     .replace('{{shell_rules}}', shellRules()).replace('{{shell_tool}}', shellTool())
@@ -122,6 +123,7 @@ test('真实 AgentLoop：Pi 模式提示词按选中模型注入公开名，支�
   const template = patch.match(/prefix: \|-\r?\n([\s\S]*?)(?=\r?\n {14}- id: agent-instructions)/)[1]
     .split(/\r?\n/).map(line => line.trimStart()).join('\n').trimEnd()
     .replace('{{file_rules}}', FILE_RULES)
+    .replace('{{tool_search_rules}}', '').replace('{{tool_guidance}}', '')
     .replace('{{codemode_rules}}', '')
     .replace('{{computer_use_rules}}', '')
     .replace('{{shell_rules}}', shellRules()).replace('{{shell_tool}}', shellTool())

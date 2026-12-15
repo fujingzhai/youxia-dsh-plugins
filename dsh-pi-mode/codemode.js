@@ -163,9 +163,10 @@ export async function apply(ctx, config) {
     const personal = current?.[info?.personalKey ?? 'deny'] ?? []
     const own = info?.deny ?? []
     const deny = own.length ? [...new Set([...own, ...personal])] : personal
-    return { ...(current?.codemode ?? fallback), deny }
+    const policy = current?.toolPolicy
+    return { ...(current?.codemode ?? fallback), deny, policy }
   }
-  const exposure = installExposure(ctx, { projectToolSchema, ...pipelineModule }, settings)
+  const exposure = installExposure(ctx, { projectToolSchema, ...pipelineModule, scopeOf, defineTool, channelInfo, toolSearch: config?.toolSearch }, settings)
   const pipeline = new pipelineModule.ToolExecutionPipeline(ctx, { get: exposure.lookup })
   const access = routes => modelAccess(routes, { installAnchor: ctx.get('profileContext')?.installAnchor })
   let lastSnapshot = JSON.stringify(settings())

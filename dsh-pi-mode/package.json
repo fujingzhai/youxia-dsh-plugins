@@ -1,6 +1,6 @@
 {
   "name": "dsh-pi-mode",
-  "version": "1.1.1",
+  "version": "2.0.0",
   "author": "youxia",
   "repository": {
     "type": "git",
@@ -11,23 +11,23 @@
   "bugs": {
     "url": "https://github.com/fujingzhai/youxia-dsh-plugins/issues"
   },
-  "description": "DSH-Pi 提供 Pi 模式与 Pi-IM 两种精简预设，均内置补丁编辑与 Code Mode（JavaScript 工具编排）。",
+  "description": "DSH-Pi 为 Pi 模式与 Pi-IM 提供按名称加载工具的 Tool Search、共用工具设置与分渠道禁用和 Code Mode。",
   "type": "module",
   "main": "index.js",
   "license": "MIT",
   "engines": {
     "node": ">=24.9",
-    "dsh": ">=0.2.2-rc.2"
+    "dsh": ">=0.3.0-rc.2"
   },
   "scripts": {
-    "check": "node --check index.js && node --check computer-use.js && node --check model.js && node --check web.js && node --check settings.js && node --check shell.js && node --check files.js && node --check office.js && node --check progress.js && node --check codemode.js && node --check codemode-catalog.js && node --check codemode-exposure.js && node --check codemode-models.js && node --check codemode-output.js && node --check codemode-queue.js && node --check codemode-slots.js && node --check usage.js && node --check usage-format.js && node --check client.js",
+    "check": "node --check tool-sources.js && node --check tool-policy.js && node --check tool-search.js && node --check index.js && node --check computer-use.js && node --check model.js && node --check web.js && node --check settings.js && node --check shell.js && node --check files.js && node --check office.js && node --check progress.js && node --check codemode.js && node --check codemode-catalog.js && node --check codemode-exposure.js && node --check codemode-models.js && node --check codemode-output.js && node --check codemode-queue.js && node --check codemode-slots.js && node --check usage.js && node --check usage-format.js && node --check client.js",
     "test": "node --test"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
-    "client": { "platform": "web", "immediately": true, "inject": ["@deepseek-ai/dsh-client-ui-plugin-manager"] }
+    "client": { "platform": "web", "immediately": true, "inject": ["@deepseek-ai/dsh-client-ui-plugin-manager", "@deepseek-ai/dsh-client-ui-primitives"] }
   },
   "exports": {
     ".": "./index.js",
@@ -47,6 +47,9 @@
   },
   "files": [
     "index.js",
+    "tool-policy.js",
+    "tool-sources.js",
+    "tool-search.js",
     "computer-use.js",
     "client.js",
     "icon.svg",

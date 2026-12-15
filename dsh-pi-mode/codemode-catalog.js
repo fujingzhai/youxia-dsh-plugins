@@ -1,10 +1,11 @@
+import { mcpDirectory } from './tool-policy.js'
 import { describeToolOutput, renderToolSample, toCodemodeIdentifier } from '@earendil-works/pi-codemode/declarations'
 import { discover, searchCatalog } from '@earendil-works/pi-codemode/discovery'
 import { findToolNamed } from '@earendil-works/pi-codemode/names'
 import { modelTool } from './codemode-models.js'
 import { computerUseTools } from './computer-use.js'
 
-const directOnly = new Set(['codemode', 'run_code', ...computerUseTools, 'ask_user_question', 'present', 'dsh_im_return_file'])
+const directOnly = new Set(['codemode', 'tool_search', 'run_code', ...computerUseTools, 'ask_user_question', 'present', 'dsh_im_return_file'])
 export const isCallable = name => !directOnly.has(name)
 const namespaceID = name => toCodemodeIdentifier(name.replace(/^mcp__/i, '')).toLowerCase()
 
@@ -110,7 +111,7 @@ export function makeCatalog(definitions, project, settings) {
     const description = hintedDescription(definition, { includeFileEdits: true })
     const contract = resultContract(definition, namespace)
     const declaration = () => renderToolSample({ name, description, inputSchema: schema.parameters, outputSchema: contract.schema })
-    catalog.set(name, { definition, schema, value: contract.value, declaration, info: { name, originalName, description,
+    catalog.set(name, { definition, schema, settings, value: contract.value, declaration, info: { name, originalName, description,
       parameters: schema.parameters, output: contract.schema, ...(namespace && { namespace }) } })
   }
   return catalog
@@ -147,7 +148,8 @@ export function discovery(catalog) {
       if (!entries.length) return undefined
       const loader = entries.find(x => x.info.originalName.endsWith('__load_tools'))
       const guide = loader?.definition.guidance?.text
-      const loading = typeof guide === 'function' ? guide([loader.info.originalName]) : guide
+      const raw = typeof guide === 'function' ? guide([loader.info.originalName]) : guide
+      const loading = loader && mcpDirectory(loader.info.originalName, raw, loader.settings)
       return { name: entries[0].info.namespace, tools: entries.map(x => x.info.name),
         ...(loader && { loader: loader.info.name }), ...(loading && { loading }) }
     } },

@@ -4,9 +4,9 @@
 # 列表顺序由 order 决定（值小在前，同值再按 id 字典序）：DSH 0.3.0 内置模式为 standard 1、chat 2、ptc 3、minimal 4、cordis 5，
 # 这里用 10、11，排在自带模式之后并留出余量，不与内置值相同；Pi-IM 排最后（11）。
 # 两者原样引用 *pi-core（含 apply_patch 与 codemode）；桌面交付、present 与 GUI 规则只挂在 Pi 模式。
-# 与标准模式相比去掉了：子代理与 workflow、目标、计划模式、todo、定时提醒。
+# 扩展工具通过 PiRoot 过滤，定时任务默认自动，子代理与工作流仅在用户本轮明确要求时加载。
 # glob/grep 只在 Windows 上挂（官方工具自带 ripgrep，不依赖本机是否安装 rg）；macOS / Linux 不挂，改用 bash。
-# 联网由本包 web.js 接入（默认 DSH 自带工具，可被 pi 同款工具接管）；全局工具只挡点名的（默认为空），由本包 index.js 限制，
+# 联网由 web.js 接入。index.js 处理继承限制，tool-search.js 管理同一 Agent 的工具声明与脚本绑定。
 # 个人名单与 Code Mode 开关写在自己 profile 补丁的 pi-mode-settings 条目（本文件末尾）里，也可在插件页开关 Code Mode，见 README。
 # 系统提示词以 pi 为蓝本、按 DSH 改写（一句身份＋规矩；中文；工具说明里已有的不重复），完整替换 DSH 拼装的提示词，
 # 保留 runtime-context、AGENTS.md、技能清单和时间。shell.js 在实现目录后附加已核实的安装版文档入口。
@@ -16,7 +16,7 @@
       config:
         id: pi
         name: Pi 模式
-        description: 对齐 pi 并内置 Code Mode：无子代理、目标与计划，可在脚本中组合工具并筛选结果；Windows 另挂 glob/grep
+        description: 核心工具常驻，扩展工具按需加载。可用 Code Mode 组合调用，用户明确要求时可委派子代理。
         order: 10
         plugins:
           - &pi-core
@@ -56,7 +56,7 @@
                     - 优先查原始资料，只补查疑点。证据充分且无矛盾时停止检索。
                     - 相关查询、筛选和解析尽量合并为一次调用。
                     - 互不依赖且无资源冲突的操作优先批量处理，能安全并行则并行，并汇总结果；多条独立命令需要并发时，在同一次 {{shell_tool}} 调用内用脚本实现，并汇总各项输出与退出码；有前后依赖或可能相互影响的操作按顺序执行，不把同批调用视为已经并行。
-                    {{codemode_rules}}{{computer_use_rules}}
+                    {{tool_search_rules}}{{codemode_rules}}{{tool_guidance}}{{computer_use_rules}}
                     ## 联网资料
 
                     - 除纯粹基于本地文件的任务外，尽量主动使用 web_search 查证外部信息。
@@ -100,6 +100,40 @@
                 name: 'dsh-pi-mode/shell.js'
               - id: tool-jobs
                 name: '@deepseek-ai/dsh-tool-jobs'
+              - id: tool-schedule
+                name: '@deepseek-ai/dsh-tool-schedule'
+              - id: tool-todo
+                name: '@deepseek-ai/dsh-tool-todo'
+                config:
+                  allowParallelInProgress: true
+              - id: delegation
+                name: cordis:group
+                group: true
+                isolate:
+                  workflowEngine: true
+                config:
+                  - id: tool-subagent-control
+                    name: '@deepseek-ai/dsh-tool-subagent-control'
+                    config:
+                      interrupt: false
+                  - id: tool-subagent
+                    name: '@deepseek-ai/dsh-tool-subagent'
+                    config:
+                      provider: spawn
+                      toolName: subagent
+                      modelSelection: true
+                      modelDiscovery: true
+                  - id: tool-subagent-fork
+                    name: '@deepseek-ai/dsh-tool-subagent'
+                    config:
+                      provider: fork
+                      toolName: subagent_fork
+                  - id: workflow-ptc
+                    name: '@deepseek-ai/dsh-workflow-ptc'
+                    config:
+                      provider: spawn
+                  - id: tool-workflow
+                    name: '@deepseek-ai/dsh-tool-workflow'
               - id: skill-filesystem
                 name: '@deepseek-ai/dsh-skill-filesystem'
                 config:
@@ -143,6 +177,8 @@
               # Code Mode 已成为共用核心能力，Pi 模式与 Pi-IM 自动继承；可在插件页或 pi-mode-settings 中关闭。
               - id: codemode
                 name: 'dsh-pi-mode/codemode.js'
+                config:
+                  toolSearch: true
           - id: usage
             name: 'dsh-pi-mode/usage.js'
             config:
@@ -187,7 +223,7 @@
               deny: []
               rules: |-
                 - 要把文件或图片交给用户，用 dsh_im_return_file 登记路径（已有文件直接登记，不必为发送重建或改名）；本轮结束后才发出，回复里说"已备好"，不说"已发送"。
-    # 个人设置入口：deny 管 Pi 模式，imDeny 管 Pi-IM；codemode 与 progressReminder 同时作用于两模式；改完无需重启。
+    # 个人设置入口：deny 管 Pi 模式，imDeny 管 Pi-IM；toolPolicy、codemode 与 progressReminder 同时作用于两模式；改完无需重启。
     - id: pi-mode-settings
       name: 'dsh-pi-mode/settings.js'
       config:
