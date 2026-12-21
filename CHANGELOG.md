@@ -2,6 +2,13 @@
 
 各插件独立版本，Git 标签采用 `<插件名>@<版本>`。未说明的插件不随其他插件升级。
 
+## 2026-12-21
+
+### dsh-session-fee 1.0.5
+
+- 内置价格表新增 Gemini Helium（`gemini-helium`，接替 Gemini 4 Hydrogen）：与 Hydrogen 同价，输入 $1.50、缓存读取 $0.075、输出 $7.50，缓存写入自 2027-01-12 起按 $1.875 计，详见[计价依据](dsh-session-fee/PRICES.md)。
+- Google 组默认排序中，Gemini Helium 排在 Gemini 4 Hydrogen 前。
+
 ## 2026-12-16
 
 ### dsh-pi-mode 2.0.0

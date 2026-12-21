@@ -301,6 +301,14 @@ test("the shipped Google rules price every global bucket across promotional boun
   }
   assert.equal(price(shipped, { provider: "google-vertex", model: "gemini-4-hydrogen" }, sample, "2027-01-11T23:59:00+08:00").amount, 9.075);
   assert.equal(price(shipped, { provider: "google-vertex", model: "gemini-4-hydrogen" }, sample, "2027-01-12T00:00:00+08:00").amount, 10.95);
+  for (const [provider, model] of [["google", "gemini-helium"], ["google-vertex", "gemini-helium"]]) {
+    assert.deepEqual(price(shipped, { provider, model }, sample, "2027-01-11T23:59:00+08:00"), {
+      currency: "USD", amount: 9.075, rule: "Gemini Helium", source: "book"
+    });
+    assert.deepEqual(price(shipped, { provider, model }, sample, "2027-01-12T00:00:00+08:00"), {
+      currency: "USD", amount: 10.95, rule: "Gemini Helium（缓存写入计费）", source: "book"
+    });
+  }
   const neon = { provider: "google-vertex", model: "gemini-4-neon" };
   assert.deepEqual(price(shipped, neon, sample, "2027-01-11T23:59:59+08:00"), {
     currency: "USD", amount: 18.15, rule: "Gemini 4 Neon", source: "book"

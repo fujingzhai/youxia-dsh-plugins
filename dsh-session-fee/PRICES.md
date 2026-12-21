@@ -1,6 +1,6 @@
 # 价格维护记录
 
-**2026-12-12** 更新。下表按模型的**原厂 API 刊例价**估算，每 100 万 token 为一个计价单位。
+**2026-12-21** 更新。下表按模型的**原厂 API 刊例价**估算，每 100 万 token 为一个计价单位。
 
 ## 原则
 
@@ -46,6 +46,7 @@ Qoder `jmodel` 先后指向 Step-5-Preview 和 Step-5；日志只记代号，两
 - **DeepSeek 官方错峰**：北京时间周一至周五 9:00–12:00、14:00–18:00 为高峰，价格 ×2；周末、法定节假日全天为闲时；调休上班的周末仍算周末。按模型匹配、不分服务商，所以经 Qoder 或其他中转调用的 DeepSeek 也按此计。节假日表在 `dateSets.cn-holidays`，**目前只录到 2026 年**；2027 年安排发布后（往年在 11 月）补上。
 - **Gemini 4 Carbon / Argon**：首发价 $2 / 缓存 $0.10 / $10 至 2026-11-30；2026-12-01 起标准价 $4 / $0.20 / $20。
 - **Gemini 3.8 Flash**：首发价 $0.75 / 缓存 $0.075 / $3.75 至 2026-12-31；2027-01-01 起标准价 $1.50 / $0.15 / $7.50。
+- **Gemini Helium**（2026-12-19 发布，接替 Hydrogen，模型 ID `gemini-helium`）：与 Hydrogen 同价，输入 $1.50 / 缓存读取 $0.075 / 输出 $7.50；缓存写入在 2027-01-12 前为 $0，此后按 $1.875 计费。
 - **Gemini 4 Hydrogen**：输入 $1.50 / 缓存读取 $0.075 / 输出 $7.50；缓存写入在 2027-01-12 前为 $0，此后按 $1.875 计费。
 - **Gemini 4 Neon** 按 Global 标准价计，输出含推理。缓存写入费率沿用本表的北京时间，自 2027-01-12 起按 $3.75 计。
 
@@ -67,6 +68,7 @@ Qoder `jmodel` 先后指向 Step-5-Preview 和 Step-5；日志只记代号，两
 | Claude Opus 5.5 | 4 | 0.2 | 5 | 20 | — |
 | Claude Sonnet 5.5 | 2 | 0.1 | 2.5 | 10 | — |
 | Claude Haiku 5.5 | 0.1 | 0.01 | 0.125 | 0.5 | >100K：0.5 / 0.05 / 0.625 / 2.5 |
+| Gemini Helium | 1.5 | 0.075 | 0（2027-01-12 起 1.875） | 7.5 | — |
 | Gemini 4 Hydrogen | 1.5 | 0.075 | 0（2027-01-12 起 1.875） | 7.5 | — |
 | Gemini 4 Carbon | 2（12-01 起 4） | 0.1（0.2） | 0 | 10（20） | — |
 | Gemini 4 Neon | 3 | 0.15 | 0（2027-01-12 起 3.75） | 15 | — |
@@ -104,6 +106,7 @@ Qoder `jmodel` 先后指向 Step-5-Preview 和 Step-5；日志只记代号，两
 - [DeepSeek 价格与错峰](https://api-docs.deepseek.com/zh-cn/quick_start/pricing)
 - [xAI Grok 4.7](https://docs.x.ai/developers/models/grok-4.7)、[Grok Build 0.1](https://docs.x.ai/developers/models/grok-build-0.1)
 - [Gemini 4 Neon / Hydrogen / Carbon / Argon 与 Gemini 3.8 Flash on Google Cloud](https://cloud.google.com/model-garden/pricing?hl=en)
+- [Gemini Helium 模型页（Gemini API）](https://aistudio.google.com/docs/models/gemini-helium)、[Vertex AI 生成式 AI 价格](https://cloud.google.com/vertex-ai/generative-ai/pricing)
 - [Moonshot 模型推理价格](https://platform.kimi.com/docs/pricing/chat)、[阿里云 Qwen4-Max](https://help.aliyun.com/zh/model-studio/qwen4-max)、[阿里云 Qwen3.8-Max](https://help.aliyun.com/zh/model-studio/qwen3-8-max)
 
 个人使用请在「插件 → Session 费用」点「编辑」或「新增模型」；保存后用新价格估算。随包分发的原厂定价仍在 `prices.json` 中维护，校验失败不会替换上一份有效价格。
