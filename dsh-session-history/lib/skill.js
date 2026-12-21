@@ -108,7 +108,7 @@ export function skillMarkdown(home, { config = loadConfig(home), platform = proc
     '',
     `按日期浏览：\`${cmd} timeline\` 列最近有记录那天的会话；\`--since 09-10 --agent ${first}\` 看一段时间；\`--all\` 含不足 300 字的会话。`,
     '',
-    `隐私标记：\`${cmd} private add|remove|list <ID>\`（支持当前未入库会话）；\`[private]\` 会话 timeline 默认隐藏、search 折叠原文（\`--include-private\` 查看），非用户主动提及勿读取或复述。`,
+    `隐私标记：\`${cmd} private add|remove|list <ID>\`；标当前会话勿向用户要 ID（上下文无 ID 时直接用 \`${cmd} private add --agent <自己> --match "<本场用户原话>"\` 自动定位）。\`[private]\` 会话 timeline 默认隐藏、search 折叠原文（\`--include-private\` 查看），非主动提及勿读取或复述；批量排查只列日期、agent 与标题供确认，勿展开原文。`,
     '',
     '## 证据纪律',
     '',

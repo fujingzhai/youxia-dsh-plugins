@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, existsSync, lstatSync, realpathSync } from 'node:fs';
+import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, existsSync, lstatSync, realpathSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { zstdCompressSync } from 'node:zlib';
@@ -589,4 +589,79 @@ test('0.7.0 隐私会话标签：timeline 隐藏、search 折叠与记忆过滤�
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /已取消隐私标记：Antigravity:6ec58176-3117-41e5-976f-75dd5a7b1a46/);
   assert.deepEqual(loadConfig(home).privateSessions, ['Claude:priv1111']);
+});
+
+test('0.7.1 无 ID 自动定位当前活跃会话（--match）：首轮未回复、重复口令与活跃窗口消歧、索引回退', async () => {
+  const { loadConfig } = lib.config;
+  const { skillMarkdown } = lib.skill;
+  const cli = join(import.meta.dirname, '../bin/session-history.js');
+  const home = join(HOME, 'match-home');
+  const runCli = args => spawnSync(process.execPath, [cli, '--home', home, ...args], { encoding: 'utf8', env: process.env });
+
+  // 1. Claude 首轮进行中（仅 1 条 user 消息、尚无助手回复、未 refresh），--match 立即定位打标
+  const c1 = join(HOME, '.claude/projects/-work/c1111111-aaaa.jsonl');
+  put(c1, jsonl([
+    { type: 'user', cwd: '/work', timestamp: '2026-12-21T12:00:00.000Z', message: { content: '我想聊一件非常私密的个人体检安排，先把我们现在这场标成隐私' } },
+  ]));
+  let r = runCli(['private', 'add', '--agent', 'Claude', '--match', '把我们现在这场标成隐私']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /已标记隐私：Claude:c1111111/);
+
+  // 2. 第二场新会话说了同一句“把我们现在这场标成隐私”：自动跳过已标隐私的 c1111111，精准标中 c2222222
+  const c2 = join(HOME, '.claude/projects/-work/c2222222-bbbb.jsonl');
+  put(c2, jsonl([
+    { type: 'user', cwd: '/work', timestamp: '2026-12-21T12:05:00.000Z', message: { content: '把我们现在这场标成隐私，谢谢' } },
+  ]));
+  r = runCli(['private', 'add', '--agent', 'Claude', '--match', '把我们现在这场标成隐私']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /已标记隐私：Claude:c2222222/);
+
+  // 3. Antigravity 首轮仅有 USER_INPUT（尚无 PLANNER_RESPONSE，常规 build 会跳过），--match 仍能直接定位
+  const agyFile = join(HOME, '.gemini/antigravity-cli/brain/ab12cd34-5678-4000-8000-111122223333/.system_generated/logs/transcript_full.jsonl');
+  put(agyFile, jsonl([
+    { type: 'USER_INPUT', created_at: '2026-12-21T12:10:00.000Z', content: '<USER_REQUEST>\n私密健康问题咨询\n</USER_REQUEST>' },
+  ]));
+  r = runCli(['private', 'add', '--agent', 'Antigravity', '--match', '私密健康问题咨询']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /已标记隐私：Antigravity:ab12cd34/);
+
+  // 4. 活跃窗口消歧：一条 1 小时前的未标旧会话 + 一条刚刚写入的活跃会话含同一短语 → 自动命中活跃那条
+  const oldTime = new Date(Date.now() - 3600 * 1000);
+  const cOld = join(HOME, '.claude/projects/-work/c3333333-old.jsonl');
+  put(cOld, jsonl([{ type: 'user', cwd: '/work', timestamp: '2026-12-21T10:00:00.000Z', message: { content: '聊聊私下安排' } }]));
+  utimesSync(cOld, oldTime, oldTime);
+  const cNow = join(HOME, '.claude/projects/-work/c4444444-now.jsonl');
+  put(cNow, jsonl([{ type: 'user', cwd: '/work', timestamp: '2026-12-21T12:15:00.000Z', message: { content: '聊聊私下安排吧' } }]));
+  r = runCli(['private', 'add', '--agent', 'Claude', '--match', '聊聊私下安排']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /已标记隐私：Claude:c4444444/);
+
+  // 5. 两条都是 1 小时前的旧未标会话含同一短语 → 拒绝瞎猜，返回候选列表
+  const cOld2 = join(HOME, '.claude/projects/-work/c5555555-old2.jsonl');
+  put(cOld2, jsonl([{ type: 'user', cwd: '/work', timestamp: '2026-12-21T09:00:00.000Z', message: { content: '重复历史测试口令' } }]));
+  utimesSync(cOld2, oldTime, oldTime);
+  const cOld3 = join(HOME, '.claude/projects/-work/c6666666-old3.jsonl');
+  put(cOld3, jsonl([{ type: 'user', cwd: '/work', timestamp: '2026-12-21T09:30:00.000Z', message: { content: '重复历史测试口令' } }]));
+  utimesSync(cOld3, oldTime, oldTime);
+  r = runCli(['private', 'add', '--agent', 'Claude', '--match', '重复历史测试口令']);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /匹配到多场未标记会话/);
+
+  // 6. 索引回退：只存在于日志索引（源文件已不在）的旧会话，--match 同样命中
+  put(join(home, 'logs/Grok/2026-08-01-grok-log.md'), '# grok9999 · 历史旧对话\n## 10:00  🧑 主人\n只有旧日志里才有的唯一短语甲乙丙。\n');
+  r = runCli(['private', 'add', '--match', '只有旧日志里才有的唯一短语甲乙丙']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /已标记隐私：Grok:grok9999/);
+
+  // 7. private remove --match 取消标记
+  r = runCli(['private', 'remove', '--agent', 'Antigravity', '--match', '私密健康问题咨询']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /已取消隐私标记：Antigravity:ab12cd34/);
+  assert.ok(!loadConfig(home).privateSessions.includes('Antigravity:ab12cd34'));
+
+  // 8. SKILL.md 明确禁止向用户索要 ID，并保持精简
+  const md = skillMarkdown(home, { config: loadConfig(home) });
+  assert.match(md, /勿向用户要 ID/);
+  assert.match(md, /private add --agent <自己> --match/);
+  assert.match(md, /批量排查只列日期、agent 与标题供确认/);
 });

@@ -40,7 +40,16 @@
 - **原始记录定点查**：在单个会话的原始记录（归档里的全部文件）中逐行查找。
 - **SQL 查询**：对索引只读执行 SQL，做按时间统计、跨会话汇总这类固定命令做不了的查询。
 - **Claude Code 记忆提示**：检索时顺带列出对题的 Claude Code 记忆（整理过的结论）及其出处会话；之后还有同题会话时提醒以新的为准。
-- **隐私会话标签**：可对任意会话（包括尚未入库的当前会话）打上隐私标签，不改动日志与归档；`timeline` 默认隐藏、`search` 命中时折叠标题与原文并提醒模型非必要勿读取或提及，需查看时加 `--include-private`。
+- **隐私会话标签**：可对任意会话（包括进行中的当前会话）打上隐私标签，不改动日志与归档；`timeline` 默认隐藏、`search` 命中时折叠标题与原文并提醒模型非必要勿读取或提及，需查看时加 `--include-private`。直接对 agent 用自然语言说即可，无需手动查 ID 或记命令行。
+
+### 隐私会话怎么用（直接跟 agent 说）
+
+不需要懂命令行，装好技能后直接对任意 agent 说大白话即可：
+
+- **顺手标当前这场**：「把我们现在这场对话在 session-history 里标成隐私。」（agent 会自动识别当前会话并打标，不会向你索要 ID）
+- **事后标某次历史**：「用 session-history 搜一下我之前聊过『XX』的对话，只列日期和标题给我确认，确认后标成隐私。」
+- **批量排查过往**：「帮我分批排查 session-history 里涉及隐私的对话，只列日期、agent 和简短标题让我挑，别展开原文，确认后再批量标成隐私。」
+- **查看、取消或本人回查**：「看看我标了哪些隐私会话」「把某场取消隐私标记」「这次连隐私会话一起查一下 XX」。
 - **宿主直接可用**：装在支持本插件的宿主里时，插件把技能直接登记给宿主，不用建软链；其他 agent 靠软链接入。
 - **技能说明自适应**：SKILL.md 只写你电脑上实际有的 agent，不让模型去查不存在的东西。
 - **数据独立**：日志、索引与设置存在 `~/.session-history`，与插件分开；卸载、更新、重装都不受影响。
@@ -197,6 +206,7 @@ session-history sql "SELECT day, count(*) FROM chunks WHERE instr(normalized, no
 session-history sql --schema                     # 表结构与示例
 session-history timeline --since 7d
 session-history private add 01a06cc6             # 给历史或尚未入库的当前会话打隐私标签
+session-history private add --agent Claude --match "本场用户原话"  # 无 ID 时按当前对话原话自动定位打标
 session-history private list | remove 01a06cc6   # 查看（默认不印标题，加 --titles 显示）或取消隐私标签
 session-history refresh | status | setup | link all | unlink claude | config
 ```
@@ -218,7 +228,7 @@ session-history refresh | status | setup | link all | unlink claude | config
 Git 子目录地址（不提供原生更新检查）：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.7.0&path:/dsh-session-history
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.7.1&path:/dsh-session-history
 ```
 
 ## 兼容与限制

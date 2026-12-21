@@ -16,6 +16,7 @@ process.emitWarning = (warning, ...rest) => {
 const { resolveHome, loadConfig, saveConfig, layout, readJson, DEFAULTS } = await import('../lib/config.js');
 const { connect, updateIndex } = await import('../lib/store.js');
 const { search, get, outline, timeline, resolveSessions, findChunk, parsePrivateEntry, sidMatches, isPrivate, UsageError } = await import('../lib/recall.js');
+const { locateByMatch, pickMatchedTarget } = await import('../lib/privacy.js');
 const { raw, getEvent } = await import('../lib/raw.js');
 const { sql } = await import('../lib/sql.js');
 const { refresh, refreshIfStale, problems } = await import('../lib/refresh.js');
@@ -39,7 +40,7 @@ const HELP = `Session History ${VERSION} — 各 agent 的历史对话检索（�
   sql "<SELECT …>" [--limit 50] [--width 200] [--budget 3000] | sql --schema
 
 管理
-  private [list|add|remove] [ID…] [--agent A] [--titles]  管理隐私会话标签（支持尚未入库的当前会话）
+  private [list|add|remove] [ID…] [--agent A] [--match 文本] [--titles]  管理隐私会话标签（支持当前活跃会话）
   refresh [--agent A]     整理会话为日志并更新索引（只重读变过的会话）
   index                   只增量更新索引
   status                  数据目录、各 agent 与技能接入情况
@@ -105,13 +106,13 @@ function maybeIndex(home, config, fn) {
   return withIndex(home, config, fn);
 }
 
-function handlePrivate(home, config, rest, { agent, titles, json }) {
+function handlePrivate(home, config, rest, { agent, match, titles, json }) {
   const action = rest[0] || 'list';
   const targets = rest.slice(1);
   if (action === 'list') {
     const list = config.privateSessions || [];
     if (json) return console.log(JSON.stringify(list, null, 2));
-    if (!list.length) return console.log('当前没有隐私会话标记。\n用法：session-history private add <会话ID|块ID> [--agent A]（也支持尚未入库的当前会话 ID）');
+    if (!list.length) return console.log('当前没有隐私会话标记。\n用法：session-history private add <会话ID|块ID> [--agent A] 或 --match "<本场用户原话>"');
     return console.log(maybeIndex(home, config, db => {
       const label = db ? sessionLabeler(db) : null;
       const all = db ? db.prepare('SELECT * FROM sessions').all() : [];
@@ -127,10 +128,29 @@ function handlePrivate(home, config, rest, { agent, titles, json }) {
     }));
   }
   if (action === 'add') {
-    if (!targets.length) throw new UsageError('用法：private add <会话ID|块ID> […] [--agent A]');
+    if (!targets.length && !match) throw new UsageError('用法：private add <会话ID|块ID> […] [--agent A] 或 private add --match "<本场用户原话>" [--agent A]');
     const next = [...(config.privateSessions || [])];
     const report = maybeIndex(home, config, db => {
       const lines = [];
+      if (match) {
+        const { needle, hits, now } = locateByMatch(config, db, match, { agent });
+        if (needle.length < 2) throw new UsageError('--match 文本太短，请提供本场对话里的一句具体原话');
+        const res = pickMatchedTarget(hits, next, now);
+        if (res.kind === 'none') throw new UsageError('未找到包含该句的会话；请确认 --agent 正确，或换一句本场用户原话。');
+        if (res.kind === 'ambiguous') {
+          throw new UsageError('匹配到多场未标记会话，请直接传 ID 或换一句本场更具体的原话：\n' + res.hits.slice(0, 8)
+            .map(h => `  ${h.agent} ${h.session}${h.first_day ? ' ' + span(h.first_day, h.last_day) : ''}`).join('\n'));
+        }
+        const entry = `${res.hit.agent}:${res.hit.session}`;
+        if (res.kind === 'already') lines.push(`已在隐私列表中：${entry}`);
+        else {
+          next.push(entry);
+          const inDb = db ? resolveSessions(db, res.hit.session, res.hit.agent)[0] : null;
+          lines.push(inDb
+            ? `已标记隐私：${entry}（${span(inDb.first_day, inDb.last_day)} ${inDb.turns}轮）`
+            : `已标记隐私：${entry}（尚未入库，整理后自动生效）`);
+        }
+      }
       for (const rawTarget of targets) {
         const clean = String(rawTarget).replace(/^[\[\] ]+|[\[\] ]+$/g, '');
         const parsed = parsePrivateEntry(clean);
@@ -162,11 +182,21 @@ function handlePrivate(home, config, rest, { agent, titles, json }) {
     return console.log(report.join('\n'));
   }
   if (action === 'remove' || action === 'rm' || action === 'del') {
-    if (!targets.length) throw new UsageError('用法：private remove <会话ID|块ID> […] [--agent A]');
+    if (!targets.length && !match) throw new UsageError('用法：private remove <会话ID|块ID> […] [--agent A] 或 private remove --match "<原话>" [--agent A]');
     let list = [...(config.privateSessions || [])];
     const report = maybeIndex(home, config, db => {
       const lines = [];
-      for (const rawTarget of targets) {
+      const removeTargets = [...targets];
+      if (match) {
+        const { needle, hits } = locateByMatch(config, db, match, { agent });
+        if (needle.length < 2) throw new UsageError('--match 文本太短，请提供本场对话里的一句具体原话');
+        const marked = hits.filter(h => isPrivate(h.agent, h.session, list));
+        if (!marked.length) lines.push('未在隐私列表中找到匹配该句的会话');
+        else if (marked.length > 1) {
+          throw new UsageError('匹配到多场已标记隐私会话，请直接传 ID：\n' + marked.slice(0, 8).map(h => `  ${h.agent} ${h.session}`).join('\n'));
+        } else removeTargets.push(`${marked[0].agent}:${marked[0].session}`);
+      }
+      for (const rawTarget of removeTargets) {
         const clean = String(rawTarget).replace(/^[\[\] ]+|[\[\] ]+$/g, '');
         const parsed = parsePrivateEntry(clean);
         const scopedAgent = agent || (parsed?.agent ? agentFolder(parsed.agent, home, config) : null);
@@ -194,7 +224,7 @@ function handlePrivate(home, config, rest, { agent, titles, json }) {
     saveConfig(home, { privateSessions: list });
     return console.log(report.join('\n'));
   }
-  throw new UsageError(`未知子命令 private ${action}；用法：private [list|add|remove] [ID…] [--agent A] [--titles]`);
+  throw new UsageError(`未知子命令 private ${action}；用法：private [list|add|remove] [ID…] [--agent A] [--match 文本] [--titles]`);
 }
 
 function statusText(home) {
@@ -266,7 +296,7 @@ async function main() {
       ensure();
       return console.log(withIndex(home, config, db => timeline(db, { since: args.since, until: args.until, agent, all: !!args.all, includePrivate: !!args['include-private'], budget: budget(3000) }, ctx)));
     case 'private':
-      return handlePrivate(home, config, rest, { agent, titles: !!args.titles, json: !!args.json });
+      return handlePrivate(home, config, rest, { agent, match: args.match, titles: !!args.titles, json: !!args.json });
     case 'index':
       return console.log(JSON.stringify(updateIndex(home, config)));
     case 'refresh': {

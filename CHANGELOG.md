@@ -4,6 +4,13 @@
 
 ## 2026-12-21
 
+### dsh-session-history 0.7.1
+
+- **支持无 ID 直接标记当前活跃会话（`private add --match`）**：新增 `lib/privacy.js` 与 `session-history private add|remove --match "<本场用户原话>" [--agent A]`，优先扫描最近修改的源文件（首轮尚未回复、尚未 `refresh` 入库的会话也能直接命中），找不到时自动回退查索引；多条命中时自动跳过已标记会话，并在仅最新一条处于活跃窗口内时自动选中当前会话。
+- **杜绝模型反问用户要 ID**：更新 `SKILL.md` 的单行隐私指引，明确要求标记当前会话时不得向用户索要会话 ID（上下文无 ID 直接用 `--match` 自动定位），批量排查时只列日期、agent 与标题供用户确认、不直接展开原文。
+- **完善普通用户使用说明**：在 `dsh-session-history/README.md` 补充自然语言对话示例（标当前会话、定点标历史、批量排查、查清单与回查），不会命令行的用户可直接对自己的 agent 说。
+- 在 `test/engine.test.js` 补全 `--match` 活跃首轮定位、重复提示句自动去重跳过已标会话、活跃窗口消歧、历史多条歧义拒绝误标、索引回退及 `SKILL.md` 指引回归测试；Windows／Linux 未实测。
+
 ### dsh-session-history 0.7.0
 
 - **新增隐私会话标签（`privateSessions`）**：不对原日志和归档做删改，只给指定会话打上隐私标记。

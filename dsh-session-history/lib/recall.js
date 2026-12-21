@@ -8,51 +8,11 @@ import { mask, OVERLAP } from './store.js';
 import { createClock } from './clock.js';
 import { tilde, home } from './files.js';
 import { roleTools, clip, plain, machine, speaker, sessionLabeler, span, mark, phrases, safeAt, skipChars } from './text.js';
+import { PRIVATE_HINT, parsePrivateEntry, sidMatches, isPrivate } from './privacy.js';
+
+export { PRIVATE_HINT, parsePrivateEntry, sidMatches, isPrivate };
 
 export class UsageError extends Error {}
-
-export const PRIVATE_HINT = '[private]（隐私会话，非必要勿在回复中提及）';
-
-/** 解析一条隐私标记：支持 "Agent:sid"（限定 agent）或裸 "sid"（任意 agent）。 */
-export function parsePrivateEntry(raw) {
-  const s = String(raw || '').trim();
-  if (!s) return null;
-  const at = s.indexOf(':');
-  if (at > 0 && at <= 24 && !/\s/.test(s.slice(0, at)) && s.length - at - 1 >= 6) {
-    return { agent: s.slice(0, at), sid: s.slice(at + 1) };
-  }
-  return { agent: null, sid: s };
-}
-
-const stripSid = s => String(s || '').trim().replace(/^session-/i, '').toLowerCase();
-
-/** 会话 ID 与隐私标签／查询 token 双向匹配：兼容短前缀、8 位日志 ID 对应完整 UUID、session- 前缀与旧 OpenCode 括号 ID。 */
-export function sidMatches(session, token) {
-  const rawS = String(session || '').trim().toLowerCase();
-  const rawT = String(token || '').trim().toLowerCase();
-  if (!rawS || !rawT) return false;
-  if (rawS === rawT) return true;
-  const s = stripSid(rawS), t = stripSid(rawT);
-  if (!s || !t) return false;
-  if (s === t) return true;
-  if (t.length >= 6 && s.startsWith(t)) return true;
-  if (s.length >= 8 && t.startsWith(s)) return true;
-  if (t.length >= 6 && rawS.includes('（' + rawT)) return true;
-  if (t.length >= 8 && rawS.includes(t)) return true;
-  return false;
-}
-
-export function isPrivate(agent, session, list = []) {
-  if (!Array.isArray(list) || !list.length || !session) return false;
-  const a = String(agent || '').toLowerCase();
-  for (const item of list) {
-    const entry = parsePrivateEntry(item);
-    if (!entry) continue;
-    if (entry.agent && entry.agent.toLowerCase() !== a) continue;
-    if (sidMatches(session, entry.sid)) return true;
-  }
-  return false;
-}
 
 const cpLen = s => { let n = 0; for (const _ of s) n++; return n; };
 
