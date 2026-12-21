@@ -4,6 +4,15 @@
 
 ## 2026-12-21
 
+### dsh-session-history 0.7.0
+
+- **新增隐私会话标签（`privateSessions`）**：不对原日志和归档做删改，只给指定会话打上隐私标记。
+  - `timeline` 默认静默隐藏隐私会话（且默认起日跳过仅含隐私会话的日期）；加 `--include-private` 时显示并标注 `[private]`。
+  - `search` 仍照常检索，命中隐私会话时默认折叠标题、原文片段与工具记录片段，只输出脱敏占位与软提醒（非当前任务明确涉及勿读取或提及），同时跳过宽范围细分词统计与相关 Claude Code 记忆提示；加 `--include-private` 可完整展开。
+  - `outline`、`get`、`raw`、`search --session` 定向读取隐私会话时放行内容并在首行附 `[private]` 提醒；多会话歧义列表默认隐藏隐私标题。
+- **支持事后与当前会话实时打标**：新增命令行 `session-history private [list|add|remove] [ID…] [--agent A] [--titles]`（支持多 ID、块 ID、完整 UUID 与 8 位日志 ID 双向匹配，尚未整理入库的当前会话亦可预先打标并在整理后自动生效；`list` 默认不显示标题，加 `--titles` 查看）。插件设置页「检索」分组同步新增「隐私会话」配置项，`SKILL.md` 只新增一行极简说明。
+- 新增 `privateSessions` 匹配、折叠检索、静默时间线、记忆过滤、CLI 事前／事后打标及插件设置回归测试；Windows／Linux 未实测。
+
 ### dsh-session-fee 1.0.5
 
 - 内置价格表新增 Gemini Helium（`gemini-helium`，接替 Gemini 4 Hydrogen）：与 Hydrogen 同价，输入 $1.50、缓存读取 $0.075、输出 $7.50，缓存写入自 2027-01-12 起按 $1.875 计，详见[计价依据](dsh-session-fee/PRICES.md)。

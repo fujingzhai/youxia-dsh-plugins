@@ -40,6 +40,7 @@
 - **原始记录定点查**：在单个会话的原始记录（归档里的全部文件）中逐行查找。
 - **SQL 查询**：对索引只读执行 SQL，做按时间统计、跨会话汇总这类固定命令做不了的查询。
 - **Claude Code 记忆提示**：检索时顺带列出对题的 Claude Code 记忆（整理过的结论）及其出处会话；之后还有同题会话时提醒以新的为准。
+- **隐私会话标签**：可对任意会话（包括尚未入库的当前会话）打上隐私标签，不改动日志与归档；`timeline` 默认隐藏、`search` 命中时折叠标题与原文并提醒模型非必要勿读取或提及，需查看时加 `--include-private`。
 - **宿主直接可用**：装在支持本插件的宿主里时，插件把技能直接登记给宿主，不用建软链；其他 agent 靠软链接入。
 - **技能说明自适应**：SKILL.md 只写你电脑上实际有的 agent，不让模型去查不存在的东西。
 - **数据独立**：日志、索引与设置存在 `~/.session-history`，与插件分开；卸载、更新、重装都不受影响。
@@ -110,7 +111,7 @@ dsh plugin --profile desktop add dsh-session-history
 - **技能接入**：只有检测到、但还没接入的 agent 才需要操作。按它们实际读取的文件夹归组，一组一个按钮，写明点了之后哪些 agent 生效；已建的软链列在这里，可以移除。
 - **自动查找／手动添加**：见下节。
 - **另有旧日志**：数据目录里有、但对应 agent 已不在的日志（比如卸载了某个 agent）。新装的用户一般没有这一行。
-- **设置**：整理频率、检索前是否补整理、日志里你的发言标题、日界、时区、不收录的目录、Claude Code 记忆提示、原始记录归档、Git 快照。
+- **设置**：整理频率、检索前是否补整理、日志里你的发言标题、日界、时区、不收录的目录、Claude Code 记忆提示、隐私会话、原始记录归档、Git 快照。
 - **SKILL.md**：各 agent 实际读到的技能说明，可展开查看。
 
 ### 添加其他 agent
@@ -195,6 +196,8 @@ session-history raw 5f3c92de "base_url|api.example"   # 在该会话的原始记
 session-history sql "SELECT day, count(*) FROM chunks WHERE instr(normalized, norm('经学'))>0 GROUP BY day"
 session-history sql --schema                     # 表结构与示例
 session-history timeline --since 7d
+session-history private add 01a06cc6             # 给历史或尚未入库的当前会话打隐私标签
+session-history private list | remove 01a06cc6   # 查看（默认不印标题，加 --titles 显示）或取消隐私标签
 session-history refresh | status | setup | link all | unlink claude | config
 ```
 
@@ -215,7 +218,7 @@ session-history refresh | status | setup | link all | unlink claude | config
 Git 子目录地址（不提供原生更新检查）：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.6.3&path:/dsh-session-history
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.7.0&path:/dsh-session-history
 ```
 
 ## 兼容与限制

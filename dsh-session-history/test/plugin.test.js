@@ -177,9 +177,10 @@ test('宿主接口：快照含各 agent 的检测与技能状态', async () => {
   assert.deepEqual(s.targets[0].agents, ['Pi']);
   assert.ok(s.formats.some(f => f.id === 'claude' && f.dir === 'projects'));
   assert.match(s.skill, /name: session-history/);
-  const after = await command(home, runner, { op: 'config', patch: { userLabel: '主人', refreshMinutes: 30, bogus: 1 } });
+  const after = await command(home, runner, { op: 'config', patch: { userLabel: '主人', refreshMinutes: 30, privateSessions: ['Claude:priv0001', 'Claude:priv0001'], bogus: 1 } });
   assert.equal(after.config.userLabel, '主人');
   assert.equal(after.config.refreshMinutes, 30);
+  assert.deepEqual(after.config.privateSessions, ['Claude:priv0001']);
   const linked = await command(home, runner, { op: 'linkTarget', key: s.targets[0].key });
   assert.equal(linked.agents.find(a => a.id === 'pi').state, 'ready');
   assert.equal(linked.links.length, 1);

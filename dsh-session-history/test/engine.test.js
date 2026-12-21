@@ -450,3 +450,143 @@ test('Codex 归档目录 archived_sessions 也收；与 sessions 里同名的只
   assert.equal(list.filter(p => p.endsWith('rollout-2026-11-10-cccccccc-3333.jsonl')).length, 1, '同名只取 sessions 里的');
   assert.ok(!list.some(p => p.includes('archived_sessions') && p.includes('cccccccc')));
 });
+
+test('0.7.0 隐私会话标签：timeline 隐藏、search 折叠与记忆过滤、支持事后与未入库当前会话打标', async () => {
+  const { isPrivate, sidMatches, search, timeline, outline, get } = lib.recall;
+  const { saveConfig, loadConfig } = lib.config;
+  const { connect, updateIndex } = lib.store;
+  const { raw } = await import('../lib/raw.js');
+  const cli = join(import.meta.dirname, '../bin/session-history.js');
+  const runCli = args => spawnSync(process.execPath, [cli, '--home', home, ...args], { encoding: 'utf8', env: process.env });
+
+  // 1. 双向 ID 匹配：8 位日志 ID ↔ 完整 UUID、session- 前缀、限定 Agent、旧 OpenCode 括号
+  assert.equal(sidMatches('6ec58176', '6ec58176-3117-41e5-976f-75dd5a7b1a46'), true);
+  assert.equal(sidMatches('6ec58176-3117-41e5-976f-75dd5a7b1a46', '6ec58176'), true);
+  assert.equal(sidMatches('session-ffffffff-6666', 'ffffffff-6666'), true);
+  assert.equal(sidMatches('标题（ses_abc12345）', 'ses_abc12345'), true);
+  assert.equal(isPrivate('Antigravity', '6ec58176', ['Antigravity:6ec58176-3117-41e5-976f-75dd5a7b1a46']), true);
+  assert.equal(isPrivate('Claude', '6ec58176', ['Antigravity:6ec58176-3117-41e5-976f-75dd5a7b1a46']), false, '限定 agent 不误伤其他 agent');
+  assert.equal(isPrivate('Claude', '6ec58176', ['6ec58176']), true);
+
+  // 2. 独立数据目录：构造普通会话、隐私会话（最新日仅此一条）、隐私来源的 Claude 记忆，以及后续才入库的“当前会话”
+  const home = join(HOME, 'private-home');
+  put(join(home, 'logs/Claude/2026-12-20-claude-log.md'), [
+    '# pub00001 · 普通工作会话',
+    '## 10:00  🧑 主人',
+    '帮我整理一下普通公开的私密词测试笔记，内容足够三百字。' + '公开工作正文内容。'.repeat(40),
+    '## 10:01  🤖 Claude',
+    '已整理完成，这份普通工作文档已经归档。',
+    '',
+    '# priv1122 · 另一条同前缀会话',
+    '## 11:10  🧑 主人',
+    '这是用于前缀歧义测试的普通会话。',
+    '',
+  ].join('\n'));
+  put(join(home, 'logs/Claude/2026-12-21-claude-log.md'), [
+    '# priv1111 · 个人体检与隐私备忘',
+    '## 19:00  🧑 主人',
+    '这段隐私内容含敏感词秘密令牌、独有隐私词甲乙与私密词测试，长度足够超过三百字。' + '不对外公开的个人细节。'.repeat(40),
+    '## 19:01  🤖 Claude',
+    '好的，我来保密整理敏感词秘密令牌相关的内容。',
+    '',
+  ].join('\n'));
+  // 写入一条以 priv1111 为来源会话的 Claude 记忆（测试 memoryHints 过滤）
+  const memPath = join(HOME, '.claude/projects/-work/memory/priv-memo.md');
+  put(memPath, '---\nname: priv-memo\ndescription: 敏感词秘密令牌 个人偏好\noriginSessionId: priv1111-2222-3333-4444-555566667777\nmodified: 2026-12-21T00:00:00Z\n---\n个人偏好摘要。\n');
+
+  saveConfig(home, { userLabel: '主人', timezone: '+08:00', memoryHints: true });
+  updateIndex(home, loadConfig(home));
+
+  // 3. CLI 事后打标（通过块 ID 与短 ID）+ 当前未入库会话预先打标（完整 UUID）
+  const preDb = connect(home);
+  let privChunkId;
+  try { privChunkId = preDb.prepare("SELECT id FROM chunks WHERE session='priv1111' LIMIT 1").get().id.slice(0, 10); } finally { preDb.close(); }
+  let r = runCli(['private', 'add', privChunkId]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /已标记隐私：Claude:priv1111/);
+  r = runCli(['private', 'add', '6ec58176-3117-41e5-976f-75dd5a7b1a46', '--agent', 'Antigravity']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /尚未入库，整理后自动生效/);
+
+  // 4. list 默认不露标题；加 --titles 才显示标题
+  r = runCli(['private', 'list']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Claude:priv1111/);
+  assert.doesNotMatch(r.stdout, /个人体检与隐私备忘/, 'private list 默认不显示标题');
+  r = runCli(['private', 'list', '--titles']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /个人体检与隐私备忘/);
+
+  // 5. 未入库会话随后整理进日志（8 位 ID 6ec58176），预先打的 36 位 UUID 标签自动生效
+  put(join(home, 'logs/Antigravity/2026-12-21-antigravity-log.md'), [
+    '# 6ec58176 · 私人事务咨询',
+    '## 19:20  🧑 主人',
+    '私人事务记录含敏感词秘密令牌与独有隐私词甲乙。' + '补充说明。'.repeat(60),
+    '## 19:21  🤖 Antigravity',
+    '好的主人。',
+    '',
+  ].join('\n'));
+  const cfg = loadConfig(home);
+  const db = connect(home);
+  try {
+    updateIndex(home, cfg, db);
+    const ctx = { config: cfg, cmd: 'session-history', home };
+
+    // timeline：最新日 12-21 全是隐私会话，默认起日应自动跳过并落到 12-20，不露任何隐私与“隐藏了隐私”字样
+    const tl = timeline(db, { budget: 3000 }, ctx);
+    assert.match(tl, /2026-12-20/);
+    assert.match(tl, /pub00001/);
+    assert.doesNotMatch(tl, /priv1111|6ec58176|个人体检与隐私备忘|私人事务咨询|private/i);
+    // 若所选 agent 全部会话均为隐私，默认不露出任何隐私会话
+    const tlAgy = timeline(db, { agent: 'Antigravity', all: true, budget: 3000 }, ctx);
+    assert.doesNotMatch(tlAgy, /6ec58176|私人事务咨询/);
+    // 加 --include-private 时显示并带 [private]
+    const tlAll = timeline(db, { since: '2026-12-20', includePrivate: true, budget: 3000 }, ctx);
+    assert.match(tlAll, /priv1111 \[private\].*个人体检与隐私备忘/);
+    assert.match(tlAll, /6ec58176 \[private\].*私人事务咨询/);
+
+    // search：命中隐私会话时折叠标题和原文，仅出占位 + 软提醒，同时过滤隐私来源的 Claude 记忆
+    const hit = search(db, { query: ['敏感词秘密令牌'], limit: 6, snippet: 220, budget: 3000 }, ctx);
+    assert.match(hit, /priv1111 \[private\]（隐私会话命中，内容已折叠/);
+    assert.match(hit, /6ec58176 \[private\]（隐私会话命中，内容已折叠/);
+    assert.doesNotMatch(hit, /个人体检与隐私备忘|私人事务咨询|不对外公开的个人细节|priv-memo/, '默认 search 不泄露标题、片段或隐私记忆');
+
+    // broad 模式：limit=1 且命中 2 场时不进 broad；构造 >3*limit（这里用 4 场测试：3 条已有+宽范围）验证 topicWords 不泄隐私词
+    for (let i = 1; i <= 3; i++) {
+      put(join(home, `logs/Claude/2026-12-1${i}-claude-log.md`), `# pub0001${i} · 公开项${i}\n## 10:00  🧑 主人\n敏感词秘密令牌 公开词丙丁。\n`);
+    }
+    updateIndex(home, cfg, db);
+    const broadOut = search(db, { query: ['敏感词秘密令牌'], limit: 1, snippet: 220, budget: 3000 }, ctx);
+    assert.match(broadOut, /范围宽/);
+    assert.doesNotMatch(broadOut, /独有隐私词甲乙|个人体检与隐私备忘|私人事务咨询/, 'broad 细分词与标题均不泄隐私');
+
+    // pickSession 歧义列表默认隐藏隐私标题
+    const ambig = outline(db, { target: 'priv11', width: 100, budget: 3000 }, ctx);
+    assert.match(ambig, /priv1111.*\[private\]/);
+    assert.doesNotMatch(ambig, /个人体检与隐私备忘/, '歧义列表不泄隐私标题');
+    assert.match(ambig, /priv1122.*另一条同前缀会话/);
+
+    // search 加 --include-private 时完整展开且保留 [private] 标识
+    const hitFull = search(db, { query: ['敏感词秘密令牌'], includePrivate: true, limit: 6, snippet: 220, budget: 3000 }, ctx);
+    assert.match(hitFull, /priv1111 \[private\].*个人体检与隐私备忘/);
+    assert.match(hitFull, /不对外公开的个人细节/);
+    assert.match(hitFull, /priv-memo/);
+
+    // 定向读取（outline / get / search --session / raw）放行内容且首行附隐私提醒
+    const out = outline(db, { target: '6ec58176-3117-41e5-976f-75dd5a7b1a46', width: 100, budget: 3000 }, ctx);
+    assert.match(out, /私人事务咨询.*\[private\]（隐私会话/);
+    const cid = /\[([0-9a-f]{10})\]/.exec(out)[1];
+    const got = get(db, { id: cid, context: 1, budget: 3000 }, ctx);
+    assert.match(got, /\[private\]（隐私会话/);
+    const inSess = search(db, { query: ['敏感词秘密令牌'], session: 'priv1111', limit: 6, snippet: 220, budget: 3000 }, ctx);
+    assert.match(inSess, /\[private\]（隐私会话/);
+    const rawOut = raw(db, { target: 'priv1111', query: ['敏感词'], width: 200, budget: 2000 }, ctx);
+    assert.match(rawOut, /\[private\]（隐私会话/);
+  } finally { db.close(); }
+
+  // 6. CLI remove：支持按 8 位短 ID 移掉最初用 36 位 UUID 登记的条目
+  r = runCli(['private', 'remove', '6ec58176']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /已取消隐私标记：Antigravity:6ec58176-3117-41e5-976f-75dd5a7b1a46/);
+  assert.deepEqual(loadConfig(home).privateSessions, ['Claude:priv1111']);
+});

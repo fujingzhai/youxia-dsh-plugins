@@ -15,7 +15,7 @@ process.emitWarning = (warning, ...rest) => {
 
 const { resolveHome, loadConfig, saveConfig, layout, readJson, DEFAULTS } = await import('../lib/config.js');
 const { connect, updateIndex } = await import('../lib/store.js');
-const { search, get, outline, timeline, UsageError } = await import('../lib/recall.js');
+const { search, get, outline, timeline, resolveSessions, findChunk, parsePrivateEntry, sidMatches, isPrivate, UsageError } = await import('../lib/recall.js');
 const { raw, getEvent } = await import('../lib/raw.js');
 const { sql } = await import('../lib/sql.js');
 const { refresh, refreshIfStale, problems } = await import('../lib/refresh.js');
@@ -23,21 +23,23 @@ const { allSources, byId, byFolder, enabled } = await import('../lib/agents.js')
 const { installSkill, logFolders, VERSION } = await import('../lib/skill.js');
 const { skillStatus, link, linkAll, unlink } = await import('../lib/links.js');
 const { tilde } = await import('../lib/files.js');
-const { readdirSync } = await import('node:fs');
+const { sessionLabeler, span } = await import('../lib/text.js');
+const { existsSync, readdirSync } = await import('node:fs');
 const { join } = await import('node:path');
 
 const HELP = `Session History ${VERSION} — 各 agent 的历史对话检索（不调用模型）
 
 检索
   search <词…> [--in all|talk|tools] [--agent A] [--since D] [--until D] [--session ID] [--role user|assistant]
-         [--sort relevance|recent] [--limit 6] [--snippet 220] [--snippets] [--budget 3000]
+         [--sort relevance|recent] [--limit 6] [--snippet 220] [--snippets] [--include-private] [--budget 3000]
   outline <会话ID|块ID> [--agent A] [--all] [--width 100] [--budget 3000]
   get <块ID|t工具记录ID> [--context 1] [--budget 4000]
   raw <会话ID|块ID> <词…> [--agent A] [--width 200] [--budget 2000]
-  timeline [--since D] [--until D] [--agent A] [--all] [--budget 3000]
+  timeline [--since D] [--until D] [--agent A] [--all] [--include-private] [--budget 3000]
   sql "<SELECT …>" [--limit 50] [--width 200] [--budget 3000] | sql --schema
 
 管理
+  private [list|add|remove] [ID…] [--agent A] [--titles]  管理隐私会话标签（支持尚未入库的当前会话）
   refresh [--agent A]     整理会话为日志并更新索引（只重读变过的会话）
   index                   只增量更新索引
   status                  数据目录、各 agent 与技能接入情况
@@ -49,7 +51,7 @@ const HELP = `Session History ${VERSION} — 各 agent 的历史对话检索（�
 通用：--home DIR（数据目录，默认 ~/.session-history 或 $SESSION_HISTORY_HOME）  --no-refresh（检索前不补整理）
 日期：YYYY-MM-DD、MM-DD、today、7d；--until 含当天。词：空格＝AND，词内 | 任选其一。`;
 
-const BOOL = new Set(['snippets', 'all', 'no-refresh', 'json', 'help', 'schema']);
+const BOOL = new Set(['snippets', 'all', 'no-refresh', 'json', 'help', 'schema', 'include-private', 'titles']);
 const NUM = { limit: 6, snippet: 220, budget: null, context: 1, width: null };
 
 function parseArgs(argv) {
@@ -95,6 +97,104 @@ const mb = bytes => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${Math.ro
 function withIndex(home, config, fn) {
   const db = connect(home);
   try { updateIndex(home, config, db); return fn(db); } finally { db.close(); }
+}
+
+/** 索引或日志存在时打开索引，否则传 null（允许在尚未整理的新数据目录里预先打隐私标签）。 */
+function maybeIndex(home, config, fn) {
+  if (!existsSync(layout(home).index) && !logFolders(home).length) return fn(null);
+  return withIndex(home, config, fn);
+}
+
+function handlePrivate(home, config, rest, { agent, titles, json }) {
+  const action = rest[0] || 'list';
+  const targets = rest.slice(1);
+  if (action === 'list') {
+    const list = config.privateSessions || [];
+    if (json) return console.log(JSON.stringify(list, null, 2));
+    if (!list.length) return console.log('当前没有隐私会话标记。\n用法：session-history private add <会话ID|块ID> [--agent A]（也支持尚未入库的当前会话 ID）');
+    return console.log(maybeIndex(home, config, db => {
+      const label = db ? sessionLabeler(db) : null;
+      const all = db ? db.prepare('SELECT * FROM sessions').all() : [];
+      const lines = [`已标记 ${list.length} 条隐私会话${titles ? '' : '（默认不显示标题，加 --titles 查看）'}：`];
+      for (const item of list) {
+        const hits = all.filter(r => isPrivate(r.agent, r.session, [item]));
+        if (!hits.length) lines.push(`  ${item}（尚未入库，整理后自动生效）`);
+        else for (const r of hits) {
+          lines.push(`  ${item}  →  ${span(r.first_day, r.last_day)} ${r.agent} ${label(r.agent, r.session)} ${r.turns}轮${titles ? `「${r.title}」` : ''}`);
+        }
+      }
+      return lines.join('\n');
+    }));
+  }
+  if (action === 'add') {
+    if (!targets.length) throw new UsageError('用法：private add <会话ID|块ID> […] [--agent A]');
+    const next = [...(config.privateSessions || [])];
+    const report = maybeIndex(home, config, db => {
+      const lines = [];
+      for (const rawTarget of targets) {
+        const clean = String(rawTarget).replace(/^[\[\] ]+|[\[\] ]+$/g, '');
+        const parsed = parsePrivateEntry(clean);
+        const scopedAgent = agent || (parsed?.agent ? agentFolder(parsed.agent, home, config) : null);
+        const token = parsed?.agent ? parsed.sid : clean;
+        if (!token || token.length < 6 || /\s/.test(token)) throw new UsageError(`无效的会话 ID（至少 6 位且不含空白）：${rawTarget}`);
+        let hit = null;
+        if (db) {
+          let keys = resolveSessions(db, token, scopedAgent);
+          if (!keys.length) { const chunk = findChunk(db, token, false); if (chunk) keys = resolveSessions(db, chunk.session, scopedAgent || chunk.agent); }
+          if (keys.length > 1) {
+            throw new UsageError(`有多个会话匹配 ${rawTarget}，请多给几位或加 --agent：\n` + keys.slice(0, 10)
+              .map(k => `  ${k.agent} ${k.session} ${span(k.first_day, k.last_day)}${isPrivate(k.agent, k.session, next) ? ' [private]' : `「${k.title}」`}`).join('\n'));
+          }
+          hit = keys[0] || null;
+        }
+        const entry = hit ? `${hit.agent}:${hit.session}` : (scopedAgent ? `${scopedAgent}:${token}` : token);
+        const dup = hit ? isPrivate(hit.agent, hit.session, next)
+          : next.some(x => x.toLowerCase() === entry.toLowerCase() || (scopedAgent ? isPrivate(scopedAgent, token, [x]) : sidMatches(parsePrivateEntry(x)?.sid || x, token) && !parsePrivateEntry(x)?.agent));
+        if (dup) { lines.push(`已在隐私列表中：${entry}`); continue; }
+        next.push(entry);
+        lines.push(hit
+          ? `已标记隐私：${entry}（${span(hit.first_day, hit.last_day)} ${hit.turns}轮）`
+          : `已标记隐私：${entry}（尚未入库，整理后自动生效）`);
+      }
+      return lines;
+    });
+    saveConfig(home, { privateSessions: next });
+    return console.log(report.join('\n'));
+  }
+  if (action === 'remove' || action === 'rm' || action === 'del') {
+    if (!targets.length) throw new UsageError('用法：private remove <会话ID|块ID> […] [--agent A]');
+    let list = [...(config.privateSessions || [])];
+    const report = maybeIndex(home, config, db => {
+      const lines = [];
+      for (const rawTarget of targets) {
+        const clean = String(rawTarget).replace(/^[\[\] ]+|[\[\] ]+$/g, '');
+        const parsed = parsePrivateEntry(clean);
+        const scopedAgent = agent || (parsed?.agent ? agentFolder(parsed.agent, home, config) : null);
+        const token = parsed?.agent ? parsed.sid : clean;
+        let hit = null;
+        if (db) {
+          let keys = resolveSessions(db, token, scopedAgent);
+          if (!keys.length) { const chunk = findChunk(db, token, false); if (chunk) keys = resolveSessions(db, chunk.session, scopedAgent || chunk.agent); }
+          if (keys.length === 1) hit = keys[0];
+        }
+        const removed = [];
+        list = list.filter(item => {
+          const sameRaw = item.toLowerCase() === clean.toLowerCase();
+          const p = parsePrivateEntry(item);
+          const agentOk = !scopedAgent || !p?.agent || p.agent.toLowerCase() === scopedAgent.toLowerCase();
+          const matchHit = hit && isPrivate(hit.agent, hit.session, [item]);
+          const matchToken = agentOk && p && sidMatches(p.sid, token);
+          if (sameRaw || matchHit || matchToken) { removed.push(item); return false; }
+          return true;
+        });
+        lines.push(removed.length ? `已取消隐私标记：${removed.join('、')}` : `未在隐私列表中找到：${rawTarget}`);
+      }
+      return lines;
+    });
+    saveConfig(home, { privateSessions: list });
+    return console.log(report.join('\n'));
+  }
+  throw new UsageError(`未知子命令 private ${action}；用法：private [list|add|remove] [ID…] [--agent A] [--titles]`);
 }
 
 function statusText(home) {
@@ -144,7 +244,8 @@ async function main() {
     case 'search':
       ensure();
       return console.log(withIndex(home, config, db => search(db, { query: rest, agent, since: args.since, until: args.until, session: args.session,
-        role: args.role, in: args.in, sort: args.sort || 'relevance', limit: args.limit ?? 6, snippet: args.snippet ?? 220, snippets: !!args.snippets, budget: budget(3000) }, ctx)));
+        role: args.role, in: args.in, sort: args.sort || 'relevance', limit: args.limit ?? 6, snippet: args.snippet ?? 220, snippets: !!args.snippets,
+        includePrivate: !!args['include-private'], budget: budget(3000) }, ctx)));
     case 'get':
       if (!rest[0]) throw new UsageError('用法：get <块ID>');
       ensure();
@@ -152,18 +253,20 @@ async function main() {
     case 'outline':
       if (!rest[0]) throw new UsageError('用法：outline <会话ID|块ID>');
       ensure();
-      return console.log(withIndex(home, config, db => outline(db, { target: rest[0], agent, all: !!args.all, width: args.width ?? 100, budget: budget(3000) }, ctx)));
+      return console.log(withIndex(home, config, db => outline(db, { target: rest[0], agent, all: !!args.all, includePrivate: !!args['include-private'], width: args.width ?? 100, budget: budget(3000) }, ctx)));
     case 'raw':
       if (rest.length < 2) throw new UsageError('用法：raw <会话ID|块ID> <词…>');
       ensure();
-      return console.log(withIndex(home, config, db => raw(db, { target: rest[0], query: rest.slice(1), agent, width: args.width ?? 200, budget: budget(2000) }, ctx)));
+      return console.log(withIndex(home, config, db => raw(db, { target: rest[0], query: rest.slice(1), agent, includePrivate: !!args['include-private'], width: args.width ?? 200, budget: budget(2000) }, ctx)));
     case 'sql':
       if (!args.schema && !rest.length) throw new UsageError('用法：sql "SELECT …"；sql --schema 看表结构与示例');
       if (!args.schema) { ensure(); withIndex(home, config, () => null); }
       return console.log(sql(home, { query: rest.join(' '), schema: !!args.schema, limit: args.limit ?? 50, width: args.width ?? 200, budget: budget(3000) }));
     case 'timeline':
       ensure();
-      return console.log(withIndex(home, config, db => timeline(db, { since: args.since, until: args.until, agent, all: !!args.all, budget: budget(3000) }, ctx)));
+      return console.log(withIndex(home, config, db => timeline(db, { since: args.since, until: args.until, agent, all: !!args.all, includePrivate: !!args['include-private'], budget: budget(3000) }, ctx)));
+    case 'private':
+      return handlePrivate(home, config, rest, { agent, titles: !!args.titles, json: !!args.json });
     case 'index':
       return console.log(JSON.stringify(updateIndex(home, config)));
     case 'refresh': {

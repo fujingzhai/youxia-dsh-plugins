@@ -108,6 +108,8 @@ export function skillMarkdown(home, { config = loadConfig(home), platform = proc
     '',
     `按日期浏览：\`${cmd} timeline\` 列最近有记录那天的会话；\`--since 09-10 --agent ${first}\` 看一段时间；\`--all\` 含不足 300 字的会话。`,
     '',
+    `隐私标记：\`${cmd} private add|remove|list <ID>\`（支持当前未入库会话）；\`[private]\` 会话 timeline 默认隐藏、search 折叠原文（\`--include-private\` 查看），非用户主动提及勿读取或复述。`,
+    '',
     '## 证据纪律',
     '',
     '- 区分用户请求、助手计划、宣称完成与实际验证；后来的纠正优先，旧方案和失败尝试不是当前事实；排名靠前≠结论正确，关键判断再看同题较新的会话。',

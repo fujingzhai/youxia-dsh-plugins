@@ -330,7 +330,8 @@ window.__ModuleLoader__.load({
         function Settings({ data, busy }) {
           const c = data.config;
           const initial = { userLabel: c.userLabel, timezone: c.timezone, dayStartHour: c.dayStartHour, refreshMinutes: c.refreshMinutes,
-            staleMinutes: c.staleMinutes, memoryHints: c.memoryHints, archive: c.archive !== false, gitSnapshots: c.gitSnapshots, excludeCwds: (c.excludeCwds || []).join('\n') };
+            staleMinutes: c.staleMinutes, memoryHints: c.memoryHints, archive: c.archive !== false, gitSnapshots: c.gitSnapshots,
+            excludeCwds: (c.excludeCwds || []).join('\n'), privateSessions: (c.privateSessions || []).join('\n') };
           const [draft, setDraft] = React.useState(null);
           const d = draft || initial;
           const set = patch => setDraft({ ...d, ...patch });
@@ -340,7 +341,8 @@ window.__ModuleLoader__.load({
             ...options.map(([v, text]) => h('option', { key: v, value: v }, text)));
           const check = (value, text, onChange) => h('label', { className: 'yxsh-switch' }, h('input', { type: 'checkbox', checked: value, onChange: e => onChange(e.target.checked) }), text);
           const save = async () => {
-            if (await run({ op: 'config', patch: { ...d, excludeCwds: d.excludeCwds.split('\n').map(x => x.trim()).filter(Boolean) } }, 'config')) setDraft(null);
+            const lines = s => s.split('\n').map(x => x.trim()).filter(Boolean);
+            if (await run({ op: 'config', patch: { ...d, excludeCwds: lines(d.excludeCwds), privateSessions: lines(d.privateSessions) } }, 'config')) setDraft(null);
           };
           return h('section', null,
             h('div', { className: 'yxsh-head' }, h('h3', { className: 'yxsh-grow' }, '设置'),
@@ -363,7 +365,9 @@ window.__ModuleLoader__.load({
                   '在这些目录里进行的会话不整理。临时目录本就不收。')),
               h('div', { className: 'yxsh-group' }, h('h4', null, '检索'),
                 field('Claude Code 记忆', check(d.memoryHints, '检索时附上对题的记忆', v => set({ memoryHints: v })),
-                  '列出至多 2 条相关记忆的文件名与描述，供 agent 先读这些整理过的结论。')),
+                  '列出至多 2 条相关记忆的文件名与描述，供 agent 先读这些整理过的结论。'),
+                field('隐私会话', h('textarea', { className: 'yxsh-input', value: d.privateSessions, placeholder: '每行一个会话 ID 或 Agent:会话ID', onChange: e => set({ privateSessions: e.target.value }) }),
+                  'timeline 默认隐藏，search 命中时折叠原文并提醒模型勿主动提及；也可用 session-history private add <ID> 标记。')),
               h('div', { className: 'yxsh-group' }, h('h4', null, '备份'),
                 field('原始记录归档', check(d.archive, '把各 agent 的会话文件原样存进 archive/', v => set({ archive: v })),
                   '含思考、工具调用与返回；压缩存放、只增不改，各家删掉自己的会话后仍可检索、可重新整理。关闭后不再归档新内容，已有的保留。'),

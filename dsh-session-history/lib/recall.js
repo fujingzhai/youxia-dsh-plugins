@@ -11,6 +11,49 @@ import { roleTools, clip, plain, machine, speaker, sessionLabeler, span, mark, p
 
 export class UsageError extends Error {}
 
+export const PRIVATE_HINT = '[private]（隐私会话，非必要勿在回复中提及）';
+
+/** 解析一条隐私标记：支持 "Agent:sid"（限定 agent）或裸 "sid"（任意 agent）。 */
+export function parsePrivateEntry(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  const at = s.indexOf(':');
+  if (at > 0 && at <= 24 && !/\s/.test(s.slice(0, at)) && s.length - at - 1 >= 6) {
+    return { agent: s.slice(0, at), sid: s.slice(at + 1) };
+  }
+  return { agent: null, sid: s };
+}
+
+const stripSid = s => String(s || '').trim().replace(/^session-/i, '').toLowerCase();
+
+/** 会话 ID 与隐私标签／查询 token 双向匹配：兼容短前缀、8 位日志 ID 对应完整 UUID、session- 前缀与旧 OpenCode 括号 ID。 */
+export function sidMatches(session, token) {
+  const rawS = String(session || '').trim().toLowerCase();
+  const rawT = String(token || '').trim().toLowerCase();
+  if (!rawS || !rawT) return false;
+  if (rawS === rawT) return true;
+  const s = stripSid(rawS), t = stripSid(rawT);
+  if (!s || !t) return false;
+  if (s === t) return true;
+  if (t.length >= 6 && s.startsWith(t)) return true;
+  if (s.length >= 8 && t.startsWith(s)) return true;
+  if (t.length >= 6 && rawS.includes('（' + rawT)) return true;
+  if (t.length >= 8 && rawS.includes(t)) return true;
+  return false;
+}
+
+export function isPrivate(agent, session, list = []) {
+  if (!Array.isArray(list) || !list.length || !session) return false;
+  const a = String(agent || '').toLowerCase();
+  for (const item of list) {
+    const entry = parsePrivateEntry(item);
+    if (!entry) continue;
+    if (entry.agent && entry.agent.toLowerCase() !== a) continue;
+    if (sidMatches(session, entry.sid)) return true;
+  }
+  return false;
+}
+
 const cpLen = s => { let n = 0; for (const _ of s) n++; return n; };
 
 export function parseDay(value, clock) {
@@ -45,8 +88,10 @@ export function resolveSessions(db, token, agent = null) {
   const exact = rows.filter(r => r.session === t);
   if (exact.length) return exact;
   if (rows.length || t.length < 8) return rows;
-  // 短 ID 也可能是会话 ID 中间的一段，比如 IM 会话末尾的 UUID。
-  return db.prepare('SELECT * FROM sessions WHERE instr(session, ?)>0' + scope).all(t, ...extra);
+  // 短 ID 也可能是会话 ID 中间的一段（如 IM 末尾 UUID），或传入了完整 UUID 而日志只存了前 8 位。
+  const contains = db.prepare('SELECT * FROM sessions WHERE instr(session, ?)>0' + scope).all(t, ...extra);
+  if (contains.length) return contains;
+  return db.prepare('SELECT * FROM sessions' + (agent ? ' WHERE agent=?' : '')).all(...extra).filter(r => sidMatches(r.session, t));
 }
 
 export function findChunk(db, token, strict = true) {
@@ -147,7 +192,7 @@ function originOf(path) {
   try { return /^\s*originSessionId:\s*["']?([0-9a-zA-Z-]{8,})/m.exec(readFileSync(path, 'utf8').slice(0, 2000))?.[1] || null; } catch { return null; }
 }
 
-function memoryNotes(db, groups, top = 2, later = null) {
+function memoryNotes(db, groups, top = 2, later = null, isPriv = null) {
   const rows = db.prepare('SELECT * FROM memories').all();
   if (!rows.length) return '';
   const stats = rows.map(r => [r, groups.map(([, alts]) => alts.reduce((s, a) => s + countOf(r.head_norm, a), 0)),
@@ -157,6 +202,10 @@ function memoryNotes(db, groups, top = 2, later = null) {
   const found = [];
   for (const [r, heads, bodies] of stats) {
     if (heads.filter(h => h > 0).length < Math.min(2, groups.length) || !heads.every((h, i) => h + bodies[i])) continue;
+    if (isPriv) {
+      const origin = originOf(r.path);
+      if (origin && isPriv('Claude', origin)) continue;
+    }
     const k = 1.2 * (0.25 + 0.75 * r.body_norm.length / avg);
     const score = idf.reduce((s, w, i) => s + w * (2 * (heads[i] > 0) + bodies[i] / (bodies[i] + k)), 0);
     found.push([score, r.day, r]);
@@ -261,6 +310,8 @@ const desc = key => (a, b) => cmpTuple(key(b), key(a));
 export function search(db, args, ctx) {
   const { config, cmd = 'session-history' } = ctx;
   const clock = createClock(config), tools = roleTools(config.userLabel);
+  const includePrivate = !!args.includePrivate;
+  const priv = (a, s) => isPrivate(a, s, config.privateSessions);
   const groups = parseQuery(args.query);
   if (!groups.length) throw new UsageError('请提供至少一个关键词。');
   const scope = args.in || 'all';
@@ -269,7 +320,7 @@ export function search(db, args, ctx) {
   let keys = null;
   if (args.session) {
     // 与 outline、raw 同一套：匹配到多场就列出来请对方选，不把几场的命中混在一起。
-    const [about, message] = pickSession(db, args.session, args.agent);
+    const [about, message] = pickSession(db, args.session, args.agent, { privateSessions: config.privateSessions, includePrivate });
     if (!about) return message;
     keys = [about];
   }
@@ -332,7 +383,7 @@ export function search(db, args, ctx) {
   // 记忆是跨会话的结论，限定了会话、agent 或发言人时不列。
   const wantNotes = !keys && !args.agent && !args.role && talk && config.memoryHints;
   if (!hits.size && !titleHits.size && !evHits.size) {
-    const notes = wantNotes ? memoryNotes(db, groups) : '';
+    const notes = wantNotes ? memoryNotes(db, groups, 2, null, includePrivate ? null : priv) : '';
     return [head, notes, (notes ? '日志' : '') + '未查到记录。可换同义词（词内用 | 连接任选）、减少词或放宽日期；不能据此断言从未发生。'
       + (withTools ? `工具记录只收摘要：长输出的中段要对相关会话用 ${cmd} raw <会话ID> 词 查原始记录全文。` : `接口名、参数、报错原文等多只在工具里：对相关会话用 ${cmd} raw <会话ID> 词 查原始记录。`)].filter(Boolean).join('\n');
   }
@@ -359,7 +410,8 @@ export function search(db, args, ctx) {
     const best = [...hits.keys()].sort(desc(weight)).slice(0, args.limit);
     const bestEv = [...evHits.keys()].sort(desc(evWeight)).slice(0, talk ? Math.ceil(args.limit / 2) : args.limit);
     const parts = [talk ? `${best.length}/${hits.size} 块` : '', withTools ? `工具记录 ${bestEv.length}/${evHits.size} 条` : ''].filter(Boolean).join('、');
-    const out = [head + `｜会话 ${info.agent} ${label(info.agent, info.session)}「${info.title}」内按时间列 ${parts}`];
+    const privNote = priv(info.agent, info.session) ? `｜${PRIVATE_HINT}` : '';
+    const out = [head + `｜会话 ${info.agent} ${label(info.agent, info.session)}「${info.title}」内按时间列 ${parts}${privNote}`];
     const rows = [...fetch(best).map(r => [`${r.day} ${r.clock}`, lineOf(r, excerpt(r, groups, args.snippet))]),
       ...fetchEvents(bestEv).map(r => [r.ms ? `${clock.day(r.ms)} ${clock.hm(r.ms)}` : r.day, eventLine(r, groups, args.snippet, clock)])];
     rows.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
@@ -432,26 +484,32 @@ export function search(db, args, ctx) {
     const viaTools = full.filter(k => stats.get(k).spoken < count).length;
     scope_ = `${full.length} 个会话含全部词` + (count > 1 && talk ? `（${together} 个同块共现）` : '') + (viaTools && talk ? `，其中 ${viaTools} 个要算上工具记录` : '');
   } else scope_ = `没有会话同时含全部词，按命中词数列 ${pool.length} 个会话`;
-  // 记忆：列出对题的，并提示此后是否还有同题会话（以新的为准）。
-  const later = (day, origin) => ranked.map(k => info.get(k)).filter(x => x.last_day > day && !(origin && x.agent === 'Claude' && origin.startsWith(x.session)))
+  // 记忆：列出对题的，并提示此后是否还有同题会话（以新的为准）；默认跳过隐私会话。
+  const later = (day, origin) => ranked.map(k => info.get(k)).filter(x => x.last_day > day && (includePrivate || !priv(x.agent, x.session)) && !(origin && x.agent === 'Claude' && origin.startsWith(x.session)))
     .sort((a, b) => (a.last_day < b.last_day ? 1 : -1)).map(x => ({ ...x, label: label(x.agent, x.session) }));
-  const notes = wantNotes ? memoryNotes(db, groups, 2, later) : '';
+  const notes = wantNotes ? memoryNotes(db, groups, 2, later, includePrivate ? null : priv) : '';
   // 范围宽时只列题目：几十个会话的原文片段大多无关，先让调用方看题目挑会话或加词收窄。
   const broad = !args.snippets && pool.length > 3 * args.limit;
   const out = [`${head}｜${scope_}：${agents}｜${days}`, ...(notes ? [notes] : [])];
   if (broad) {
-    const words = talk ? topicWords(db, info, ranked.slice(0, 200).map(k => [k, stats.get(k)]), groups, meta, tools) : [];
+    const visibleRanked = includePrivate ? ranked : ranked.filter(k => { const a = info.get(k); return !priv(a.agent, a.session); });
+    const words = talk ? topicWords(db, info, visibleRanked.slice(0, 200).map(k => [k, stats.get(k)]), groups, meta, tools) : [];
     const tips = words.map(([w, n]) => `${w} ${n}`).join(' · ') || '无';
     out.push(`范围宽：${pool.length} 个会话，只列题目。` + (talk ? `常同现的词（会话数）：${tips}。` : '')
       + '加一个词再搜；看某一场用 outline <会话ID> 或 search 词 --session <会话ID>；--snippets 强制给原文');
   }
-  // 同一 agent 同题的会话（批量子任务、重开的同一问题）只列最相关的一个，其余计数。
+  // 同一 agent 同题的会话（批量子任务、重开的同一问题）只列最相关的一个，其余计数；隐私会话不按标题归并。
   const shown = [], lead = new Map(), twins = new Map();
   const room = broad ? Math.max(args.limit, 8) : args.limit;
   for (const key of ranked) {
-    const tag = `${info.get(key).agent}\u0000${info.get(key).title}`;
+    const about = info.get(key);
+    if (!includePrivate && priv(about.agent, about.session)) {
+      if (shown.length < room) shown.push(key);
+      continue;
+    }
+    const tag = `${about.agent}\u0000${about.title}`;
     if (lead.has(tag)) twins.set(lead.get(tag), (twins.get(lead.get(tag)) || 0) + 1);
-    else if (shown.length < room) { if (info.get(key).title) lead.set(tag, key); shown.push(key); }
+    else if (shown.length < room) { if (about.title) lead.set(tag, key); shown.push(key); }
   }
   const bestEvent = (s, gaps = null) => {
     let pick = null, pickKey = null;
@@ -464,14 +522,20 @@ export function search(db, args, ctx) {
   };
   shown.forEach((key, i) => {
     const s = stats.get(key), about = info.get(key);
+    const id = label(about.agent, about.session);
+    const isPriv = priv(about.agent, about.session);
+    if (isPriv && !includePrivate) {
+      out.push(`${mark(i)} ${span(about.first_day, about.last_day)} ${about.agent} ${id} [private]（隐私会话命中，内容已折叠；非当前任务明确涉及，请勿读取或在回复中提及）`);
+      return;
+    }
     const missing = full.length ? '' : ' 缺：' + [...Array(count).keys()].filter(g => !s.n[g] && !s.titled.has(g) && !s.ev[g]).map(g => groups[g][0]).join('、');
     const same = twins.get(key) ? `（另有 ${twins.get(key)} 个同题会话）` : '';
-    const id = label(about.agent, about.session);
+    const badge = isPriv ? ' [private]' : '';
     // 只在工具记录里出现的词：对话里没有、题目里也没有。
     const gaps = new Set([...Array(count).keys()].filter(g => s.ev[g] && !s.n[g] && !s.titled.has(g)));
     const where = s.rids.length ? `命中${s.rids.length}块` + (s.evRids.length ? `＋工具${s.evRids.length}条` : '')
       : s.evRids.length ? (s.titled.size ? `题目＋工具${s.evRids.length}条` : talk ? `仅工具记录命中${s.evRids.length}条` : `工具${s.evRids.length}条`) : '仅题目命中';
-    const lines = [`${mark(i)} ${span(about.first_day, about.last_day)} ${about.agent} ${id} ${about.turns}轮 ${where}「${about.title}」${same}${missing}`];
+    const lines = [`${mark(i)} ${span(about.first_day, about.last_day)} ${about.agent} ${id}${badge} ${about.turns}轮 ${where}「${about.title}」${same}${missing}`];
     if (broad) {
       if (!s.titled.size && s.rids.length) {
         let best = null, bestKey = null;
@@ -509,7 +573,8 @@ export function get(db, args, ctx) {
   const rows = db.prepare('SELECT * FROM chunks WHERE path=? AND session=? AND turn BETWEEN ? AND ? ORDER BY turn, part')
     .all(hit.path, hit.session, hit.turn - span_, hit.turn + span_);
   const about = resolveSessions(db, hit.session, hit.agent);
-  const head = `${hit.path}｜${hit.agent} ${sessionLabeler(db)(hit.agent, hit.session)}「${about.length ? about[0].title : ''}」`;
+  const privNote = isPrivate(hit.agent, hit.session, ctx.config.privateSessions) ? `｜${PRIVATE_HINT}` : '';
+  const head = `${hit.path}｜${hit.agent} ${sessionLabeler(db)(hit.agent, hit.session)}「${about.length ? about[0].title : ''}」${privNote}`;
   // 预算先给命中块，再按距离向外扩；同距离时用户发言看后文，助手发言看前文。
   const laterFirst = tools.isUser(hit.role);
   const priority = r => {
@@ -555,27 +620,31 @@ export function get(db, args, ctx) {
   return text;
 }
 
-function pickSession(db, target, agent) {
+function pickSession(db, target, agent, { privateSessions = [], includePrivate = false } = {}) {
   let keys = resolveSessions(db, target, agent);
   if (!keys.length) { const chunk = findChunk(db, target, false); if (chunk) keys = resolveSessions(db, chunk.session, chunk.agent); }
   if (!keys.length) return [null, `没有匹配 ${target} 的会话或块 ID。`];
   if (keys.length > 1) return [null, '有多个会话匹配，请多给几位或加 --agent：\n' + keys.slice(0, 10)
-    .map(k => `  ${k.agent} ${k.session} ${span(k.first_day, k.last_day)}「${k.title}」`).join('\n')];
+    .map(k => {
+      const hidden = !includePrivate && isPrivate(k.agent, k.session, privateSessions);
+      return `  ${k.agent} ${k.session} ${span(k.first_day, k.last_day)}${hidden ? ' [private]' : `「${k.title}」`}`;
+    }).join('\n')];
   return [keys[0], null];
 }
 export { pickSession };
 
 export function outline(db, args, ctx) {
   const tools = roleTools(ctx.config.userLabel);
-  const [about, message] = pickSession(db, args.target, args.agent);
+  const [about, message] = pickSession(db, args.target, args.agent, { privateSessions: ctx.config.privateSessions, includePrivate: !!args.includePrivate });
   if (!about) return message;
   const rows = db.prepare('SELECT * FROM chunks WHERE agent=? AND session=? ORDER BY day, turn, part').all(about.agent, about.session);
   const first = rows.filter(r => r.part === 0);
   const notices = first.filter(r => tools.isUser(r.role) && machine(r.body)).length;
   const paths = [...new Set(rows.map(r => r.path))].join('、');
+  const privNote = isPrivate(about.agent, about.session, ctx.config.privateSessions) ? `｜${PRIVATE_HINT}` : '';
   const head = `${about.agent} ${sessionLabeler(db)(about.agent, about.session)}「${about.title}」｜${span(about.first_day, about.last_day)} `
     + `${about.first_clock} 起｜${about.turns}轮（${ctx.config.userLabel} ${about.user_turns}）｜${paths}`
-    + (notices ? `｜略去 ${notices} 条后台任务通知` : '');
+    + (notices ? `｜略去 ${notices} 条后台任务通知` : '') + privNote;
   const shown = first.filter(r => (args.all || tools.isUser(r.role)) && !(tools.isUser(r.role) && machine(r.body)));
   const closing = [...first].reverse().find(r => !tools.isUser(r.role));
   const tail = closing && !args.all ? '末轮 ' + lineOf(closing, clip(plain(closing.body), 160)) : '';
@@ -592,20 +661,31 @@ export function outline(db, args, ctx) {
 
 export function timeline(db, args, ctx) {
   const clock = createClock(ctx.config);
+  const includePrivate = !!args.includePrivate;
+  const priv = r => isPrivate(r.agent, r.session, ctx.config.privateSessions);
   let since = parseDay(args.since, clock);
-  if (!since) since = db.prepare('SELECT max(last_day) d FROM sessions').get().d || clock.today();
+  if (!since) {
+    if (includePrivate) since = db.prepare('SELECT max(last_day) d FROM sessions').get().d || clock.today();
+    else {
+      const sql = 'SELECT agent, session, last_day FROM sessions' + (args.agent ? ' WHERE agent=?' : '') + ' ORDER BY last_day DESC';
+      const latest = db.prepare(sql).all(...(args.agent ? [args.agent] : [])).find(r => !priv(r));
+      since = latest?.last_day || clock.today();
+    }
+  }
   const until = parseDay(args.until, clock) || '9999-12-31';
   const sql = 'SELECT * FROM sessions WHERE last_day>=? AND first_day<=?' + (args.agent ? ' AND agent=?' : '') + ' ORDER BY first_day DESC, first_clock, agent, session';
   const rows = db.prepare(sql).all(since, until, ...(args.agent ? [args.agent] : []));
-  const shown = rows.filter(r => args.all || r.chars >= 300);
+  const visible = includePrivate ? rows : rows.filter(r => !priv(r));
+  const shown = visible.filter(r => args.all || r.chars >= 300);
   const out = [], label = sessionLabeler(db);
   let day = null;
   for (const r of shown) {
     if (r.first_day !== day) { day = r.first_day; out.push(day); }
-    out.push(`  ${r.first_clock} ${r.agent} ${label(r.agent, r.session)} ${r.turns}轮「${r.title}」`);
+    const badge = priv(r) ? ' [private]' : '';
+    out.push(`  ${r.first_clock} ${r.agent} ${label(r.agent, r.session)}${badge} ${r.turns}轮「${r.title}」`);
   }
-  const hidden = rows.length - shown.length;
-  const note = `（${since} 起共 ${rows.length} 个会话` + (hidden ? `，隐藏 ${hidden} 个不足 300 字的，加 --all 显示）` : '）');
+  const hidden = visible.length - shown.length;
+  const note = `（${since} 起共 ${visible.length} 个会话` + (hidden ? `，隐藏 ${hidden} 个不足 300 字的，加 --all 显示）` : '）');
   return out.length ? budgeted([note, ...out], args.budget, '行') : note;
 }
 

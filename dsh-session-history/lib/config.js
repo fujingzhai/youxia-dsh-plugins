@@ -48,11 +48,13 @@ export const DEFAULTS = Object.freeze({
   archive: true,          // 原始记录归档：各家会话文件原样存进 archive/（压缩、只增不改）
   gitSnapshots: false,    // 整理后把 logs/ 提交成 Git 快照（数据目录须是 Git 仓库）
   excludeCwds: [],        // 这些工作目录下的会话不收
+  privateSessions: [],    // 隐私会话 ID（会话 ID 或 Agent:会话 ID）：timeline 默认隐藏，search 折叠原文
   agents: {},             // { claude: { enabled, onlyCwds, since, extraRoots } … }
   custom: [],             // 手动添加的 agent：[{ name, format, sessions, skills? }]
 });
 
 const strings = (value, fallback = []) => Array.isArray(value) ? value.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim()) : fallback;
+const uniqueIds = value => [...new Set(strings(value).filter(v => !/[\r\n]/.test(v)))];
 const int = (value, fallback, min, max) => Number.isInteger(value) && value >= min && value <= max ? value : fallback;
 
 /** 校验并补默认值；非法值回落默认，不抛错（设置文件可能被手改）。 */
@@ -92,6 +94,7 @@ export function normalizeConfig(raw = {}) {
     archive: typeof r.archive === 'boolean' ? r.archive : DEFAULTS.archive,
     gitSnapshots: typeof r.gitSnapshots === 'boolean' ? r.gitSnapshots : DEFAULTS.gitSnapshots,
     excludeCwds: strings(r.excludeCwds),
+    privateSessions: uniqueIds(r.privateSessions),
     agents,
     custom,
   };

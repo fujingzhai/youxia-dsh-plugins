@@ -10,7 +10,7 @@ import { parseJson, isObject } from './py.js';
 import { norm, trad } from './normalize.js';
 import { createClock } from './clock.js';
 import { sessionLabeler, clip, plain, speaker } from './text.js';
-import { parseQuery, pickSession, excerpt, budgeted, occurrences, resolveSessions, UsageError } from './recall.js';
+import { parseQuery, pickSession, excerpt, budgeted, occurrences, resolveSessions, isPrivate, PRIVATE_HINT, UsageError } from './recall.js';
 
 // events.js 也引用本文件：类别表在调用时再取，不在模块求值时用。
 const indexed = label => KINDS.includes(label);
@@ -187,9 +187,10 @@ function rawSources(about, config, home) {
 export function raw(db, args, ctx) {
   const { config } = ctx;
   const clock = createClock(config);
-  const [about, message] = pickSession(db, args.target, args.agent);
+  const [about, message] = pickSession(db, args.target, args.agent, { privateSessions: config.privateSessions, includePrivate: !!args.includePrivate });
   if (!about) return message;
-  const tag = `${about.agent} ${sessionLabeler(db)(about.agent, about.session)}「${about.title}」`;
+  const privNote = isPrivate(about.agent, about.session, config.privateSessions) ? `｜${PRIVATE_HINT}` : '';
+  const tag = `${about.agent} ${sessionLabeler(db)(about.agent, about.session)}「${about.title}」${privNote}`;
   const files = rawSources(about, config, ctx.home || layoutHome());
   if (!files.length) return `${tag}的原始记录已不在（归档之前就被删了、来源已停用或不支持），只能查清洗日志。`;
   const groups = parseQuery(args.query);
@@ -263,7 +264,8 @@ export function getEvent(db, args, ctx) {
   const owner = entry?.of ? manifest.files[entry.of] : entry;
   const kind = entry ? kindOf(byFolder(ev.agent, config), owner?.virtual ? owner : entry) : 'claude';
   const about = resolveSessions(db, ev.session, ev.agent)[0];
-  const head = `archive/${ev.agent}/${ev.file} L${ev.line}｜${ev.agent} ${sessionLabeler(db)(ev.agent, ev.session)}「${about?.title || ''}」`;
+  const privNote = isPrivate(ev.agent, ev.session, config.privateSessions) ? `｜${PRIVATE_HINT}` : '';
+  const head = `archive/${ev.agent}/${ev.file} L${ev.line}｜${ev.agent} ${sessionLabeler(db)(ev.agent, ev.session)}「${about?.title || ''}」${privNote}`;
   const lines = readArchived(dir, ev.file).toString('utf8').split('\n');
   const span_ = Math.min(Math.max(args.context ?? 1, 0), 5) * 2;
   // 前后各 span_ 条工具记录（同类别全收），以及目标本身的全文。
