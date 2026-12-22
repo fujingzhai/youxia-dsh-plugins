@@ -1,6 +1,6 @@
 # 价格维护记录
 
-**2026-12-21** 更新。下表按模型的**原厂 API 刊例价**估算，每 100 万 token 为一个计价单位。
+**2026-12-22** 更新。下表按模型的**原厂 API 刊例价**估算，每 100 万 token 为一个计价单位。
 
 ## 原则
 
@@ -19,7 +19,7 @@
 | Kimi-K3.1-Pro | Qoder `kmodel_latest`、任意 `kimi-k3.1-pro` | 13 | 1.3 | 13 | 68 |
 | Kimi-K3.1-Pro-Highspeed | 任意 `kimi-k3.1-pro-highspeed` | 26 | 1.3 | 26 | 136 |
 | Kimi-K3 | 任意 `kimi-k3`、`kimi-k3-1` | 20 | 2 | 20 | 100 |
-| Kimi-K2.8-Preview | Qoder `kmodel`、任意 `kimi-k2.8-preview` | 6.5 | 1.3 | 0 | 27 |
+| Kimi-K3.2-Flash | Qoder `kmodel`、任意 `kimi-k3.2-flash` | 2 | 0.04 | 2 | 8 |
 | GLM-5.4 | Qoder `gmodel_latest`、任意 `glm-5.4` | 8 | 2 | 0 | 28 |
 | GLM-5.3 | Qoder `gmodel`、任意 `glm-5.3` | 8 | 2 | 0 | 28 |
 | GLM-5.3-Flash | Qoder `gfmodel`、任意 `glm-5.3-flash` | 0.8 | 0.23 | 0 | 2.8 |
@@ -107,6 +107,6 @@ Qoder `jmodel` 先后指向 Step-5-Preview 和 Step-5；日志只记代号，两
 - [xAI Grok 4.7](https://docs.x.ai/developers/models/grok-4.7)、[Grok Build 0.1](https://docs.x.ai/developers/models/grok-build-0.1)
 - [Gemini 4 Neon / Hydrogen / Carbon / Argon 与 Gemini 3.8 Flash on Google Cloud](https://cloud.google.com/model-garden/pricing?hl=en)
 - [Gemini Helium 模型页（Gemini API）](https://aistudio.google.com/docs/models/gemini-helium)、[Vertex AI 生成式 AI 价格](https://cloud.google.com/vertex-ai/generative-ai/pricing)
-- [Moonshot 模型推理价格](https://platform.kimi.com/docs/pricing/chat)、[阿里云 Qwen4-Max](https://help.aliyun.com/zh/model-studio/qwen4-max)、[阿里云 Qwen3.8-Max](https://help.aliyun.com/zh/model-studio/qwen3-8-max)
+- [Moonshot 模型推理价格](https://platform.kimi.com/docs/pricing/chat)、[Kimi K3.2 Flash 定价](https://www.kimi.com/resources/kimi-k3-2-flash-pricing)、[阿里云 Qwen4-Max](https://help.aliyun.com/zh/model-studio/qwen4-max)、[阿里云 Qwen3.8-Max](https://help.aliyun.com/zh/model-studio/qwen3-8-max)
 
 个人使用请在「插件 → Session 费用」点「编辑」或「新增模型」；保存后用新价格估算。随包分发的原厂定价仍在 `prices.json` 中维护，校验失败不会替换上一份有效价格。

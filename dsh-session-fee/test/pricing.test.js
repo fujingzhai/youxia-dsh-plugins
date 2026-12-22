@@ -279,6 +279,7 @@ test("Qwen4, Kimi Highspeed and SubQ Savant use their own currency and token rat
     [["Qwen4-35B-A3B", "qwen/qwen4-35b-a3b"], "CNY", [0.4, 0.02, 0, 2.4]],
     [["kimi-k3.1-pro-highspeed", "moonshotai/kimi-k3.1-pro-highspeed"], "CNY", [26, 1.3, 26, 136]],
     [["kimi-k3.1-pro"], "CNY", [13, 1.3, 13, 68]],
+    [["kimi-k3.2-flash"], "CNY", [2, 0.04, 2, 8]],
     [["subq-savant-1.4", "subq-savant-latest", "subquadratic/subq-savant-1.4"], "USD", [0.1, 0.01, 0, 0.5]]
   ]) {
     for (const model of ids) {
@@ -290,6 +291,9 @@ test("Qwen4, Kimi Highspeed and SubQ Savant use their own currency and token rat
       }
     }
   }
+  const kimi = { provider: "dsh-provider-qoder", model: "kmodel" };
+  assert.equal(pricer.price(kimi, { ...empty, uncachedInputTokens: 1_000_000 }, at("2026-12-12T00:00:00Z")).rule, "Kimi-K3.2-Flash");
+  assert.equal(pricer.price({ provider: "relay", model: "kimi-k2.8-preview" }, { ...empty, uncachedInputTokens: 1_000_000 }, at("2026-12-12T00:00:00Z")), null);
 });
 
 test("the shipped Google rules price every global bucket across promotional boundaries", () => {

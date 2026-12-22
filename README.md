@@ -8,7 +8,7 @@
 |---|---|---|
 | [dsh-pi-mode](dsh-pi-mode) | 2.0.1 | Pi 模式与 Pi-IM 内置 Tool Search 和 Code Mode。核心工具常驻，扩展工具可由模型自主加载，也可限定为用户明确要求时使用 |
 | [dsh-session-history](dsh-session-history) | 0.7.1 | 各 agent（Claude Code、Codex 等）的对话历史：原始记录归档、原文日志与工具记录离线检索，以一个共用技能提供给所有 agent |
-| [dsh-session-fee](dsh-session-fee) | 1.0.5 | 按原厂 API 价格估算会话及子代理费用，在详情页编辑模型价格与排序 |
+| [dsh-session-fee](dsh-session-fee) | 1.0.6 | 按原厂 API 价格估算会话及子代理费用，在详情页编辑模型价格与排序 |
 | [dsh-default-reasoning](dsh-default-reasoning) | 0.1.4 | 在「设置 → 模型」统一选择默认推理档位，并按各模型的可用档位映射 |
 | [dsh-session-labels](dsh-session-labels) | 0.1.6 | Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选 |
 | [dsh-settings-customizer](dsh-settings-customizer) | 1.0.2 | 界面定制：编排设置菜单、左侧栏和会话标签，保存名称、图标、显隐与固定偏好 |
@@ -104,7 +104,7 @@ https://cdn.jsdelivr.net/gh/fujingzhai/youxia-dsh-plugins@main/index.json
 ```text
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@2.0.1&path:/dsh-pi-mode
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.7.1&path:/dsh-session-history
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@1.0.5&path:/dsh-session-fee
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@1.0.6&path:/dsh-session-fee
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.4&path:/dsh-default-reasoning
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-labels@0.1.6&path:/dsh-session-labels
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@1.0.2&path:/dsh-settings-customizer

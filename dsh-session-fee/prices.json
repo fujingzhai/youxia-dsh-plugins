@@ -60,10 +60,10 @@
       ]
     },
     {
-      "name": "Kimi-K2.8-Preview",
-      "match": ["dsh-provider-qoder/kmodel", "*/kimi-k2.8-preview"],
+      "name": "Kimi-K3.2-Flash",
+      "match": ["dsh-provider-qoder/kmodel", "*/kimi-k3.2-flash"],
       "rules": [
-        {"name": "Kimi-K2.8-Preview", "currency": "CNY", "input": 6.5, "cacheRead": 1.3, "cacheWrite": 0, "output": 27}
+        {"name": "Kimi-K3.2-Flash", "currency": "CNY", "input": 2, "cacheRead": 0.04, "cacheWrite": 2, "output": 8}
       ]
     },
     {

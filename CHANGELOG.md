@@ -4,6 +4,10 @@
 
 ## 2026-12-22
 
+### dsh-session-fee 1.0.6
+
+- 内置价格表尾随 Qoder 上游更新：Kimi-K3.2-Flash（Qoder 代号 `kmodel`）接替 Kimi-K2.8 Preview 条目，输入 ¥2、输出 ¥8（缓存读取 ¥0.04，5 分钟缓存写入 ¥2）均可计价，详见[计价依据](dsh-session-fee/PRICES.md)。不再自带 `kimi-k2.8-preview` 价格。
+
 ### dsh-pi-mode 2.0.1
 
 - Code Mode 脚本点名了还没加载的工具时，报错会说明先用 `tool_search` 加载、下一步再用。此前只说工具不存在，并让模型去查 `api`，而 `api` 会推荐名字相近的其他工具。脚本用 `Promise.allSettled` 收集的失败和 `api` 查询同样给出说明。
