@@ -119,7 +119,8 @@ export function makeCatalog(definitions, project, settings) {
   return catalog
 }
 
-export function discovery(catalog) {
+// missing(名字) 返回换个入口才能用的工具该怎么用，没有就返回空串。
+export function discovery(catalog, missing = () => '') {
   const tools = [...catalog.values()]
   const namespaces = [...new Set(tools.map(x => x.info.namespace).filter(Boolean))]
   const index = {
@@ -136,8 +137,17 @@ export function discovery(catalog) {
     return candidates.length === 1 ? tools.filter(entry => entry.info.namespace === candidates[0]) : []
   }
   return [
-    { name: 'api', spread: true, execute: args => discover(index, 'api',
-      args.flat().map(arg => aliases.get(arg) ?? arg)) },
+    { name: 'api', spread: true, execute: args => {
+      const hints = [], rest = []
+      for (const arg of args.flat()) {
+        const asked = typeof arg === 'string' ? arg : arg?.query
+        // 沙箱报“tools.X 不存在”时让模型来查 api("X")。这里不能只回名字相近的别的工具。
+        const hint = typeof asked === 'string' && !aliases.has(asked) && !findToolNamed(index.tools, asked) && missing(asked)
+        if (hint) hints.push('// ' + hint)
+        else rest.push(aliases.get(arg) ?? arg)
+      }
+      return [...new Set(hints), ...(rest.length || !hints.length ? [discover(index, 'api', rest)] : [])].join('\n\n')
+    } },
     { name: 'describeTool', spread: true, execute: ([name, options]) => {
       if (typeof name !== 'string') throw new Error('describeTool() expects a name string.')
       const entry = catalog.get(aliases.get(name) ?? name)

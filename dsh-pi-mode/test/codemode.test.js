@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { apply as applyChannel } from '../index.js'
-import { apply, bareToolHint, codemodeDescription, codemodeRules } from '../codemode.js'
+import { apply, bareToolHint, codemodeDescription, codemodeRules, missingToolHints } from '../codemode.js'
 import { discovery, hintedDescription, isScriptOnly, makeCatalog, mcpNamespace } from '../codemode-catalog.js'
 import { modelTool } from '../codemode-models.js'
 import { apply as applySettings, codemodeSettings } from '../settings.js'
@@ -119,6 +119,33 @@ test('裸用目录里的工具名时，报错提示改用 tools.<name>', () => {
   assert.equal(bareToolHint('ReferenceError: read is not defined', undefined), '')
 })
 
+test('脚本里点名未加载的工具时补上加载方法，报错与 allSettled 收集的输出都能识别，且不重复', () => {
+  const missing = name => ({ schedule_list: 'load schedule_list', 'mcp__docs.find': 'load find' })[name] ?? ''
+  assert.equal(missingToolHints('TypeError: tools.schedule_list does not exist. Available: read.', missing), 'load schedule_list')
+  assert.equal(missingToolHints('["tools.schedule_list does not exist. Did","tools.schedule_list does not exist. Did","tools.mcp__docs.find does not exist."]', missing),
+    'load schedule_list\nload find')
+  for (const text of ['tools.other does not exist.', 'mytools.schedule_list does not exist.', 'schedule_list does not exist.', '', undefined]) {
+    assert.equal(missingToolHints(text, missing), '')
+  }
+})
+
+test('api 查到未加载的工具时只说明怎么加载，不推荐名字相近的工具，其余查询照常', () => {
+  const defs = ['read', 'job_list'].map(name => ({ name, description: name, parameters: { type: 'object' }, output: { schema: { type: 'string' } } }))
+  const asked = []
+  const api = discovery(makeCatalog(defs, d => d, codemodeSettings()), name => {
+    asked.push(name)
+    return name === 'schedule_list' ? 'load schedule_list' : ''
+  }).find(d => d.name === 'api').execute
+  assert.equal(api(['schedule_list']), '// load schedule_list')
+  assert.equal(api([{ query: 'schedule_list' }, 'schedule_list']), '// load schedule_list')
+  const mixed = api(['schedule_list', 'read'])
+  assert.match(mixed, /load schedule_list[\s\S]*tools\.read\(/)
+  assert.doesNotMatch(mixed, /job_list/)
+  assert.match(api(['Job_List']), /tools\.job_list\(/)
+  assert(!asked.includes('read') && !asked.includes('Job_List'))
+  assert.equal(typeof api([]), 'string')
+})
+
 test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔离', { skip: process.env.DSH_PI_CODEMODE_TEST !== '1', timeout: 30_000 }, async t => {
   const { Context } = await import('@deepseek-ai/cordis')
   const { renderPrompt } = await import('@deepseek-ai/dsh-system-prompt')
@@ -198,16 +225,34 @@ test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔�
           assert.doesNotMatch(before, /platform instructions|subagent/)
           assert(!first.tools.some(d => ['cua_run_code', 'subagent', 'schedule_list'].includes(d.name)))
           const call = (name, args) => invoke(name, args, undefined, target, { toolStep })
+          if (mode !== 'off') {
+            const text = async code => { const r = await call('codemode', { code }); return r.isError ? r.error.message : r.value.output }
+            const load = /schedule_list is not loaded\. Call tool_search outside the script with query "schedule_list", then use it from the next step/
+            assert.match(await text('return await tools.schedule_list({})'), load)
+            assert.match(await text('const r = await Promise.allSettled([1].map(async () => tools.Schedule_List({}))); return r[0].reason.message'), load)
+            const looked = await text('return await api("schedule_list")')
+            assert.match(looked, load)
+            assert.doesNotMatch(looked, /best matches/)
+            assert.match(await text('return await tools.cua_run_code({})'), /cua_run_code"?, then call it directly, not in a script/)
+            // 本轮用户没有提出要求，不得借报错提示去加载子代理
+            assert.doesNotMatch(await text('return await tools.subagent({})'), /tool_search/)
+          }
           assert((await call('tool_search', { query: 'subagent' })).isError)
           assert.match((await call('tool_search', { query: 'cua_run_code,schedule_list' })).value, /schedule_list/)
           assert((await call('schedule_list', {})).isError)
           const code = 'return ALL_TOOLS.filter(t=>["schedule_list","subagent","cua_run_code","tool_search"].includes(t.name)).map(t=>t.name)'
-          if (mode !== 'off') assert.equal((await call('codemode', { code })).value.output, '[]')
+          if (mode !== 'off') {
+            assert.equal((await call('codemode', { code })).value.output, '[]')
+            assert.match((await call('codemode', { code: 'return await tools.schedule_list({})' })).error.message, /schedule_list was just loaded: use it from the next step/)
+          }
           const after = await assemble(target)
           assert.match(after.prompt, /platform instructions/)
           assert(after.names.includes('cua_run_code'))
           assert.equal(after.names.includes('schedule_list'), mode !== 'only')
-          if (mode !== 'off') assert.equal((await run(code, undefined, target)).value.output, '["schedule_list"]')
+          if (mode !== 'off') {
+            assert.equal((await run(code, undefined, target)).value.output, '["schedule_list"]')
+            assert.match((await run('return await tools.cua_run_code({})', undefined, target)).error.message, /cua_run_code is not available in scripts\. Call it directly/)
+          }
           if (mode !== 'only') assert.equal((await invoke('schedule_list', {}, undefined, target)).value, 'schedule_list')
         } finally { await handle.dispose() }
       }

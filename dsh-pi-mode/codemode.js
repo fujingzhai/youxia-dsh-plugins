@@ -127,6 +127,13 @@ export function bareToolHint(error, catalog) {
   return name && catalog?.has(name) ? `\nTools are not globals. Call await tools.${name}({...}).` : ''
 }
 
+// 沙箱对脚本目录之外的名字只说“不存在”。工具其实在、只是没加载或只能直调时，补上下一步。
+// 脚本常用 allSettled 收集失败，所以报错和输出都要看。
+export function missingToolHints(text, missing) {
+  const names = [...String(text ?? '').matchAll(/\btools\.([\w$.-]+) does not exist\./g)].map(match => match[1])
+  return [...new Set(names.map(missing).filter(Boolean))].join('\n')
+}
+
 const reportSchema = { type: 'object', additionalProperties: false, properties: {
   output: { type: 'string', required: true }, status: { type: 'string', required: true },
   durationMs: { type: 'integer', required: true }, calls: { type: 'array', required: true, items: {
@@ -234,6 +241,7 @@ export async function apply(ctx, config) {
       const current = settings()
       if (current.mode === 'off') throw new Error('Code Mode is disabled in DSH-Pi settings.')
       let parsed, vm, result, release, errorKind, error, catalog
+      let missing = () => ''
       try {
         const { CodemodeSandbox, parseCodemodeSource } = await import('@earendil-works/pi-codemode')
         parsed = parseCodemodeSource(code)
@@ -241,6 +249,7 @@ export async function apply(ctx, config) {
         const admitted = exposure.bindings(exec)
         catalog = makeCatalog(admitted, projectToolSchema, current)
         const executionStep = step ? { toolStep: step } : { toolSet: exec.toolSet }
+        missing = name => exposure.missingHint?.(step, name) ?? ''
         function invoke(name, schema, value, args, child) {
           const trace = name === modelTool
             ? traceCall('models.' + args.method, { model: args.model.provider + '/' + args.model.id })
@@ -267,7 +276,7 @@ export async function apply(ctx, config) {
         release = await workers.acquire(signal, Math.min(60_000, remaining()), 'Timed out waiting for a free Code Mode worker.')
         signal.throwIfAborted()
         if (remaining() <= 0) throw new Error('Script timed out while waiting for a free Code Mode worker.')
-        vm = new CodemodeSandbox({ tools, globals: [...discovery(catalog), ...modelGlobals],
+        vm = new CodemodeSandbox({ tools, globals: [...discovery(catalog, missing), ...modelGlobals],
           acquireWorker: () => release, memoryLimitBytes: 128 * 1024 ** 2, timeoutMs: remaining(),
         })
         const store = stores ? readStore(stores, session) : undefined
@@ -300,6 +309,9 @@ export async function apply(ctx, config) {
       if (exec.signal.aborted) { errorKind = 'aborted'; error ??= safeError(exec.signal.reason) }
       const output = scriptText(result?.output ?? [], result?.ok ? result.value : undefined)
       const bounded = await boundOutput(ctx, exec, output, parsed?.options.maxOutputTokens)
+      const hints = missingToolHints([error, output].filter(Boolean).join('\n'), missing)
+      if (hints && error) error += '\n' + hints
+      else if (hints) bounded.output += '\n\n' + hints
       const status = errorKind === 'aborted' ? 'cancelled' : errorKind === 'timeout' ? 'timeout' : errorKind ? 'error' : 'ok'
       const report = { status, durationMs: now(started), calls, ...bounded,
         ...(errorKind && { errorKind, error }) }

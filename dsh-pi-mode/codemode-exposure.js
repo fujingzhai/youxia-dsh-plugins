@@ -2,6 +2,7 @@ import { sourceFilter } from './tool-sources.js'
 import { fixedTool } from './tool-policy.js'
 import { createGate, installSearch } from './tool-search.js'
 import { hintedDescription, isCallable, isScriptOnly } from './codemode-catalog.js'
+import { findToolNamed } from '@earendil-works/pi-codemode/names'
 import { modelTool } from './codemode-models.js'
 import { computerUseTools, installComputerUse } from './computer-use.js'
 
@@ -109,8 +110,16 @@ export function installExposure(ctx, api, settings) {
     const live = saved.selected === registry ? registry.binding(name, agent) : tools.get(name, agent)
     return live && saved.map.get(name) === live ? live : undefined
   }
+  // 脚本目录里没有、但换个入口就能用的工具：只能直调的，或本步还没加载的。
+  function missingHint(step, wanted) {
+    if (!step) return ''
+    const direct = findToolNamed(step.declarations, wanted)?.name
+    if (direct && !isCallable(direct)) return `${direct} is not available in scripts. Call it directly.`
+    return gate?.unloadedHint(step, wanted, isCallable) ?? ''
+  }
   return {
     pin,
+    missingHint,
     bindings({ toolStep, agent }) {
       if (off() || toolStep?.agent !== agent) return []
       return pin(toolStep)?.defs.filter(d => lookup(d.name, agent, toolStep) === d) ?? []

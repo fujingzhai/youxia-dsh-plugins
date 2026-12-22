@@ -1,3 +1,4 @@
+import { findToolNamed } from '@earendil-works/pi-codemode/names'
 import { mcpDirectory, policyOf, registerReader, validName } from './tool-policy.js'
 
 // The model judges intent. The loader can verify provenance, not the meaning of
@@ -89,6 +90,20 @@ export function createGate(settings) {
       ].join('')
       pinned.set(step, { items, text, current })
       return text
+    },
+    // 脚本点名了本步目录里还没加载的工具时，给出加载方法。
+    // 「仅用户要求时」的工具保留原条件，不能让报错变成绕过它的理由。
+    unloadedHint(step, wanted, callable) {
+      const items = pinned.get(step)?.items
+      const name = items && findToolNamed([...items.keys()].map(name => ({ name })), wanted)?.name
+      if (!name) return ''
+      const { def, mode } = items.get(name)
+      const use = callable(name) ? 'use it from the next step.' : 'call it directly, not in a script, from the next step.'
+      if (visible(step.agent, def)) return `${name} was just loaded: ${use}`
+      if (policy(name) !== mode) return ''
+      return mode === 'manual'
+        ? `${name} is not loaded. Only if the user explicitly asked for it in this turn, call tool_search outside the script with query "${name}" and their full sentence in request, then ${use} Otherwise proceed without it.`
+        : `${name} is not loaded. Call tool_search outside the script with query "${name}", then ${use}`
     },
     load(query, { agent, toolStep }, available, request) {
       const names = [...new Set(query.trim().replace(/^select:/, '').split(/[,\s]+/).filter(Boolean))]

@@ -28,7 +28,7 @@ macOS 官方桌面版若找不到 `dsh`，可用 `"/Applications/DeepSeek Harnes
 <summary>固定 Git 版本</summary>
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@2.0.0&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@2.0.1&path:/dsh-pi-mode
 ```
 
 这是合集内的插件子目录。安装整个合集根目录无法加载本插件。详见[合集说明](https://github.com/fujingzhai/youxia-dsh-plugins#安装推荐-npm保留原生更新入口)。
@@ -94,7 +94,7 @@ Pi 模式与 Pi-IM 只常驻核心工具（文件读写、终端、技能、联�
 
 ### 电脑操作
 
-在 DSH 启用「自动电脑操作」后，Pi 默认只在目录里列出 `cua_run_code`。模型加载它时，平台对应的调用说明、截图坐标和输入限制等官方指引随之加入（macOS 上约 1.7 万字符）；不加载就不占提示词。
+DSH 0.3.0-rc.3 起默认开启「自动电脑操作」（更早的版本需在插件页开启）。开启后，Pi 默认只在目录里列出 `cua_run_code`。模型加载它时，平台对应的调用说明、截图坐标和输入限制等官方指引随之加入（macOS 上约 1.7 万字符）；不加载就不占提示词。
 
 `cua_run_code` 在独立的 TypeScript 环境中提供 `cua` 和 `inspect`，部分宿主也提供原生 `cua`。两者都只能直接调用，不进 Code Mode 脚本。
 
@@ -123,7 +123,7 @@ return results.map((r, i) => r.status === "fulfilled" ? r.value : {file_path: pa
 <summary>脚本接口、返回值与执行限制</summary>
 
 - 脚本是异步函数体，支持顶层 `await` 和 `return`。使用 `await tools.read({...})` 调用工具，使用 `return`、`text(value)` 或 `image(block)` 返回筛选结果。
-- `ALL_TOOLS` 列出本步可用的脚本工具。用 `await api("read", "web_fetch")` 查询签名，也能传 MCP 命名空间、`"服务器.工具"` 或查询对象。另有 `describeTool`、`describeNamespace`、`searchTools`。这些查询只查本步脚本目录，不能改变加载策略。
+- `ALL_TOOLS` 列出本步可用的脚本工具。用 `await api("read", "web_fetch")` 查询签名，也能传 MCP 命名空间、`"服务器.工具"` 或查询对象。另有 `describeTool`、`describeNamespace`、`searchTools`。这些查询只查本步脚本目录，不能改变加载策略。脚本点名了还没加载或只能直接调用的工具时，报错和 `api` 会说明该怎么用。
 - `read` 返回 `{path, offset, totalLines, lines}`。命令行工具需带 `description`，检查 `exitCode`、`stdout.text` 和 `stderr.text`。`plugin_manager` 的返回值用 `JSON.parse` 解析。编辑类工具的结果可能含全文。MCP 优先返回受支持的结构化数据，否则返回文本。
 - 脚本可用 `store(key, value)` 和 `load(key)` 保存少量会话 JSON，成功执行后提交，`store(key, undefined)` 清除该键。超长输出保留首尾，宿主可存储时提供全文路径。
 - QuickJS 环境没有 Node、文件系统、网络和定时器。子调用经过宿主的权限、审批与并发调度。完成的操作不会因后续脚本失败而回滚。

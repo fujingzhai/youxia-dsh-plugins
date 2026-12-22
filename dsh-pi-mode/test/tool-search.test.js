@@ -96,6 +96,25 @@ test('IM 只核对用户正文，引用、代码、历史、非用户来源和�
   assert(official.visible(bot, defs[0]))
 })
 
+test('脚本点名未加载的工具时按加载方式给提示，手动项保留用户要求与原句的条件', () => {
+  const settings = { deny: [] }
+  const gate = createGate(() => settings), agent = {}, step = stepFor(agent)
+  const defs = definitions('subagent', 'schedule_list', 'cua_run_code')
+  const callable = name => name !== 'cua_run_code'
+  assert.equal(gate.unloadedHint(step, 'schedule_list', callable), '')
+  gate.claim({ agent, turn: 1, message: user('派个子代理复查一下') })
+  gate.directory(step, defs)
+  assert.match(gate.unloadedHint(step, 'ScheduleList', callable), /^schedule_list is not loaded\. Call tool_search outside the script/)
+  assert.match(gate.unloadedHint(step, 'cua_run_code', callable), /call it directly, not in a script/)
+  const manual = gate.unloadedHint(step, 'subagent', callable)
+  assert.match(manual, /Only if the user explicitly asked for it in this turn[\s\S]*full sentence in request[\s\S]*Otherwise proceed without it/)
+  assert.equal(gate.unloadedHint(step, 'read', callable), '')
+  gate.load('schedule_list', { agent, toolStep: step }, () => defs)
+  assert.match(gate.unloadedHint(step, 'schedule_list', callable), /just loaded/)
+  settings.deny = ['cua_run_code']
+  assert.equal(gate.unloadedHint(step, 'cua_run_code', callable), '')
+})
+
 test('插件页按来源列出扩展，核心工具不出现在清单，设置接口不接受核心工具修改', () => {
   const ctx = { get(key) {
     if (key === 'configEditor') return { entries: () => ['@xmanrui/dsh-im', 'dsh-plugin-subscriptions', 'dsh-archive'].map(name => ({ options: { name } })) }
