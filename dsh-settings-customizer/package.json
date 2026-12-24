@@ -1,6 +1,6 @@
 {
   "name": "dsh-settings-customizer",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "自定义 DSH 设置菜单、左侧栏与会话标签，保存顺序、图标、名称、显隐和固定状态。",
   "author": "youxia",
   "repository": {
@@ -33,7 +33,7 @@
   },
   "dependencies": { "@deepseek-ai/schemastery": "~3.19.0" },
   "scripts": { "test": "node --test" },
-  "engines": { "node": ">=24.9", "dsh": ">=0.2.3-alpha.3 <0.3.1-0" },
+  "engines": { "node": ">=24.9", "dsh": ">=0.2.3-alpha.3 <0.4.1-0" },
   "keywords": ["dsh-plugin", "deepseek-harness", "interface", "sidebar", "settings", "customization"],
   "license": "MIT"
 }

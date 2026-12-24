@@ -19,10 +19,10 @@ dsh plugin --profile desktop add dsh-default-reasoning
 仅在需要固定 Git 版本时使用：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.4&path:/dsh-default-reasoning
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.5&path:/dsh-default-reasoning
 ```
 
-本版要求 Node ≥24.9、DSH `>=0.2.3-alpha.3 <0.3.1-0`（0.2.3 与 0.3.0 系列）。复用宿主的 `@deepseek-ai/schemastery` 配置 schema，无需另行安装。
+本版要求 Node ≥24.9、DSH `>=0.2.3-alpha.3 <0.4.1-0`（0.2.3、0.3.0 与 0.4.0 系列）。复用宿主的 `@deepseek-ai/schemastery` 配置 schema，无需另行安装。
 
 ### 检查更新
 
@@ -47,8 +47,8 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0
 
 ## 边界与验证
 
-插件只保存 profile 中 `default-reasoning` 配置行的 `level`。不探测模型、不发起额外模型请求、不收集遥测。模型页使用原生扩展槽；默认值依赖 DSH 的模型元数据入口（0.2.3 与 0.3.0 相同），升级到新系列前需重新验证兼容性。
+插件只保存 profile 中 `default-reasoning` 配置行的 `level`。不探测模型、不发起额外模型请求、不收集遥测。模型页使用原生扩展槽；默认值依赖 DSH 的模型元数据入口（0.2.3、0.3.0 与 0.4.0 相同），升级到新系列前需重新验证兼容性。
 
-macOS／DSH 0.2.3-alpha.3 已离线验证档位映射、请求使用的档位、显式选择优先级及恢复默认；DSH 0.3.0-rc.1 在隔离 Web profile 实测档位 1／5 的请求分别使用最低／最高档，设置页控件正常。Windows／Linux 图形界面未实测。开发回归测试：`npm test`。
+macOS／DSH 0.2.3-alpha.3 已离线验证档位映射、请求使用的档位、显式选择优先级及恢复默认；DSH 0.3.0-rc.1 与 0.4.0-alpha.1 在隔离 Web profile 实测档位 1／5 的请求分别使用最低／最高档，设置页控件正常。Windows／Linux 图形界面未实测。开发回归测试：`npm test`。
 
 MIT

@@ -1,6 +1,6 @@
 {
   "name": "dsh-default-reasoning",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "在 DSH 模型设置页统一设定默认推理档位，按模型支持的档位映射。",
   "author": "youxia",
   "repository": {
@@ -12,7 +12,7 @@
   "bugs": { "url": "https://github.com/fujingzhai/youxia-dsh-plugins/issues" },
   "type": "module",
   "main": "./index.js",
-  "engines": { "node": ">=24.9", "dsh": ">=0.2.3-alpha.3 <0.3.1-0" },
+  "engines": { "node": ">=24.9", "dsh": ">=0.2.3-alpha.3 <0.4.1-0" },
   "peerDependencies": { "@deepseek-ai/schemastery": ">=3.20.0-alpha.2 <4.0.0-0" },
   "peerDependenciesMeta": { "@deepseek-ai/schemastery": { "optional": true } },
   "exports": {

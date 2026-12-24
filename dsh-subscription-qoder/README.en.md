@@ -6,7 +6,7 @@ Use your Qoder subscription in DeepSeek Harness (DSH). The plugin supports Globa
 
 ## Install and use
 
-Supports DSH **0.2.3-alpha.3 through the 0.3.0 series** (`>=0.2.3-alpha.3 <0.3.1-0`) and requires a Qoder subscription for the selected region. This release targets macOS Desktop for hands-on verification. Linux and Windows have not been tested end to end.
+Supports DSH **0.2.3-alpha.3 through the 0.4.0 series** (`>=0.2.3-alpha.3 <0.4.1-0`) and requires a Qoder subscription for the selected region. This release targets macOS Desktop for hands-on verification. Linux and Windows have not been tested end to end.
 
 Open **Plugins → Add plugin** and enter `dsh-subscription-qoder` to install from npm, or run:
 
@@ -27,7 +27,7 @@ Refresh the Plugins page or recheck from the plugin details. When an update is o
 ### Pinned Git version (alternative)
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.8&path:/dsh-subscription-qoder
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.11&path:/dsh-subscription-qoder
 ```
 
 Git installs may require a build and approval of build scripts. Prefer the prebuilt npm package.
