@@ -245,17 +245,17 @@
         ]
       },
       "dist-tags": {
-        "latest": "1.0.2"
+        "latest": "1.0.3"
       },
       "versions": [
         {
-          "version": "1.0.2",
-          "publishTimestamp": 1797167925,
+          "version": "1.0.3",
+          "publishTimestamp": 1798102707,
           "source": {
             "type": "npm"
           },
           "engines": {
-            "dsh": ">=0.2.3-alpha.3 <0.3.1-0"
+            "dsh": ">=0.2.3-alpha.3 <0.4.1-0"
           }
         }
       ]
