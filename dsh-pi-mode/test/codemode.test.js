@@ -580,7 +580,12 @@ test('Pi 与 Pi-IM Code Mode 在真实 DSH 步骤中执行、开关与渠道隔�
       assert.equal((await run('return [load("hits")[0].line, load("discard") === undefined]')).value.output, '[42,true]')
 
       const seed = JSON.parse(JSON.stringify(agent.session.snapshotEvents()))
-      const restored = await root.agents.create({ sessionId: 'pi-plus-restored', seed, agentOptions: agent.options, setup: apply })
+      const start = { agentOptions: agent.options, setup: apply }
+      // 0.4.0 起 create 只开空会话，带历史的会话先建数据再 createFromData；旧宿主仍用 seed。
+      const restored = await root.agents.create({ sessionId: 'pi-plus-restored', seed, ...start }).catch(async error => {
+        if (error.code !== 'AGENT_INVALID_OPTIONS') throw error
+        return root.agents.createFromData(await root.get('sessionData').create({ ...agent.session.header, id: 'pi-plus-restored' }, { seed }), start)
+      })
       try {
         assert.equal((await run('return load("hits")[0].line', undefined, restored.agent)).value.output, '42')
         const removed = await run('store("hits", undefined); return load("hits") === undefined', undefined, restored.agent)

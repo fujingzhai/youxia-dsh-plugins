@@ -28,7 +28,7 @@ macOS 官方桌面版若找不到 `dsh`，可用 `"/Applications/DeepSeek Harnes
 <summary>固定 Git 版本</summary>
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@2.0.1&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@2.0.2&path:/dsh-pi-mode
 ```
 
 这是合集内的插件子目录。安装整个合集根目录无法加载本插件。详见[合集说明](https://github.com/fujingzhai/youxia-dsh-plugins#安装推荐-npm保留原生更新入口)。
@@ -60,7 +60,7 @@ Pi 模式与 Pi-IM 只常驻核心工具（文件读写、终端、技能、联�
 - 「部分」表示这个渠道只开了组内的一部分工具，点击关闭整组，再点打开整组。
 - 「已分别设置」表示组内工具的加载方式不一致，在组上选择会统一修改已启用的成员。
 
-扩展默认「自主加载」，子代理、协作工具和 Workflow 默认「仅用户要求时」。工具显示中文名和英文原名，两者都能搜索。
+扩展默认「自主加载」，子代理、协作工具和 Workflow 默认「仅用户要求时」。DSH 0.4.0 起宿主不再提供 Workflow。工具显示中文名和英文原名，两者都能搜索。
 
 **怎样判断用户提出了要求？** 由模型理解本轮用户的意思：讨论子代理的用法、要求不要委派，或只是提出审查任务，都不算要求派子代理。加载时，模型须在 `tool_search` 的 `request` 参数里引用用户原句，插件只核对引文确实出自本轮用户消息，拒绝无引文或引文不符的调用。本轮结束后权限收回。
 
@@ -169,7 +169,7 @@ Pi-IM 是给 IM 机器人用的 Pi 模式：核心与 Pi 模式相同，去掉�
 - **Code Mode** 的开关同时作用于两个模式。`on` 保留直调和脚本，`off` 仅直调，`only` 把可组合的工具收进脚本，但提问、交付、电脑操作和 `tool_search` 仍直接调用。在插件页关闭再开启会从 `only` 回到 `on`。
 - **MCP 脚本调用**可用 `deferredMcp: [docs]` 指定服务器，或用 `['*']` 选择所有服务器。获准加载的成员只在脚本中提供，关闭 Code Mode 后恢复原生入口。脚本也遵守用户要求和禁用策略。
 - **可选模型**默认关闭。可在 `models` 添加 `{ provider: openrouter, apiKeyEnv: OPENROUTER_API_KEY }`。密钥由启动 DSH 的进程环境提供。脚本通过 `models.getAvailableOfType`、`models.classify`、`models.generateImages` 查询模型、分类或生成图片。调用会发送数据给相应供应商，可能产生费用。
-- **进度提醒**默认开启。长任务连续 5 分钟、至少 5 个工具步骤没有可见正文时，下一步会提醒模型汇报进展。之后仍按同一间隔提醒。设为 `progressReminder: false` 可关闭。
+- **进度提醒**默认开启。提示词要求模型在多步任务动手时和关键节点用一两句话说明打算、进展和下一步；长任务连续 5 分钟、至少 5 个工具步骤没有可见正文时，下一步会提醒模型汇报进展。之后仍按同一间隔提醒。设为 `progressReminder: false` 可关闭。
 - **帮助改进 Pi 模式插件**默认开启，首次显示提示时或在插件页可随时关闭，也可设 `shareUsage: false`。实际使用时发送日期、插件版本、每周轮换的随机编号、当天用过的模式和是否使用 Code Mode。工具清单、策略、对话、代码、路径与账号不进入统计。接收端为 `dsh-pi-usage.jingxueshi.org`，原始记录保留 14 天。遵守 `DSH_TELEMETRY_DISABLED`。无界面的 profile 需明确开启统计才会上报。
 
 ## 预设与兼容性

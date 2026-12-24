@@ -540,14 +540,16 @@ export async function resolvePublicModelName(ctx, context, { installAnchor } = {
     return deepSeekAlias.fallback
   }
 
-  const catalogs = await getInstalledCatalogs(anchor)
-  const catalogHit = lookupInInstalledCatalogs(catalogs, provider, underlying)
-  if (catalogHit) return catalogHit
-
+  // Qoder 的档位名（auto 等）会与公开目录里同名的别家模型撞上，先认自己的。
   const lower = stripRawModelAffixes(underlying).toLowerCase()
   if (/qoder/i.test(provider ?? '') && Object.hasOwn(QODER_TIER_FALLBACKS, lower)) {
     return QODER_TIER_FALLBACKS[lower]
   }
+
+  const catalogs = await getInstalledCatalogs(anchor)
+  const catalogHit = lookupInInstalledCatalogs(catalogs, provider, underlying)
+  if (catalogHit) return catalogHit
+
   if (Object.hasOwn(STATIC_CODENAME_FALLBACKS, lower)) {
     return STATIC_CODENAME_FALLBACKS[lower]
   }

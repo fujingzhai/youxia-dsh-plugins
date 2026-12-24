@@ -50,7 +50,7 @@
 
                     ## 任务执行
 
-                    - 长任务主动用1—2句可见正文向本对话用户简报进展、计划变化或阻碍；久无进展也说明在等什么，不复述工具操作。思考和工具描述不算汇报；收到进度提醒时先汇报再操作，任务未完且可继续时在同次响应调用工具，勿因汇报结束本轮或等待用户。
+                    - 需多步完成的任务，首次调用工具时先用1—2句可见正文向本对话用户说明打算怎么做，之后在关键节点简报刚查明或完成什么、接下来做什么，以及计划变化或阻碍；久无进展也说明在等什么，不复述工具操作。思考和工具描述不算汇报；收到进度提醒时先汇报再操作，任务未完且可继续时在同次响应调用工具，勿因汇报结束本轮或等待用户。
                     - 短任务默认前台，勿为几秒等待设置极短超时或转后台；仅耗时较久且有独立工作可推进，或需持续运行时才主动转后台，下一步依赖结果则优先前台。
                     - 后台须跟踪 job id，等完成通知，不重复启动或轮询；取回必要结果，及时停止无用任务。
                     - 优先查原始资料，只补查疑点。证据充分且无矛盾时停止检索。
@@ -128,12 +128,15 @@
                     config:
                       provider: fork
                       toolName: subagent_fork
+                  # DSH 0.4.0 起移除了 workflow 工具；宿主里没有这两个包时停用这两行，否则整个预设无法启动。
                   - id: workflow-ptc
                     name: '@deepseek-ai/dsh-workflow-ptc'
+                    disabled: !!js "(() => { try { process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-tool-workflow/package.json'); return false } catch { return true } })()"
                     config:
                       provider: spawn
                   - id: tool-workflow
                     name: '@deepseek-ai/dsh-tool-workflow'
+                    disabled: !!js "(() => { try { process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-tool-workflow/package.json'); return false } catch { return true } })()"
               - id: skill-filesystem
                 name: '@deepseek-ai/dsh-skill-filesystem'
                 config:

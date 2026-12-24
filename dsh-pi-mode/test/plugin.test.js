@@ -445,7 +445,7 @@ test('进度简报放在现有任务执行小节，明确正文和同次响应�
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   const prefix = patch.match(/prefix: \|-\r?\n([\s\S]*?)(?=\r?\n {14}- id: agent-instructions)/)?.[1]
     .split(/\r?\n/).map(line => line.trimStart()).join('\n')
-  const rule = '- 长任务主动用1—2句可见正文向本对话用户简报进展、计划变化或阻碍；久无进展也说明在等什么，不复述工具操作。思考和工具描述不算汇报；收到进度提醒时先汇报再操作，任务未完且可继续时在同次响应调用工具，勿因汇报结束本轮或等待用户。'
+  const rule = '- 需多步完成的任务，首次调用工具时先用1—2句可见正文向本对话用户说明打算怎么做，之后在关键节点简报刚查明或完成什么、接下来做什么，以及计划变化或阻碍；久无进展也说明在等什么，不复述工具操作。思考和工具描述不算汇报；收到进度提醒时先汇报再操作，任务未完且可继续时在同次响应调用工具，勿因汇报结束本轮或等待用户。'
   const taskSection = prefix.split('## 任务执行\n')[1].split('## 联网资料')[0]
   assert.equal(taskSection.trim().split('\n')[0], rule)
   assert.equal(patch.split(rule).length - 1, 1, '三个预设共用一条规则')
