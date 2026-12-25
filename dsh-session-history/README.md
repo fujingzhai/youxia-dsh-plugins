@@ -34,7 +34,8 @@
 ## 功能
 
 - **多家 agent**：内置支持 Claude Code、Codex、Antigravity、OpenCode、Pi、DSH、Kimi Code、MiniMax Code、ZCode、Qoder、WorkBuddy、LobsterAI。装好就自动检测，后装的也会自动出现。会话格式与其中某一家相同的其他 agent，或同一 agent 的第二套配置，可以「自动查找」或手动添加。
-- **检索以会话为单位**：会话标题和你的原话权重最高，只记得标题、正文里没有那些词也能找到；命中太多时只列标题，并提示可以加哪些词收窄。繁简、全半角、大小写自动统一。
+- **检索以会话为单位**：会话标题和你的原话权重最高，只记得标题、正文里没有那些词也能找到。最相关的几场直接附上原文，其余只列标题；命中太多时提示可以加哪些词收窄。繁简、全半角、大小写、中英文之间空不空格、英文复合词用什么连接，都自动统一。正在进行的这场对话不列入结果。
+- **输出有上限**：每条命令的输出都有字数预算，可用 `--budget` 调整；放不下时先保最相关的，并注明略去多少。
 - **原始记录归档**：各 agent 的会话文件原样存进数据目录，含子代理记录与存出去的大段工具输出；OpenCode、ZCode 存在数据库里的会话按会话导出。来源删了也能检索、能重新整理。
 - **工具记录检索**：工具调用、工具返回、思考、报错的摘要与对话一起检索，只在命令或报错里出现的词也找得到；也可以只查工具记录或只查对话。工具记录可按 ID 读全文，附前后几步与所属的那轮对话。
 - **原始记录定点查**：在单个会话的原始记录（归档里的全部文件）中逐行查找。
@@ -52,7 +53,7 @@
 - **查看、取消或本人回查**：「看看我标了哪些隐私会话」「把某场取消隐私标记」「这次连隐私会话一起查一下 XX」。
 - **宿主直接可用**：装在支持本插件的宿主里时，插件把技能直接登记给宿主，不用建软链；其他 agent 靠软链接入。
 - **技能说明自适应**：SKILL.md 只写你电脑上实际有的 agent，不让模型去查不存在的东西。
-- **数据独立**：日志、索引与设置存在 `~/.session-history`，与插件分开；卸载、更新、重装都不受影响。
+- **数据独立**：日志、索引、设置和检索程序都在 `~/.session-history`，与插件分开；卸载插件甚至整个 DSH 之后，各 agent 照样能检索（电脑上要有 Node 22.15 以上）。
 - **全程离线**：不调用模型，不联网。
 
 ## 安装与上手
@@ -88,7 +89,7 @@ dsh plugin --profile desktop add dsh-session-history
 ### 之后怎么运转
 
 - **DSH 开着时**：每小时整点在后台整理一次，只重读有变化的会话，通常一两秒。
-- **DSH 没开时**：不会定时整理。但任何 agent 检索之前，如果距上次整理超过 30 分钟，会先补一次再查，所以查到的总是较新的对话。也可以随时运行 `session-history refresh`。
+- **DSH 没开时**：不会定时整理。但任何 agent 检索之前，如果距上次整理超过 30 分钟，会先补一次再查；查今天、昨天的事时，超过 2 分钟就补。也可以随时运行 `session-history refresh`。
 - **后来装的 agent**：会被自动检测、自动收录，SKILL.md 也会更新（见下节）。它若读的是已经接入的技能文件夹（比如 `~/.agents/skills`），直接显示「已接入」；否则显示「待接入」，再点一次「建软链」。
 - **卸载了某个 agent，或它删了自己的历史**：已经整理进日志的内容照样保留、照常检索，插件页会把它列在「另有旧日志」里。
 
@@ -109,7 +110,7 @@ dsh plugin --profile desktop add dsh-session-history
 所有 agent 读的是同一份 `~/.session-history/SKILL.md`，由插件自动生成，手改会被覆盖。
 
 - **通用部分**（每个人都一样）：怎么检索（先找会话，再有限度地读原文，必要时查原始记录）、查询怎么写、一次回忆读多少、证据纪律。
-- **一次回忆是一轮检索**：可以包含搜索、收窄与读取原文，通常合计控制在 3000 字符内；原文示例使用 `--budget 2000`，按剩余预算调整。索引故障时，兜底命令搜索日志目录内各来源、全部日期的 `*-log.md`。
+- **一次回忆是一轮检索**：可以包含搜索、收窄与读取原文，通常合计控制在 3000 字左右。索引故障时，兜底命令搜索日志目录内各来源、全部日期的 `*-log.md`。
 - **按你的电脑生成的部分**：列出的 agent 名单（检测到的，以及只剩旧日志的）、入口的实际路径（Windows 上同时给出 PowerShell／cmd 与 Git Bash 两种写法）、`--agent` 可选的名字、是否提 Claude Code 记忆提示、Pi 的分支说明、检索前补整理的时长，以及兜底搜索用的日志路径。
 - **什么时候更新**：插件启动时、每次整理之后（定时、检索前补整理、立即整理都算）、打开插件页时、改设置或增删 agent 时。内容没变就不写盘。建软链不会改它——软链只决定哪些 agent 能读到这份文件。
 
@@ -183,22 +184,24 @@ dsh plugin --profile desktop add dsh-session-history
 
 | 位置 | 内容 | 卸载／更新／重装插件 |
 |---|---|---|
-| 插件包（DSH profile 的 `node_modules`） | 代码 | 随之替换或删除 |
-| `~/.session-history` | `archive/<Agent>/` 原始记录归档、`logs/<Agent>/` 日志、`config.json` 设置、`state/` 索引与缓存、SKILL.md 与入口 | 不动 |
+| 插件包（DSH profile 的 `node_modules`） | 插件页、定时整理 | 随之替换或删除 |
+| `~/.session-history` | `archive/<Agent>/` 原始记录归档、`logs/<Agent>/` 日志、`config.json` 设置、`state/` 索引与缓存、`.engine/` 检索程序、SKILL.md 与入口 | 不动（更新插件时换上新版检索程序） |
 
 - `archive/` 一个 agent 一个文件夹，平铺存放：文件名是原路径（相对该 agent 的配置目录）编码而成，`manifest.json` 记着来源路径、大小与所属会话。改写过的会话若丢了旧内容里的行，旧版另存为 `文件名.~时刻.zst`。
 - `state/` 可以随时删除，下次整理与检索自动重建；`archive/`、`logs/` 请勿删除（归档之前就没了的会话，日志是唯一的留存）。
 - 某个 agent 清理了自己的历史、或者被卸载，已整理的日志照样保留、照常检索。
-- 卸载前可以在面板移除软链；不移也无妨，入口会提示引擎已不在，日志仍可直接用 `rg` 等工具搜索。重装后入口自动恢复。
+- 卸载插件或 DSH 之后，已接入的 agent 照常检索，检索前照常补整理；没有的是插件页和每小时的定时整理。DSH 自带的 Node 随之没了，电脑上要另装有 Node 22.15 以上；没有的话入口会说明，日志仍可直接用 `rg` 等工具搜索。
+- 不想再用时，先在插件页移除软链（或运行 `session-history unlink`），再删掉数据目录。
 - 改数据目录：设环境变量 `SESSION_HISTORY_HOME`，或在 profile 的 `cordis.patch.yml` 给本插件的行加 `config.home`；已有数据请整体搬过去。
 
 ## 命令行
 
 ```sh
-session-history search 插件 更新失败             # 主体词＋事件词；空格＝同时出现，词内 | 表示任选
+session-history search 插件 更新失败             # 主体词＋事件词，都要出现
+session-history search "cf deploy|wrangler" 报错   # 一个参数一组，组内 | 任选其一，空格属于短语
 session-history search "VPN|openconnect" 断线 --agent Codex --since 08-01
 session-history outline 01a06cc6                 # 会话提纲：你的每条发言＋末轮回复
-session-history get 2ddbae3eed --context 1       # 读原文
+session-history get 2ddbae3eed --context 1       # 读原文，可一次给几个 ID
 session-history search launchctl bootout --in tools  # 只查工具记录（命令、参数、报错、思考）
 session-history get t3f9a0c21b7                  # 读一条工具记录的全文，附前后几步与所属对话
 session-history raw 5f3c92de "base_url|api.example"   # 在该会话的原始记录里逐行查
@@ -228,7 +231,7 @@ session-history refresh | status | setup | link all | unlink claude | config
 Git 子目录地址（不提供原生更新检查）：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.7.1&path:/dsh-session-history
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.8.0&path:/dsh-session-history
 ```
 
 ## 兼容与限制

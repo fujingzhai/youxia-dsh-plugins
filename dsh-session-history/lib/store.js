@@ -10,10 +10,12 @@ import { sortPaths } from './py.js';
 import { SEP, fenceStep } from './markdown.js';
 import { norm } from './normalize.js';
 import claude from './sources/claude.js';
-import { roleTools, clip, sessionTitle, toDay, skipChars } from './text.js';
+import { END, createFts, dropFts } from './fts.js';
+import { roleTools, clip, sessionTitle, toDay, skipChars, SUMMARY } from './text.js';
 
 // 2：代码围栏不再认缩进超过 3 格的行（0.3.0），旧索引须按新规则重新切分。
-export const SCHEMA = 2;
+// 3：全文索引改为只记行号（0.8.0），切块不变，从 2 升级时只重建全文索引。
+export const SCHEMA = 3;
 export const CHUNK = 1200, OVERLAP = 160;
 const HEADER = /^## (\d\d:\d\d)\s+(.+)$/;
 const META = /<!--[\s\S]*?-->/g;
@@ -26,8 +28,12 @@ export function connect(home) {
   mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path, { timeout: 60000 });
   db.exec('PRAGMA busy_timeout=60000');
-  if (db.prepare('PRAGMA user_version').get().user_version !== SCHEMA) {
-    for (const table of ['terms', 'chunks', 'files', 'sessions', 'memories', 'heads']) db.exec(`DROP TABLE IF EXISTS ${table}`);
+  const version = () => db.prepare('PRAGMA user_version').get().user_version;
+  if (version() > SCHEMA) { db.close(); throw new Error('索引是更新版本的 session-history 建的，请更新本插件'); }
+  if (version() === 2) upgradeFts(db, version);
+  if (version() !== SCHEMA) {
+    db.exec(dropFts('terms'));
+    for (const table of ['chunks', 'files', 'sessions', 'memories', 'heads']) db.exec(`DROP TABLE IF EXISTS ${table}`);
     db.exec('VACUUM');
     db.exec(`
       PRAGMA journal_mode=WAL;
@@ -36,7 +42,7 @@ export function connect(home) {
         session TEXT, turn INTEGER, part INTEGER, role TEXT, clock TEXT, start INTEGER, end INTEGER, body TEXT, normalized TEXT);
       CREATE INDEX IF NOT EXISTS chunk_location ON chunks(path, turn, part);
       CREATE INDEX IF NOT EXISTS chunk_session ON chunks(agent, session);
-      CREATE VIRTUAL TABLE IF NOT EXISTS terms USING fts5(normalized, content='chunks', content_rowid='rid', tokenize='trigram');
+      ${createFts('terms')}
       CREATE TABLE IF NOT EXISTS sessions(agent TEXT, session TEXT, first_day TEXT, last_day TEXT, first_clock TEXT,
         last_clock TEXT, turns INTEGER, user_turns INTEGER, chunks INTEGER, chars INTEGER, title TEXT, title_norm TEXT,
         PRIMARY KEY(agent, session));
@@ -45,6 +51,23 @@ export function connect(home) {
       PRAGMA user_version=${SCHEMA};`);
   }
   return db;
+}
+
+/** 2 → 3：正文与切块照旧，只换全文索引。几个进程同时升级时，拿到写锁后再核对一次版本。 */
+function upgradeFts(db, version) {
+  if (db.prepare('SELECT max(rid) n FROM chunks').get().n > 5000) console.error('索引格式更新中，约需半分钟，只这一次……');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (version() === 2) {
+      // 旧版把压缩摘要记作用户发言：记下是哪几场，工具记录升级时只重抽它们。
+      db.exec('CREATE TABLE IF NOT EXISTS reread(agent TEXT, session TEXT)');
+      db.prepare('INSERT INTO reread SELECT DISTINCT agent, session FROM chunks WHERE instr(body, ?)>0').run(SUMMARY);
+      db.exec(`${dropFts('terms')} ${createFts('terms')}`);
+      db.prepare('INSERT INTO terms(rowid, normalized) SELECT rid, normalized || ? FROM chunks').run(END);
+      db.exec(`PRAGMA user_version=${SCHEMA}`);
+    }
+    db.exec('COMMIT');
+  } catch (error) { db.exec('ROLLBACK'); throw error; }
 }
 
 /** 按会话与发言切分，代码围栏中的 # 不算标题；标题行「# ID · 原生标题」只取 ID，原生标题记入 heads。 */
@@ -143,7 +166,7 @@ function applyPlan(db, { removed, changed, memories }, tools) {
   const touch = (agent, session) => touched.set(`${agent}\u0000${session}`, [agent, session]);
   const q = {
     sessionsOf: db.prepare('SELECT DISTINCT agent, session FROM chunks WHERE path=?'),
-    ftsDelete: db.prepare("INSERT INTO terms(terms, rowid, normalized) SELECT 'delete', rid, normalized FROM chunks WHERE path=?"),
+    ftsDelete: db.prepare("INSERT INTO terms(terms, rowid, normalized) SELECT 'delete', rid, normalized || char(1,1) FROM chunks WHERE path=?"),
     chunksDelete: db.prepare('DELETE FROM chunks WHERE path=?'),
     headsDelete: db.prepare('DELETE FROM heads WHERE path=?'),
     filesDelete: db.prepare('DELETE FROM files WHERE path=?'),
@@ -167,7 +190,7 @@ function applyPlan(db, { removed, changed, memories }, tools) {
         const key = createHash('sha256').update(`${rel}:${session}:${turn}:${part}:${body}`).digest('hex').slice(0, 20);
         const normalized = norm(mask(body));
         const { lastInsertRowid } = q.chunkInsert.run(key, rel, agent, day, session, turn, part, role, clock, start, end, body, normalized);
-        q.ftsInsert.run(lastInsertRowid, normalized);
+        q.ftsInsert.run(lastInsertRowid, normalized + END);
       }
     }
     for (const [k, v] of heads) q.headInsert.run(rel, agent, k, v);

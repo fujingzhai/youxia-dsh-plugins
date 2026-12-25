@@ -6,7 +6,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveHome, loadConfig, saveConfig, layout, readJson } from './lib/config.js';
 import { SOURCES, FORMATS, enabled, byId, allSources, customSource, folderFor } from './lib/agents.js';
-import { installSkill, skillMarkdown, logFolders, findNode, gitExclude, ENGINE, VERSION } from './lib/skill.js';
+import { installSkill, skillMarkdown, logFolders, findNode, gitExclude, VERSION } from './lib/skill.js';
+import { engineFor } from './lib/engine.js';
 import { skillStatus, linkTarget, linkAll, unlinkTarget } from './lib/links.js';
 import { tilde, expand, isDir } from './lib/files.js';
 import { hostAgent } from './lib/sources/lobster-home.js';
@@ -60,14 +61,14 @@ async function body(req) {
 }
 
 /** 整理放子进程：要读几百 MB 会话、建索引，不能卡住 DSH 宿主。 */
-export function createRunner(home, { node = findNode(), engine = ENGINE, onDone = () => {} } = {}) {
+export function createRunner(home, { node = findNode(), engine = null, onDone = () => {} } = {}) {
   let running = null;
   return {
     get running() { return !!running; },
     run() {
       if (running) return running;
       running = new Promise(resolve => {
-        const child = spawn(node, [engine, 'refresh', '--json', '--home', home], {
+        const child = spawn(node, [engine || engineFor(home), 'refresh', '--json', '--home', home], {
           env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
         let out = '', err = '';
         child.stdout.on('data', c => { out += c; });
@@ -266,10 +267,10 @@ export function apply(ctx, rawConfig) {
       if (!minutes) { timer = setTimeout(schedule, 10 * 60000); return; } // 关着也定期看看是否被打开
       timer = setTimeout(async () => { await runner.run(); schedule(); }, Math.max(1000, nextSlot(Date.now(), minutes) - Date.now()));
     };
-    // 启动后若已过期（或从没整理过），稍候补一次。
-    const last = readJson(layout(home).status, null)?.run;
+    // 启动后若已过期、从没整理过，或上次是别的版本整理的（索引要升级，免得让第一次检索等），稍候补一次。
+    const { run: last, version } = readJson(layout(home).status, null) || {};
     const minutes = loadConfig(home).refreshMinutes;
-    const boot = minutes && (!last || Date.now() - Date.parse(last) > minutes * 60000) ? setTimeout(() => runner.run(), 20000) : null;
+    const boot = minutes && (!last || version !== VERSION || Date.now() - Date.parse(last) > minutes * 60000) ? setTimeout(() => runner.run(), 20000) : null;
     schedule();
     return () => { stopped = true; clearTimeout(timer); clearTimeout(boot); };
   });

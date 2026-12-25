@@ -27,7 +27,8 @@ chunks    对话日志切块（长发言切成至多 1200 字、相邻重叠 160
 events    工具记录（工具调用、工具返回、思考、报错、压缩摘要）的摘要，一行一条：id（t 开头，get 用）、agent、session、day、
           ms（毫秒时间戳）、kind（类别：工具调用／工具返回／思考／报错／压缩摘要；多数 agent 的工具失败记在「工具返回」里，
           极少单列「报错」，查报错须兼搜 body）、tool（工具名，只有工具调用有）、fid、line（归档文件里的行号）、body（摘要原文）、
-          normalized（归一化文本，与 body 的小写相同时为空；匹配用 ${TEXT.replaceAll('e.', '')}）
+          normalized（归一化文本，与 body 的小写相同时为空；匹配用 ${TEXT.replaceAll('e.', '')}。以往检索本工具的命令与输出
+          在这里抹成空格，免得把检索记录当成事情本身；body 仍是原样）
 evfiles   工具记录来自哪个归档文件：fid、agent、file（archive/<agent>/ 下的文件名）
 memories  Claude Code 记忆文件：path、day、head（描述）
 heads     会话的原生标题：path、agent、session、title
@@ -77,7 +78,7 @@ export function sql(home, args) {
     if (!rows.length) return '（无结果）';
     const columns = Object.keys(rows[0]);
     const lines = [columns.join('\t'), ...rows.map(r => columns.map(c => cell(r[c], args.width)).join('\t'))];
-    const text = budgeted(lines, args.budget, '行');
-    return text + (more ? `\n（只列前 ${args.limit} 行；加 --limit 或在 SQL 里汇总）` : '');
+    const note = more ? `\n（只列前 ${args.limit} 行；加 --limit 或在 SQL 里汇总）` : '';
+    return budgeted(lines, args.budget - note.length, '行') + note;
   } finally { db.close(); }
 }

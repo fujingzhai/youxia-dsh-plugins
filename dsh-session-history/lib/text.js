@@ -20,8 +20,11 @@ export function skipChars(s, n) {
   return s.slice(i);
 }
 
+/** 控制字符换成空格：混进输出会让 grep 等把整段当成二进制。换行与制表符保留，字数不变。 */
+export const visible = text => String(text).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ' ');
+
 export function clip(text, width) {
-  const t = String(text).replace(/\s+/g, ' ').trim();
+  const t = visible(text).replace(/\s+/g, ' ').trim();
   return t.length <= width ? t : t.slice(0, safeAt(t, Math.max(1, width - 1))) + '…';
 }
 
@@ -30,8 +33,11 @@ export function plain(text) {
   return lines.join(' ').replace(/(\*\*|^#{2,6} )/g, '');
 }
 
+/** Claude Code 压缩上下文后，把摘要挂在 user 名下续上；它不是用户说的。 */
+export const SUMMARY = 'This session is being continued from a previous conversation that ran out of context';
+
 /** 清洗器按用户发言保留下来的后台任务回执，不是用户原话。 */
-export const machine = body => /^\s*(<task-notification>|<system-reminder>)/.test(body);
+export const machine = body => /^\s*(?:<task-notification>|<system-reminder>|this session is being continued from a p)/i.test(body);
 
 /** 用户称呼：当前设置的，加上旧日志里的「主人」「用户」。 */
 export function roleTools(userLabel = '用户') {
@@ -93,6 +99,7 @@ const STOP = new Set(`看看 一下 我们 帮我 什么 为什 这个 那个 �
   的话 有没 没有 这里 已经 然后 还是 但是 因为 所以 如果 需要 应该 就是 自己 我的 你的 目前 这样 那么 以及 或者 还有
   这些 那些 时候 哪些 怎样 下这 看一 一样 这次 里面 不要 不能 能够 直接 其实 感觉 觉得 的是 了一 我想 想要 请你 我在
   是什 么样 有什 帮忙 一直 这边 那边 为啥 咋样 不了 看下 查看 检查 下我 们的 的问 题的 一次 电脑 脑上 上的 本机
+  另外 比如 不过 尤其 同时 此同时 等等 当前 既然 根据 类似 具体 希望 注意 相关 本身 基于 用于 方面 另一 找到 下来 想办法 一开始 会不会 有多少 干啥
   情况 效果 状态 基本 结果 方式 东西 内容 看一下 什么 怎么样 为什么
   http https www com github.com users tmp desktop library my request for the and to of
   files mentioned user summary event monitor task-id task-notification tool-use-id output-file status

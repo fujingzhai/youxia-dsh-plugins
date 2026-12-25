@@ -15,7 +15,9 @@ process.emitWarning = (warning, ...rest) => {
 
 const { resolveHome, loadConfig, saveConfig, layout, readJson, DEFAULTS } = await import('../lib/config.js');
 const { connect, updateIndex } = await import('../lib/store.js');
-const { search, get, outline, timeline, resolveSessions, findChunk, parsePrivateEntry, sidMatches, isPrivate, UsageError } = await import('../lib/recall.js');
+const { search, get, parseDay, outline, timeline, resolveSessions, findChunk, parsePrivateEntry, sidMatches, isPrivate, UsageError } = await import('../lib/recall.js');
+const { createClock } = await import('../lib/clock.js');
+const { currentSessions } = await import('../lib/current.js');
 const { locateByMatch, pickMatchedTarget } = await import('../lib/privacy.js');
 const { raw, getEvent } = await import('../lib/raw.js');
 const { sql } = await import('../lib/sql.js');
@@ -32,9 +34,9 @@ const HELP = `Session History ${VERSION} — 各 agent 的历史对话检索（�
 
 检索
   search <词…> [--in all|talk|tools] [--agent A] [--since D] [--until D] [--session ID] [--role user|assistant]
-         [--sort relevance|recent] [--limit 6] [--snippet 220] [--snippets] [--include-private] [--budget 3000]
+         [--sort relevance|recent] [--limit 6] [--snippet 220] [--snippets] [--include-private] [--budget 2000]
   outline <会话ID|块ID> [--agent A] [--all] [--width 100] [--budget 3000]
-  get <块ID|t工具记录ID> [--context 1] [--budget 4000]
+  get <块ID|t工具记录ID…> [--context 1] [--budget 4000]
   raw <会话ID|块ID> <词…> [--agent A] [--width 200] [--budget 2000]
   timeline [--since D] [--until D] [--agent A] [--all] [--include-private] [--budget 3000]
   sql "<SELECT …>" [--limit 50] [--width 200] [--budget 3000] | sql --schema
@@ -50,19 +52,39 @@ const HELP = `Session History ${VERSION} — 各 agent 的历史对话检索（�
   config [键 [值]]        查看或修改设置
 
 通用：--home DIR（数据目录，默认 ~/.session-history 或 $SESSION_HISTORY_HOME）  --no-refresh（检索前不补整理）
-日期：YYYY-MM-DD、MM-DD、today、7d；--until 含当天。词：空格＝AND，词内 | 任选其一。`;
+日期：YYYY-MM-DD、MM-DD、today、7d；--until 含当天。
+词：一个参数一组，各组都要有；组内用 | 列任选其一的说法，这时空格属于短语。以 - 开头的词放在 -- 之后，选项写在 -- 前面：search --since 09-24 -- -w caffeinate。
+凌晨 4 点（可设）前算前一天，时刻写作「次日01:30」；--since、--until 按同一口径。`;
 
+// 各命令认的选项。写错的选项要当场说，不能悄悄忽略：结果看着正常，其实没按意思查。
+const COMMON = ['home', 'no-refresh', 'help', 'agent'];
+const OPTIONS = {
+  search: ['in', 'since', 'until', 'session', 'role', 'sort', 'limit', 'snippet', 'snippets', 'include-private', 'budget'],
+  outline: ['all', 'width', 'budget', 'include-private'], get: ['context', 'budget', 'include-private'], raw: ['width', 'budget', 'include-private'],
+  timeline: ['since', 'until', 'all', 'include-private', 'budget'], sql: ['limit', 'width', 'budget', 'schema'],
+  private: ['match', 'titles', 'json'], refresh: ['json'], status: ['json'],
+};
+const CHOICES = { in: ['all', 'talk', 'tools'], role: ['user', 'assistant'], sort: ['relevance', 'recent'] };
 const BOOL = new Set(['snippets', 'all', 'no-refresh', 'json', 'help', 'schema', 'include-private', 'titles']);
 const NUM = { limit: 6, snippet: 220, budget: null, context: 1, width: null };
+
+const isOption = key => COMMON.includes(key) || Object.values(OPTIONS).some(list => list.includes(key));
 
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--') { args._.push(...argv.slice(i + 1)); break; }
+    if (a === '--') {
+      const rest = argv.slice(i + 1), known = rest.filter(x => /^--/.test(x) && isOption(x.slice(2).split('=')[0]));
+      // 选项写到 -- 后面就成了检索词。只查一个选项名是正常用法；换数据目录的写错了会查到别处去，直接报错。
+      if (!args.home && rest.length > 1 && known.some(x => /^--home\b/.test(x))) throw new UsageError('--home 要写在 -- 前面');
+      if (rest.length > 1 && known.length) args.swallowed = known;
+      args._.push(...rest); break;
+    }
     if (a.startsWith('--')) {
       const [key, inline] = a.slice(2).split(/=(.*)/s);
       if (BOOL.has(key)) { args[key] = true; continue; }
+      if (!isOption(key)) { args[key] = true; continue; } // 不认识的不吃掉下一个词，稍后报错
       const value = inline ?? argv[++i];
       if (value === undefined) throw new UsageError(`--${key} 需要一个值`);
       args[key] = value;
@@ -260,26 +282,43 @@ async function main() {
   const args = parseArgs(argv);
   const [cmd, ...rest] = args._;
   if (!cmd || args.help || cmd === 'help') { console.log(HELP); return; }
+  for (const key of Object.keys(args)) if (key !== '_' && key !== 'swallowed' && OPTIONS[cmd] && !COMMON.includes(key) && !OPTIONS[cmd].includes(key)) {
+    throw new UsageError(`${cmd} 没有选项 --${key}${cmd === 'search' || cmd === 'raw' ? `；要查这个词本身，把它放在 -- 之后：${cmd} … -- --${key}` : ''}`);
+  }
+  for (const [key, list] of Object.entries(CHOICES)) if (args[key] !== undefined && !list.includes(args[key])) throw new UsageError(`--${key} 可选 ${list.join('、')}`);
+  if (args.swallowed) console.log(`（-- 之后的 ${args.swallowed.join('、')} 当成了要查的词；选项要写在 -- 前面）`);
   const home = resolveHome(args.home);
   const config = loadConfig(home);
   const log = message => console.error(message);
   const ctx = { config, cmd: 'session-history', home };
   const agent = agentFolder(args.agent, home, config);
-  const ensure = () => { if (!args['no-refresh']) refreshIfStale({ home }); };
+  // 查今天、昨天的事，半小时前的整理结果不够新：两分钟内没整理过就补一次（通常一两秒）。
+  const recent = !!args.since && parseDay(args.since, createClock(config)) >= parseDay('1d', createClock(config));
+  const ensure = () => { if (!args['no-refresh']) refreshIfStale({ home, fresh: recent }); };
   const budget = d => args.budget ?? d;
-  if (args.budget !== undefined && args.budget < 100) throw new UsageError('budget 至少 100');
+  if (args.budget !== undefined && args.budget < 200) throw new UsageError('budget 至少 200');
   if (args.limit !== undefined && args.limit < 1) throw new UsageError('limit 为正数');
   if (args.snippet !== undefined && args.snippet < 20) throw new UsageError('snippet 至少 20');
   switch (cmd) {
     case 'search':
       ensure();
       return console.log(withIndex(home, config, db => search(db, { query: rest, agent, since: args.since, until: args.until, session: args.session,
-        role: args.role, in: args.in, sort: args.sort || 'relevance', limit: args.limit ?? 6, snippet: args.snippet ?? 220, snippets: !!args.snippets,
-        includePrivate: !!args['include-private'], budget: budget(3000) }, ctx)));
-    case 'get':
-      if (!rest[0]) throw new UsageError('用法：get <块ID>');
+        role: args.role, in: args.in, sort: args.sort || 'relevance', limit: args.limit ?? null, snippet: args.snippet ?? 220, snippets: !!args.snippets,
+        includePrivate: !!args['include-private'], current: currentSessions(), budget: budget(2000) }, ctx)));
+    case 'get': {
+      const ids = [...new Set(rest)];
+      if (!ids.length) throw new UsageError('用法：get <块ID> [块ID…]');
       ensure();
-      return console.log(withIndex(home, config, db => (/^\[?t/i.test(rest[0]) ? getEvent : get)(db, { id: rest[0], context: args.context ?? 1, budget: budget(4000) }, ctx)));
+      // 一次给几个 ID：预算平分，每个至少 240；放不下的列出来，不硬挤。有一个不对不影响其余。
+      const total = budget(4000), fits = Math.max(1, Math.floor(total / 240));
+      const now = ids.slice(0, fits), left = ids.length - now.length;
+      const note = left ? `（预算只够读 ${now.length} 个，另有 ${left} 个未读：加 --budget 或分几次）` : '';
+      const each = Math.floor((total - note.length) / now.length) - 2;
+      const one = (db, id) => (/^\[?t/i.test(id) ? getEvent : get)(db, { id, context: args.context ?? (ids.length > 1 ? 0 : 1), budget: each }, ctx);
+      return console.log(withIndex(home, config, db => ids.length === 1 ? one(db, ids[0]) : [...now.map(id => {
+        try { return one(db, id); } catch (error) { if (error instanceof UsageError) return `${id}：${error.message}`; throw error; }
+      }), ...(note ? [note] : [])].join('\n\n')));
+    }
     case 'outline':
       if (!rest[0]) throw new UsageError('用法：outline <会话ID|块ID>');
       ensure();

@@ -58,7 +58,9 @@ export function build(entries, options = {}) {
   for (const { path, data } of entries) {
     if (tmp(data.cwd) || excluded(data.cwd, options.excludeCwds)) continue;
     if (data.title) titles[show(data.sid)] = data.title;
-    for (const r of data.records) turns.push([...r, show(data.sid), path]);
+    // 用户用 /skill 调技能时，整份技能说明会拼进这条发言：只留技能名和用户自己写的话。
+    const own = (role, text) => role === 'user' ? strip(text.replace(/^<skill name="([^"]*)"[^>]*>[^]*?<\/skill>/, '[技能 $1]')) : text;
+    for (const [ts, role, text, ...rest] of data.records) turns.push([ts, role, own(role, text), ...rest, show(data.sid), path]);
   }
   return { turns, titles, count: entries.length };
 }

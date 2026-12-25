@@ -47,17 +47,17 @@ export function createClock({ timezone = '', dayStartHour = 4 } = {}) {
     dayStartHour,
     /** HH:MM */
     hm(ts) { const d = wall(toMs(ts)); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; },
-    /** MM-DD HH:MM */
-    stamp(ts) {
-      const ms = toMs(ts);
-      if (Number.isNaN(ms)) return '';
-      const d = wall(ms);
-      return `${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
-    },
+    /** 时刻的写法：日志按日界归日，日界前的凌晨写成「次日01:30」，与 --since／--until 同一口径，也不会错认成当天凌晨。 */
+    time(hm) { return Number(hm.slice(0, 2)) < dayStartHour ? '次日' + hm : hm; },
+    /** 归属日＋时刻：09-24 21:30、09-24 次日01:30。 */
+    at(day, hm) { return `${day.slice(5)} ${this.time(hm)}`; },
+    stamp(ts) { return Number.isNaN(toMs(ts)) ? '' : this.at(this.day(ts), this.hm(ts)); },
     /** 归属日期 YYYY-MM-DD（减去日界小时后的本地日期）。 */
     day(ts) { return ymd(new Date(wall(toMs(ts)).getTime() - dayStartHour * 3600000)); },
-    /** 本地日历日期（不减日界），供“今天”“7d”与时间衰减用。 */
-    today(now = Date.now()) { return ymd(wall(now)); },
+    /** 今天：与日志归日同一口径，凌晨日界之前仍算前一天，否则半夜查 today 会漏掉刚过去的一整天。 */
+    today(now = Date.now()) { return this.day(now); },
+    /** 归属日＋时刻的先后键：日界前的时刻排在当天末尾（01:30 → 25:30）。 */
+    order(day, hm) { const h = Number(hm.slice(0, 2)); return `${day} ${pad(h < dayStartHour ? h + 24 : h)}${hm.slice(2)}`; },
     iso(now = Date.now()) {
       const d = wall(now), off = offset(now), sign = off < 0 ? '-' : '+', abs = Math.abs(off);
       return `${ymd(d)}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;

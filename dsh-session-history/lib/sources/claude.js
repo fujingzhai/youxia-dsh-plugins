@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { home, expand, filesTwoDeep, walk, isDir } from '../files.js';
 import { jsonLines, parseJson, sortPaths, strip, isObject } from '../py.js';
 import { tidy } from '../markdown.js';
+import { SUMMARY } from '../text.js';
 import { renderDays, tmpPrefix, excluded, ms, str } from './common.js';
 
 const INJECT = ['<system-reminder', '<command-', '<local-command-', 'Caveat:', '<user-memory', '<budget:',
@@ -44,7 +45,7 @@ export function parse(path) {
       const name = ev.customTitle || ev.aiTitle || null;
       if (ev.type === 'custom-title') custom = name; else ai = name;
     }
-    if (ev.isMeta || ev.isSidechain) continue;
+    if (ev.isMeta || ev.isSidechain || ev.isCompactSummary) continue;
     const ts = ev.timestamp;
     const content = isObject(ev.message) ? ev.message.content : undefined;
     if (ev.type === 'user') {
@@ -89,7 +90,8 @@ export function build(entries, options = {}) {
   for (const { data } of entries) {
     // 除临时目录外一律纳入；Cowork 跑在沙箱里，cwd 无法过滤，全收。
     if (!data.cowork && (tmpPrefix(data.cwd) || excluded(data.cwd, options.excludeCwds))) continue;
-    for (const [ts, role, text] of data.turns) all.push([ts, role, text, data.sid]);
+    // 以前解析进缓存的压缩摘要在这里去掉：缓存不必作废，升级时不用把所有会话重读一遍。
+    for (const [ts, role, text] of data.turns) if (role !== 'user' || !text.startsWith(SUMMARY)) all.push([ts, role, text, data.sid]);
   }
   // 原生标题：最后一条 custom-title（改名），没有就用 ai-title；后台会话 /new 会把旧标题抄进新会话，
   // 同名标题只归最早的会话，其余照旧取开场请求。

@@ -225,7 +225,7 @@ test('整理与检索：WorkBuddy、Qoder、Kimi Code、MiniMax Code、ZCode 全
   // SKILL.md 准确列出在用 agent；开着归档时 raw 读归档（数据库类也能查），关掉归档才说数据库类不支持 raw。
   const md = readFileSync(join(DATA, 'SKILL.md'), 'utf8');
   assert.match(md, /Kimi Code、MiniMax Code、ZCode、Qoder、WorkBuddy/);
-  assert.match(md, /原始记录归档.*底本/);
+  assert.match(md, /工具记录，索引里是摘要，全文在归档/);
   const off = lib.skill.skillMarkdown(DATA, { config: { ...lib.config.loadConfig(DATA), archive: false } });
   assert.match(off, /ZCode 存在数据库里暂不支持/);
 });

@@ -7,7 +7,7 @@
 //   旧版另存一份（name.~时刻.zst），否则直接换成新的。
 // - 存放是平铺的：一个 agent 一个文件夹，文件名是原路径（相对家目录）编码而成；manifest.json 记来源路径、大小、
 //   所属会话等。目录层级不跟着来源走，免得给按目录扫技能的 agent 添几千个目录。
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, ftruncateSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { zstdCompressSync } from 'node:zlib';
@@ -66,10 +66,28 @@ export function saveManifest(dir, manifest, before) {
   return true;
 }
 
-/** 一个归档文件的全部内容（解压后）。末尾不完整的帧丢掉。 */
-export function readArchived(dir, name) {
-  try { return unzstdLenient(readFileSync(join(dir, name)))[0]; } catch { return Buffer.alloc(0); }
+/**
+ * 一个归档文件的内容（解压后）。末尾不完整的帧丢掉。给了 entry 就只认清单记下的长度：
+ * 追加被打断、或两次整理撞在一起时，文件尾会多出没登记的一段（多半是重复的），不能当成内容；下次追加前会截掉。
+ */
+export function readArchived(dir, name, entry = null) {
+  const bytes = entry && (entry.name === name ? entry : entry.prev?.find(p => p.name === name))?.bytes;
+  const size = entry && (entry.name === name ? entry : entry.prev?.find(p => p.name === name))?.size;
+  try {
+    const raw = readFileSync(join(dir, name));
+    if (!bytes || bytes >= raw.length) return unzstdLenient(raw)[0];
+    const known = unzstdLenient(raw.subarray(0, bytes))[0];
+    if (size === undefined || known.length >= size) return known;
+    // 整份重写之后清单还没存就断了：文件是新的、长度是旧的，截出来不完整。内容只增不减，取前面登记过的部分。
+    return unzstdLenient(raw)[0].subarray(0, size);
+  } catch { return Buffer.alloc(0); }
 }
+
+/** 归档文件丢了，或比清单登记的短（写坏了、被别的程序截断）。只看文件长度，每轮整理逐个查也不费时。 */
+const broken = (dir, entry) => { if (!entry.bytes) return false; try { return statSync(join(dir, entry.name)).size < entry.bytes; } catch { return true; } };
+
+/** 登记的内容长度；读出来的比它短就是残缺的，不能拿去重建日志或索引。 */
+export const sizeOf = (entry, name = entry.name) => (entry.name === name ? entry : entry.prev?.find(p => p.name === name))?.size ?? 0;
 
 /** 某条记录当前版本与旧版本的文件名（旧版在前）。 */
 export const versionsOf = entry => [...(entry.prev || []).map(p => p.name), entry.name];
@@ -102,7 +120,7 @@ function writeWhole(dir, name, content) {
 export function syncItem(dir, manifest, item, now = Date.now()) {
   const files = manifest.files;
   let entry = files[item.key];
-  if (entry && entry.sig === item.sig && entry.src === item.src) {
+  if (entry && entry.sig === item.sig && entry.src === item.src && !broken(dir, entry)) {
     if (entry.gone) delete entry.gone;
     return 'same';
   }
@@ -130,12 +148,14 @@ export function syncItem(dir, manifest, item, now = Date.now()) {
     if (size >= entry.size && entry.size > 0 && existsSync(path) && tailOf(entry.size) === entry.tail) {
       Object.assign(entry, base);
       delete entry.gone;
-      if (size === entry.size) return 'same';
-      // 上次追加若被打断，文件尾可能有半帧：先截回记录的长度。
-      if (statSync(path).size !== entry.bytes) { const fd = openSync(path, 'r+'); try { ftruncateSync(fd, entry.bytes); } finally { closeSync(fd); } }
+      // 文件长度与清单对不上（上次写到一半断了）：不在原处接着写，核对旧内容后整份重写。
+      const odd = statSync(path).size !== entry.bytes;
+      if (size === entry.size && !odd) return 'same';
       const delta = slice(entry.size, size);
-      if (entry.frames + 1 >= MAX_FRAMES) {
-        entry.bytes = writeWhole(dir, entry.name, Buffer.concat([readArchived(dir, entry.name), delta]));
+      if (odd || entry.frames + 1 >= MAX_FRAMES) {
+        const old = readArchived(dir, entry.name, entry);
+        const whole = old.length === entry.size && sha(old.subarray(Math.max(0, old.length - TAIL))) === entry.tail;
+        entry.bytes = writeWhole(dir, entry.name, whole ? Buffer.concat([old, delta]) : full().subarray(0, size)); // 来源开头到旧长度处没变过，可从来源补全
         entry.frames = 1;
       } else {
         const frame = zstdCompressSync(delta);
@@ -149,10 +169,11 @@ export function syncItem(dir, manifest, item, now = Date.now()) {
       return 'append';
     }
     // 被改写了（或归档文件丢了）：旧内容里有新内容缺的行就另存旧版。
-    const old = readArchived(dir, entry.name);
+    const old = readArchived(dir, entry.name, entry);
     const next = full().subarray(0, size);
     if (old.length && !covers(next, old)) {
-      const prev = `${entry.name.slice(0, -4)}.~${stamp(now)}.zst`;
+      let prev, t = now;
+      do { prev = `${entry.name.slice(0, -4)}.~${stamp(t)}.zst`; t += 1000; } while (existsSync(join(dir, prev))); // 同一秒改写两次，不能盖掉前一份
       renameSync(path, join(dir, prev));
       (entry.prev ||= []).push({ name: prev, size: entry.size, bytes: entry.bytes, at });
     }
@@ -184,7 +205,7 @@ export function sidsOf(source, entry, options, clock, userLabel) {
  * 归档一家：entries 是本轮的来源文件（{ path, data }）。只收进了日志的会话（渲染得出会话 ID 的文件）及其附属文件；
  * 已归档的文件即使后来不再进日志也继续同步。deadline 到了就停，剩下的下次整理接着做。
  */
-export function syncSource(source, { dir, base = null, entries, options, clock, userLabel, deadline = Infinity, now = Date.now() }) {
+export function syncSource(source, { dir, base = null, entries, options, clock, userLabel, deadline = Infinity, now = Date.now(), beat = () => {} }) {
   const manifest = loadManifest(dir);
   const before = existsSync(manifestPath(dir)) ? readFileSync(manifestPath(dir), 'utf8') : '';
   const files = manifest.files;
@@ -194,6 +215,7 @@ export function syncSource(source, { dir, base = null, entries, options, clock, 
   const signature = path => { try { const s = statSync(path, { bigint: true }); return `${s.mtimeNs}:${s.size}`; } catch { return null; } };
   for (const entry of entries) {
     if (Date.now() >= deadline) { stats.pending++; continue; }
+    beat();
     if (source.exportSessions) {
       // 存在数据库里的来源：每个会话导出成一份 JSONL（session／message／part 原样），闲置半小时以上才收。
       const key = keyOf(entry.path, base);
@@ -221,7 +243,7 @@ export function syncSource(source, { dir, base = null, entries, options, clock, 
       sids = sidsOf(source, entry, options, clock, userLabel);
       if (!sids.length && !known) continue; // 没进日志的会话（临时目录、子代理等）不收
     } else if (known.gone) delete known.gone;
-    if (!known || known.sig !== sig || known.src !== entry.path) {
+    if (!known || known.sig !== sig || known.src !== entry.path || broken(dir, known)) {
       count(syncItem(dir, manifest, { key, src: entry.path, sig, sids }, now));
       if (files[key] && sids.length) files[key].sids = sids;
     }
@@ -230,7 +252,7 @@ export function syncSource(source, { dir, base = null, entries, options, clock, 
       live.add(k);
       const s = signature(path);
       if (!s) continue;
-      if (files[k]?.sig === s) { if (files[k].gone) delete files[k].gone; continue; }
+      if (files[k]?.sig === s && !broken(dir, files[k])) { if (files[k].gone) delete files[k].gone; continue; }
       try { if (statSync(path).size > COMPANION_MAX) continue; } catch { continue; }
       count(syncItem(dir, manifest, { key: k, src: path, sig: s, of: key }, now));
     }
@@ -239,7 +261,8 @@ export function syncSource(source, { dir, base = null, entries, options, clock, 
   for (const [key, entry] of Object.entries(files)) if (!live.has(key) && !entry.gone && !existsSync(entry.src)) entry.gone = at;
   saveManifest(dir, manifest, before);
   const all = Object.values(files);
-  return { ...stats, files: all.length, gone: all.filter(e => e.gone).length,
+  const damaged = all.filter(e => broken(dir, e)).length; // 来源也没了、补不回来的
+  return { ...stats, ...(damaged ? { damaged } : {}), files: all.length, gone: all.filter(e => e.gone).length,
     bytes: all.reduce((s, e) => s + (e.bytes || 0) + (e.prev || []).reduce((t, p) => t + (p.bytes || 0), 0), 0), manifest };
 }
 
@@ -266,7 +289,8 @@ export function materialize(dir, manifest, key, scratch) {
   const place = (k, entry) => {
     const target = join(root, homeRel(entry.src));
     mkdirSync(dirname(target), { recursive: true });
-    const content = readArchived(dir, entry.name);
+    const content = readArchived(dir, entry.name, entry);
+    if (content.length < entry.size) throw new Error('归档文件不完整，保留既有日志');
     writeFileSync(target, compressed(entry.src) ? zstdCompressSync(content) : content);
     return target;
   };

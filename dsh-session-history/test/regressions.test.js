@@ -146,14 +146,14 @@ test('短 ID：微信会话取末尾 UUID；同 agent 撞了的显示完整 ID�
     assert.match(lib.recall.outline(db, { target: '乙事（ses_1c5b）', budget: 3000, width: 100 }, ctx), /第二场/);
     const mixed = lib.recall.search(db, { ...base, query: ['微信'], session: 'weixin-o' }, ctx);
     assert.match(mixed, /有多个会话匹配/);
-    assert.doesNotMatch(mixed, /内按时间列/);
+    assert.doesNotMatch(mixed, /按时间排/);
   });
 });
 
 test('仅题目命中：题目里有、正文里没有的词也能找到；限定发言人时不看题目', () => {
   withDb(db => {
     const ctx = { config };
-    assert.match(lib.recall.search(db, { ...base, query: ['索引迁移'] }, ctx), /Claude 0a0a0a0a 2轮 仅题目命中「检索索引迁移」\n {3}↳ .*outline 0a0a0a0a/);
+    assert.match(lib.recall.search(db, { ...base, query: ['索引迁移'] }, ctx), /Claude 0a0a0a0a 2轮 仅题目命中「检索索引迁移」/);
     const both = lib.recall.search(db, { ...base, query: ['索引', '照上次'] }, ctx);
     assert.match(both, /1 个会话含全部词/, '题目和正文合起来覆盖全部词');
     assert.match(lib.recall.search(db, { ...base, query: ['索引迁移'], role: 'user' }, ctx), /未查到记录/);

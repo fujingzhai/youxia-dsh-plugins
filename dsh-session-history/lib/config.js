@@ -1,7 +1,7 @@
 // 数据目录与设置。数据目录本身就是技能文件夹：SKILL.md、入口、日志、索引、设置都在里面，
 // 与插件包分开存放，所以卸载、更新、重装插件都不动它。
-import { readFileSync, existsSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 import { expand } from './files.js';
 import { atomicWrite } from './markdown.js';
 import { SOURCES, FORMATS, folderFor } from './agents.js';
@@ -12,8 +12,11 @@ export const DEFAULT_HOME = '~/.session-history';
 /** 显式参数 > 环境变量 SESSION_HISTORY_HOME > ~/.session-history。 */
 export function resolveHome(explicit, env = process.env) {
   const raw = explicit || env.SESSION_HISTORY_HOME || DEFAULT_HOME;
-  const path = expand(String(raw).trim());
-  return isAbsolute(path) ? path : resolve(path);
+  const given = expand(String(raw).trim()), path = isAbsolute(given) ? given : resolve(given);
+  // 经各 agent 技能目录里的软链调用时，认回数据目录本身，免得把软链路径写进 SKILL.md。
+  const real = p => { try { return realpathSync(p); } catch { return null; } };
+  const at = real(path), usual = expand(DEFAULT_HOME);
+  return at && at === real(usual) ? usual : at && basename(path) === SKILL_NAME ? at : path;
 }
 
 export function layout(home) {
@@ -26,6 +29,7 @@ export function layout(home) {
     skill: join(home, 'SKILL.md'),
     readme: join(home, 'README.md'),
     bin: join(home, 'bin'),
+    engine: join(home, '.engine'),
     launcher: join(home, 'bin', process.platform === 'win32' ? 'session-history.cmd' : 'session-history'),
     shell: join(home, 'bin', 'session-history'),
     cmd: join(home, 'bin', 'session-history.cmd'),

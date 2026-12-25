@@ -147,7 +147,7 @@ test('工具记录：命令、报错、思考进索引；对话里没有的词�
     assert.match(out, /⚙ \[t[0-9a-f]{11}\] 11-10 10:01 工具调用 Bash：.*vpnguard/);
     const both = lib.recall.search(db, { ...base, query: ['守护脚本', 'bootout'] }, ctx);
     assert.match(both, /守护脚本 \d+块＋工具\d+条 · bootout 0块＋工具\d+条/);
-    assert.match(both, /其中 1 个要算上工具记录/);
+    assert.match(both, /其中 1 个靠工具记录补齐/);
     assert.match(lib.recall.search(db, { ...base, query: ['Input/output error'], in: 'tools' }, ctx), /工具返回：.*Boot-out failed/);
     assert.match(lib.recall.search(db, { ...base, query: ['vpnguard'], in: 'talk' }, ctx), /未查到记录/);
     assert.match(lib.recall.search(db, { ...base, query: ['LaunchAgent'], in: 'tools' }, ctx), /思考：先看 LaunchAgent 状态/);

@@ -174,7 +174,7 @@ test('SKILL.md 按检测到的 agent 自适应', () => {
   lib.config.saveConfig(DATA, { agents: { pi: { enabled: false }, claude: { enabled: false } } });
   const slim = lib.skill.skillMarkdown(DATA);
   assert.ok(!slim.includes('Claude Code 记忆'), '没有 Claude 就不提记忆');
-  assert.match(slim, /--agent`（Codex｜DSH｜Claude｜Pi）/, '在用的在前，停用的旧日志仍可检索');
+  assert.match(slim, /--agent Codex`（Codex｜DSH｜Claude｜Pi）/, '在用的在前，停用的旧日志仍可检索');
   assert.match(slim, /以及已停用的 Claude、Pi/);
   lib.config.saveConfig(DATA, { agents: { pi: { enabled: true }, claude: { enabled: true } } });
   const launcher = readFileSync(join(DATA, 'bin', 'session-history'), 'utf8');
@@ -551,9 +551,9 @@ test('0.7.0 隐私会话标签：timeline 隐藏、search 折叠与记忆过滤�
     assert.match(hit, /6ec58176 \[private\]（隐私会话命中，内容已折叠/);
     assert.doesNotMatch(hit, /个人体检与隐私备忘|私人事务咨询|不对外公开的个人细节|priv-memo/, '默认 search 不泄露标题、片段或隐私记忆');
 
-    // broad 模式：limit=1 且命中 2 场时不进 broad；构造 >3*limit（这里用 4 场测试：3 条已有+宽范围）验证 topicWords 不泄隐私词
-    for (let i = 1; i <= 3; i++) {
-      put(join(home, `logs/Claude/2026-12-1${i}-claude-log.md`), `# pub0001${i} · 公开项${i}\n## 10:00  🧑 主人\n敏感词秘密令牌 公开词丙丁。\n`);
+    // broad 模式：命中超过 18 场；验证 topicWords 不泄隐私词
+    for (let i = 1; i <= 19; i++) {
+      put(join(home, `logs/Claude/2026-11-${String(i).padStart(2, '0')}-claude-log.md`), `# pub0001${i} · 公开项${i}\n## 10:00  🧑 主人\n敏感词秘密令牌 公开词丙丁。\n`);
     }
     updateIndex(home, cfg, db);
     const broadOut = search(db, { query: ['敏感词秘密令牌'], limit: 1, snippet: 220, budget: 3000 }, ctx);

@@ -2,7 +2,7 @@
 // 只重解析变过的会话文件（按 mtime＋大小），其余用缓存；每次仍按全部会话重新渲染并与既有日志逐日比对，
 // 内容有变化才原子替换——旧会话补写、迟到的历史消息都能发现。
 // 来源里已没有的会话：归档里有就从归档还原后照常整理（清洗规则更新了也能重新生成）；归档之前就没了的，旧日志段原样保留。
-import { mkdirSync, openSync, closeSync, writeSync, readFileSync, unlinkSync, existsSync, statSync, readdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, unlinkSync, existsSync, statSync, readdirSync, utimesSync, linkSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
@@ -14,34 +14,57 @@ import { signature } from './files.js';
 import { strip } from './py.js';
 import { updateIndex, connect } from './store.js';
 import { installSkill } from './skill.js';
+import { VERSION } from './engine.js';
 import { syncSource, loadManifest, manifestPath, keyOf, orphans, materialize, sidsOf, summary } from './archive.js';
 import { updateEvents } from './events.js';
-
-const LOCK_STALE_MS = 10 * 60 * 1000;
 
 function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
 }
 
-/** 互斥：上一轮没结束就跳过。锁里记 pid，进程不在或超过 10 分钟视为残留。 */
+const OLD_STALE_MS = 60 * 60 * 1000;
+
+/** 把内容连同文件一起建好，已有同名文件就失败；别人看到它时内容总是完整的。 */
+function publish(path, text) {
+  const temp = `${path}.${process.pid}`;
+  writeFileSync(temp, text);
+  try { linkSync(temp, path); return true; } catch (error) {
+    if (error.code === 'EEXIST') return false;
+    // 不支持硬链接的盘：退回直接新建。
+    try { writeFileSync(path, text, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; }
+  } finally { try { unlinkSync(temp); } catch { /* 已不在 */ } }
+}
+
+/**
+ * 互斥：上一轮没结束就返回 null。真正的锁是 SQLite 的写锁，进程一退出系统就放掉，不靠猜谁还活着。
+ * 旁边照旧放一份带 pid 的锁文件，与 0.7 及更早的版本互斥（两个宿主可能装着不同版本）：它们在跑就让，
+ * 它们见锁文件十分钟没动静会来抢，所以整理途中不时 beat() 一下。
+ */
 export function acquireLock(path) {
   mkdirSync(join(path, '..'), { recursive: true });
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const fd = openSync(path, 'wx');
-      writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
-      closeSync(fd);
-      return () => { try { if (readJson(path)?.pid === process.pid) unlinkSync(path); } catch { /* 已不在 */ } };
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      const held = readJson(path, {});
+  const db = new DatabaseSync(`${path}.sqlite3`, { timeout: 0 });
+  const free = () => { try { db.close(); } catch { /* 已关 */ } };
+  const ours = () => { const held = readJson(path, null); return held?.lock === 'sqlite' && held.pid === process.pid; };
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    const text = JSON.stringify({ pid: process.pid, at: Date.now(), lock: 'sqlite' });
+    for (let attempt = 0; !publish(path, text); attempt++) {
       let age = Infinity;
-      try { age = Date.now() - statSync(path).mtimeMs; } catch { /* 刚被释放 */ }
-      if (held?.pid && alive(held.pid) && age < LOCK_STALE_MS) return null;
-      try { unlinkSync(path); } catch { /* 别人先清了 */ }
+      try { age = Date.now() - statSync(path).mtimeMs; } catch { /* 刚被放掉 */ }
+      const held = readJson(path, {});
+      // 新版写的必是残留（SQLite 锁在自己手里）。旧版的：进程还在就让；没有 pid 的是它刚建好、还没写进去。
+      if (attempt > 3 || (held?.lock !== 'sqlite' && (held?.pid ? alive(held.pid) && age < OLD_STALE_MS : age < 10000))) { free(); return null; }
+      try { unlinkSync(path); } catch { /* 已不在 */ }
     }
-  }
-  return null;
+  } catch (error) { free(); if (/locked|busy/i.test(error.message)) return null; throw error; }
+  let last = Date.now();
+  const release = () => { try { if (ours()) unlinkSync(path); } catch { /* 已不在 */ } free(); };
+  release.beat = () => {
+    if (Date.now() - last < 30000) return;
+    last = Date.now();
+    try { if (ours()) utimesSync(path, new Date(), new Date()); } catch { /* 已不在 */ }
+  };
+  return release;
 }
 
 function openCache(path) {
@@ -57,7 +80,7 @@ function logPath(dirs, source, day) {
 }
 
 /** 清洗一家：返回统计；单个文件解析失败时沿用缓存，不阻断其他文件。deadline 到了，归档留到下次接着做。 */
-export function cleanSource(source, { home, config, cache, clock, log = () => {}, deadline = Infinity }) {
+export function cleanSource(source, { home, config, cache, clock, log = () => {}, deadline = Infinity, beat = () => {} }) {
   const dirs = layout(home);
   const options = { ...(config.agents[source.id] || {}), excludeCwds: config.excludeCwds };
   const paths = pathsOf(source, config);
@@ -97,7 +120,7 @@ export function cleanSource(source, { home, config, cache, clock, log = () => {}
   const archiveDir = join(dirs.archive, source.folder);
   let archive = null;
   if (config.archive) {
-    try { archive = syncSource(source, { dir: archiveDir, base: paths.base, entries, options, clock, userLabel: config.userLabel, deadline }); }
+    try { archive = syncSource(source, { dir: archiveDir, base: paths.base, entries, options, clock, userLabel: config.userLabel, deadline, beat }); }
     catch (error) { warnings.push(`归档出错：${error.message}`); }
   }
   const manifest = archive?.manifest || (existsSync(manifestPath(archiveDir)) ? loadManifest(archiveDir) : null);
@@ -218,8 +241,9 @@ export function refresh({ home, only = null, log = () => {}, engine = null, budg
         if (only && !only.includes(source.id)) continue;
         if (!enabled(source, config)) continue;
         const t = Date.now();
+        release.beat();
         try {
-          const { sids, ...stats } = cleanSource(source, { home, config, cache, clock, log, deadline });
+          const { sids, ...stats } = cleanSource(source, { home, config, cache, clock, log, deadline, beat: release.beat });
           agents[source.folder] = { ok: true, ...stats, ms: Date.now() - t };
           if (source.id === 'lobsterai') {
             const moved = unfileFromDsh(dirs, sids);
@@ -230,6 +254,7 @@ export function refresh({ home, only = null, log = () => {}, engine = null, budg
       }
     } finally { cache.close(); }
     const previous = readJson(dirs.status, {});
+    release.beat();
     let index;
     try { index = { ok: true, ...updateIndex(home, config) }; }
     // 写入失败会整体回滚，检索仍用上次的索引；计数也沿用上次的，面板不至于显示成空。
@@ -237,15 +262,16 @@ export function refresh({ home, only = null, log = () => {}, engine = null, budg
     // 工具记录：从归档增量抽取。出错不影响对话检索。
     // 工具记录与对话索引同库：索引都打不开时不再另报一处问题。
     let events = index.ok ? undefined : { ok: true, skipped: true };
+    release.beat();
     if (index.ok) try {
       const db = connect(home);
-      try { events = { ok: true, ...updateEvents(home, config, db, { deadline }) }; } finally { db.close(); }
+      try { events = { ok: true, ...updateEvents(home, config, db, { deadline, beat: release.beat }) }; } finally { db.close(); }
     } catch (error) { events = { ok: false, error: error.message }; }
     const archive = summary(dirs.archive);
     const git = config.gitSnapshots ? snapshot(home, clock) : null;
     let skill = null;
     try { skill = installSkill(home, { engine }); } catch (error) { skill = { ok: false, error: error.message }; }
-    const status = { run: clock.iso(), ms: Date.now() - started, agents, index, events, archive, ...(git ? { git } : {}), skill };
+    const status = { version: VERSION, run: clock.iso(), ms: Date.now() - started, agents, index, events, archive, ...(git ? { git } : {}), skill };
     if (only) status.agents = { ...(previous.agents || {}), ...agents };
     atomicWrite(dirs.status, JSON.stringify(status, null, 2) + '\n');
     return status;
@@ -259,7 +285,10 @@ export function refresh({ home, only = null, log = () => {}, engine = null, budg
 export function problems(status) {
   if (!status || status.skipped) return [];
   const out = [];
-  for (const [name, r] of Object.entries(status.agents || {})) if (r && r.ok === false) out.push({ scope: 'agent', agent: name, text: `${name} 整理出错：${r.error}` });
+  for (const [name, r] of Object.entries(status.agents || {})) {
+    if (r && r.ok === false) out.push({ scope: 'agent', agent: name, text: `${name} 整理出错：${r.error}` });
+    if (r?.archive?.damaged) out.push({ scope: 'archive', agent: name, text: `${name} 有 ${r.archive.damaged} 个归档文件不完整，来源也已不在，补不回来；已整理的日志照旧保留` });
+  }
   if (status.index && status.index.ok === false) out.push({ scope: 'index', text: `日志已保存，检索索引更新失败（检索仍用上次的索引）：${status.index.error}` });
   if (status.events && status.events.ok === false) out.push({ scope: 'events', text: `工具记录索引更新失败（对话检索不受影响）：${status.events.error}` });
   if (status.skill && status.skill.ok === false) out.push({ scope: 'skill', text: `技能文件写入失败：${status.skill.error}` });
@@ -267,12 +296,13 @@ export function problems(status) {
   return out;
 }
 
-/** 距上次整理超过 staleMinutes 才补整理；拿不到锁（别处正在整理）就直接用现有索引。 */
-export function refreshIfStale({ home, log, engine } = {}) {
+const FRESH_MINUTES = 2;
+/** 距上次整理超过 staleMinutes（fresh：查当天内容时两分钟）才补整理；拿不到锁（别处正在整理）就直接用现有索引。 */
+export function refreshIfStale({ home, log, engine, fresh = false } = {}) {
   const config = loadConfig(home);
   if (!config.staleMinutes) return null;
   const last = readJson(layout(home).status, {})?.run;
-  if (last && Date.now() - Date.parse(last) < config.staleMinutes * 60000) return null;
+  if (last && Date.now() - Date.parse(last) < (fresh ? Math.min(FRESH_MINUTES, config.staleMinutes) : config.staleMinutes) * 60000) return null;
   // 检索前顺手补的这一次不让人久等：归档与工具记录做不完的留给下次（日志照常整理完）。
   return refresh({ home, log, engine, budgetMs: 8000 });
 }

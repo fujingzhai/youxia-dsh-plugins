@@ -7,9 +7,9 @@ import { layout, resolveHome } from './config.js';
 import { loadManifest, readArchived, sessionFiles, versionsOf } from './archive.js';
 import { eventId, kindOf, KINDS } from './events.js';
 import { parseJson, isObject } from './py.js';
-import { norm, trad } from './normalize.js';
+import { norm, loosely } from './normalize.js';
 import { createClock } from './clock.js';
-import { sessionLabeler, clip, plain, speaker } from './text.js';
+import { sessionLabeler, clip, plain, speaker, visible, safeAt, SUMMARY } from './text.js';
 import { parseQuery, pickSession, excerpt, budgeted, occurrences, resolveSessions, isPrivate, PRIVATE_HINT, UsageError } from './recall.js';
 
 // events.js 也引用本文件：类别表在调用时再取，不在模块求值时用。
@@ -21,12 +21,13 @@ const AGY = { USER_INPUT: '用户', PLANNER_RESPONSE: '助手', CHECKPOINT: '压
 // 预算先给日志里没有的：工具调用、思考；工具返回量大多杂，排最后。
 const ORDER = { 工具调用: 0, 思考: 1, 助手: 2, 用户: 3, 报错: 4, 压缩摘要: 5 };
 
-function* leaves(x) {
+function* leaves(x, numbers) {
   if (typeof x === 'string') yield x;
-  else if (Array.isArray(x)) for (const v of x) yield* leaves(v);
-  else if (isObject(x)) for (const [k, v] of Object.entries(x)) if (!SKIP.has(k)) yield* leaves(v);
+  else if (numbers && typeof x === 'number') yield String(x);
+  else if (Array.isArray(x)) for (const v of x) yield* leaves(v, numbers);
+  else if (isObject(x)) for (const [k, v] of Object.entries(x)) if (!SKIP.has(k)) yield* leaves(v, numbers);
 }
-const joined = x => [...leaves(x)].join(' ');
+const joined = (x, numbers = false) => [...leaves(x, numbers)].join(' ');
 const pick = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k)));
 const omit = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 
@@ -51,8 +52,10 @@ export function* rawItems(kind, e) {
     return;
   }
   if (kind === 'antigravity') {
-    const calls = Array.isArray(e.tool_calls) ? e.tool_calls : [];
-    yield [AGY[e.type] || '工具返回', joined(pick(e, ['content', 'tool_calls'])), nameOf(calls[0]?.name)];
+    // 一条记录里正文、思考、工具调用并存。正文（或工具返回）固定占第 0 项：ID 由序号算出，旧 ID 不能变。
+    yield [AGY[e.type] || '工具返回', joined(e.content)];
+    yield ['思考', typeof e.thinking === 'string' ? e.thinking : ''];
+    for (const c of Array.isArray(e.tool_calls) ? e.tool_calls : []) if (isObject(c)) yield ['工具调用', joined(pick(c, ['name', 'args']), true), nameOf(c.name)];
     return;
   }
   if (kind === 'dsh') {
@@ -141,7 +144,7 @@ export function* rawItems(kind, e) {
     if (kind === 'thinking' || kind === 'redacted_thinking') yield ['思考', String(b.thinking ?? '')];
     else if (kind === 'tool_use' || kind === 'toolCall') yield ['工具调用', joined(omit(b, ['type', 'id'])), nameOf(b.name)];
     else if (kind === 'tool_result' || role === 'toolResult') yield ['工具返回', joined(b.content ?? b.text)];
-    else if (kind === 'text') yield [role === 'user' ? '用户' : '助手', String(b.text ?? '')];
+    else if (kind === 'text') yield [e.isCompactSummary || (role === 'user' && String(b.text).startsWith(SUMMARY)) ? '压缩摘要' : role === 'user' ? '用户' : '助手', String(b.text ?? '')];
   }
 }
 
@@ -173,8 +176,8 @@ function rawSources(about, config, home) {
       const entry = manifest.files[f.key];
       const own = f.companion ? Object.values(manifest.files).find(e => versionsOf(e).includes(f.name)) : entry;
       const text = !f.name.replace(/\.~\d+T\d+Z\.zst$|\.zst$/, '').endsWith('.jsonl') && !entry.virtual && f.companion;
-      return { label: `archive/${about.agent}/${f.name}`, name: f.name, archived: true,
-        read: () => readArchived(dir, f.name).toString('utf8'), kind: text ? 'text' : kindOf(source, entry.virtual ? entry : own || entry) };
+      return { label: `archive/${about.agent}/${f.name}`, name: f.name, archived: true, main: !f.companion && f.name === entry.name,
+        read: () => readArchived(dir, f.name, own).toString('utf8'), kind: text ? 'text' : kindOf(source, entry.virtual ? entry : own || entry) };
     });
   }
   if (!source) return [];
@@ -188,7 +191,7 @@ export function raw(db, args, ctx) {
   const { config } = ctx;
   const clock = createClock(config);
   const [about, message] = pickSession(db, args.target, args.agent, { privateSessions: config.privateSessions, includePrivate: !!args.includePrivate });
-  if (!about) return message;
+  if (!about) return budgeted(message.split('\n'), args.budget, '个');
   const privNote = isPrivate(about.agent, about.session, config.privateSessions) ? `｜${PRIVATE_HINT}` : '';
   const tag = `${about.agent} ${sessionLabeler(db)(about.agent, about.session)}「${about.title}」${privNote}`;
   const files = rawSources(about, config, ctx.home || layoutHome());
@@ -196,15 +199,17 @@ export function raw(db, args, ctx) {
   const groups = parseQuery(args.query);
   if (!groups.length) throw new UsageError('请提供至少一个关键词。');
   const count = groups.length;
-  // 先在原始行上粗筛（大小写不计，中文兼查繁体写法），命中的行才解析、归一化后逐项核对。
-  const probes = [...new Set(groups.flatMap(([, alts]) => alts.flatMap(a => [a, trad(a).toLowerCase()])))];
+  // 先在原始行上粗筛（大小写不计，每个字容许繁体），命中的行才解析、归一化后逐项核对。
+  // 粗筛只能多放、不能漏放：含 \u 转义或全角字符的行，原样比对看不出来，直接放行去解析。
+  const words = [...new Set(groups.flatMap(([, alts]) => alts))];
+  const wideChars = words.some(w => /[!-/:-@[-`{-~]/.test(w)) ? '[！-～]' : '[０-９ａ-ｚ]';
+  const probe = new RegExp([...words.map(loosely), '\\\\u[0-9a-f]{4}', wideChars].join('|'), 'u');
   const hits = [];
   for (const file of files) {
     let lines;
     try { lines = file.read().split('\n'); } catch { continue; }
     lines.forEach((line, i) => {
-      const low = line.toLowerCase();
-      const quick = probes.some(p => low.includes(p));
+      const quick = probe.test(line.toLowerCase());
       if (file.kind === 'text') {
         if (!quick) return;
         const normalized = norm(line);
@@ -227,7 +232,8 @@ export function raw(db, args, ctx) {
       }
     });
   }
-  const where = files.length === 1 ? files[0].label : `${files[0].label} 等 ${files.length} 个文件`;
+  const main = files.find(f => f.main) || files[0]; // 旧版排在前面，主文件不一定是第一个
+  const where = files.length === 1 ? main.label : `${main.label} 等 ${files.length} 个文件`;
   if (!hits.length) return `${where}\n${tag}原始记录｜未查到。`;
   const best = Math.max(...hits.map(h => h[0]));
   const shown = hits.filter(h => h[0] === best).sort((a, b) => (ORDER[a[4]] ?? 9) - (ORDER[b[4]] ?? 9));
@@ -242,9 +248,26 @@ export function raw(db, args, ctx) {
     const snippet = excerpt({ body: text, normalized }, groups, args.width);
     if (seen.has(snippet)) continue;
     seen.add(snippet);
-    out.push(`${id ? `[${id}] ` : ''}${files.length === 1 ? '' : file.name + ' '}L${n} ${stamp} ${say(label)}：${snippet}`);
+    out.push(`${id ? `[${id}] ` : ''}${file === main ? '' : shortName(file.name, main.name) + ' '}L${n} ${stamp} ${say(label)}：${snippet}`);
   }
   return budgeted(out, args.budget, '处');
+}
+
+/** 附属文件、旧版文件在一场会话里的短名：主文件首行已写明，行里不重复，长长的编码路径也不抄。 */
+function shortName(name, main) {
+  const old = /\.~(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)\d\dZ\.zst$/.exec(name);
+  const plainName = text => { try { return decodeURIComponent(text); } catch { return text; } }; // 有的不是编码过的名字
+  let path = plainName(name.replace(/\.~\d+T\d+Z\.zst$|\.zst$/, ''));
+  const stem = plainName(main).replace(/(\.jsonl)?(\.zstd?)*$/, '');
+  path = path.startsWith(stem + '/') ? path.slice(stem.length + 1) : path.split('/').slice(-2).join('/');
+  return old ? `旧版（${old[2]}-${old[3]} 换下）` : path;
+}
+
+/** 超长时留头尾（七三开），中间注明略去多少。 */
+function headTail(text, room) {
+  if (text.length <= room) return text;
+  const note = `…（略 ${text.length - room} 字，用 raw 按词定位）…`, space = Math.max(40, room - note.length), tail = Math.floor(space * 0.3);
+  return text.slice(0, safeAt(text, space - tail)) + note + text.slice(safeAt(text, text.length - tail));
 }
 
 /** get t…：从归档读一条工具记录的全文，附前后几步与所属的那轮对话。 */
@@ -265,10 +288,10 @@ export function getEvent(db, args, ctx) {
   const kind = entry ? kindOf(byFolder(ev.agent, config), owner?.virtual ? owner : entry) : 'claude';
   const about = resolveSessions(db, ev.session, ev.agent)[0];
   const privNote = isPrivate(ev.agent, ev.session, config.privateSessions) ? `｜${PRIVATE_HINT}` : '';
-  const head = `archive/${ev.agent}/${ev.file} L${ev.line}｜${ev.agent} ${sessionLabeler(db)(ev.agent, ev.session)}「${about?.title || ''}」${privNote}`;
-  const lines = readArchived(dir, ev.file).toString('utf8').split('\n');
-  const span_ = Math.min(Math.max(args.context ?? 1, 0), 5) * 2;
-  // 前后各 span_ 条工具记录（同类别全收），以及目标本身的全文。
+  const head = args.budget < 500 ? `${ev.agent} ${sessionLabeler(db)(ev.agent, ev.session)}${privNote}` // 分到的预算很小时只留会话
+    : `archive/${ev.agent}/${ev.file} L${ev.line}｜${ev.agent} ${sessionLabeler(db)(ev.agent, ev.session)}「${about?.title || ''}」${privNote}`;
+  const lines = readArchived(dir, ev.file, entry).toString('utf8').split('\n');
+  // 目标附近的记录（同类别全收）。
   const items = [];
   let target = null;
   for (let i = Math.max(0, ev.line - 1 - 60); i < Math.min(lines.length, ev.line + 60); i++) {
@@ -278,6 +301,7 @@ export function getEvent(db, args, ctx) {
     for (const [label, value, tool] of rawItems(kind, e)) {
       const index = k++;
       if (!indexed(label) && !['用户', '助手'].includes(label)) continue;
+      if (!String(value).trim()) continue;
       const id = indexed(label) ? eventId(ev.agent, ev.file, i + 1, index) : null;
       const item = { id, line: i + 1, ms: rawMs(e), label, tool, text: String(value).replaceAll('\\n', '\n').trim() };
       if (id === ev.id) target = items.length;
@@ -287,24 +311,31 @@ export function getEvent(db, args, ctx) {
   if (target === null) return `${head}\n（归档里找不到这一条：归档可能已改写，请重新检索。）`;
   const say = label => label === '用户' ? config.userLabel : label;
   const when = item => item.ms ? clock.stamp(item.ms) : '';
-  const main = items[target];
-  const room = Math.max(200, args.budget - head.length - 400);
-  const body = main.text.length > room ? main.text.slice(0, room) + `…（共 ${main.text.length} 字，余下用 raw 按词定位）` : main.text;
-  const near = item => `  ${item.id ? `[${item.id}] ` : ''}L${item.line} ${when(item)} ${say(item.label)}${item.tool ? ' ' + item.tool : ''}：${clip(item.text, 160)}`;
-  const before = items.slice(Math.max(0, target - span_), target), after = items.slice(target + 1, target + 1 + span_);
-  const out = [head, ...(before.length ? ['前：', ...before.map(near)] : []),
-    `▶ [${ev.id}] L${main.line} ${when(main)} ${main.label}${main.tool ? ' ' + main.tool : ''}`, body,
-    ...(after.length ? ['后：', ...after.map(near)] : [])];
   // 所属对话：这一步之前最近的一条日志发言。
-  if (ev.ms) {
-    // 日志按日界归日，凌晨的发言记在前一天：比先后要把日界前的时刻算成 24 点以后。
-    const order = (day, hm) => `${day} ${String(Number(hm.slice(0, 2)) + (Number(hm.slice(0, 2)) < config.dayStartHour ? 24 : 0)).padStart(2, '0')}${hm.slice(2)}`;
-    const at = order(clock.day(ev.ms), clock.hm(ev.ms));
+  function ownerLine() {
+    if (!ev.ms) return '';
+    const at = clock.order(clock.day(ev.ms), clock.hm(ev.ms)); // 日志按日界归日，凌晨的发言记在前一天
     let chunk = null;
     for (const c of db.prepare('SELECT * FROM chunks WHERE agent=? AND session=? AND part=0 ORDER BY day, turn').all(ev.agent, ev.session)) {
-      if (order(c.day, c.clock) <= at) chunk = c; else break;
+      if (clock.order(c.day, c.clock) <= at) chunk = c; else break;
     }
-    if (chunk) out.push(`所属对话：[${chunk.id.slice(0, 10)}] ${chunk.day.slice(5)} ${chunk.clock} ${speaker(chunk.role)}：${clip(plain(chunk.body), 120)}`);
+    return chunk ? `所属对话：[${chunk.id.slice(0, 10)}] ${clock.at(chunk.day, chunk.clock)} ${speaker(chunk.role)}：${clip(plain(chunk.body), 120)}` : '';
   }
-  return out.join('\n');
+  const main = items[target];
+  const title = `▶ [${ev.id}] L${main.line} ${when(main)} ${main.label}${main.tool ? ' ' + main.tool : ''}`;
+  const near = item => `  ${item.id ? `[${item.id}] ` : ''}L${item.line} ${when(item)} ${say(item.label)}${item.tool ? ' ' + item.tool : ''}：${clip(item.text, 160)}`;
+  const span_ = Math.min(Math.max(args.context ?? 1, 0), 5) * 2;
+  const before = items.slice(Math.max(0, target - span_), target).map(near), after = items.slice(target + 1, target + 1 + span_).map(near);
+  const owner_ = span_ ? ownerLine() : '';
+  // 目标全文优先，最多让出两成给前后文；超长的留头尾，报错常在末尾。
+  const extras = [...before, ...after, owner_].reduce((n, l) => n + l.length + 1, 0);
+  const room = Math.max(80, args.budget - head.length - title.length - 3 - Math.min(extras, Math.floor(args.budget / 5)));
+  const body = headTail(visible(main.text), room);
+  let left = args.budget - head.length - title.length - body.length - 3;
+  const fit = line => { if (!line || line.length + 5 > left) return false; left -= line.length + 5; return true; };
+  // 离目标近的先放。
+  const keep = new Set([...before].reverse().flatMap((l, i) => [l, after[i]]).concat(after.slice(before.length)).filter(fit));
+  const pre = before.filter(l => keep.has(l)), post = after.filter(l => keep.has(l));
+  return [head, ...(pre.length ? ['前：', ...pre] : []), title, body, ...(post.length ? ['后：', ...post] : []), ...(fit(owner_) ? [owner_] : [])].join('\n');
+
 }
