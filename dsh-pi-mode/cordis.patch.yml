@@ -98,6 +98,12 @@
                 name: 'dsh-pi-mode/model.js'
               - id: shell-rules
                 name: 'dsh-pi-mode/shell.js'
+              # 0.4.1 起由预设声明电脑操作。旧宿主在 Agent 层提供，避免重复注册。
+              - id: tool-cua
+                name: '@deepseek-ai/dsh-tool-cua'
+                disabled: !!js "(() => { try { process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-tool-cua/package.json'); return false } catch { return true } })()"
+                config:
+                  exposedTool: cua_run_code
               - id: tool-jobs
                 name: '@deepseek-ai/dsh-tool-jobs'
               - id: tool-schedule

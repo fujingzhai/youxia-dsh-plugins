@@ -1,6 +1,6 @@
 {
   "name": "dsh-pi-mode",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "author": "youxia",
   "repository": {
     "type": "git",
@@ -75,6 +75,7 @@
     "LICENSE"
   ],
   "peerDependencies": {
+    "@deepseek-ai/dsh-tool-cua": ">=0.4.1-alpha.1",
     "@deepseek-ai/dsh-llm": ">=0.2.2-rc.1",
     "@deepseek-ai/dsh-tool-web": ">=0.2.2-rc.1",
     "@deepseek-ai/dsh-tool-fs": ">=0.2.2-rc.1",
@@ -86,6 +87,7 @@
     "@deepseek-ai/dsh-session-store": ">=0.2.3-alpha.4"
   },
   "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tool-cua": { "optional": true },
     "@deepseek-ai/dsh-tool-office": { "optional": true },
     "@deepseek-ai/dsh-tool-document": { "optional": true },
     "@deepseek-ai/dsh-session-store": { "optional": true }

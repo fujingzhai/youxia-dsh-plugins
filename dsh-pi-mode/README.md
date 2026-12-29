@@ -28,7 +28,7 @@ macOS 官方桌面版若找不到 `dsh`，可用 `"/Applications/DeepSeek Harnes
 <summary>固定 Git 版本</summary>
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@2.0.2&path:/dsh-pi-mode
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@2.0.3&path:/dsh-pi-mode
 ```
 
 这是合集内的插件子目录。安装整个合集根目录无法加载本插件。详见[合集说明](https://github.com/fujingzhai/youxia-dsh-plugins#安装推荐-npm保留原生更新入口)。
@@ -94,7 +94,9 @@ Pi 模式与 Pi-IM 只常驻核心工具（文件读写、终端、技能、联�
 
 ### 电脑操作
 
-DSH 0.3.0-rc.3 起默认开启「自动电脑操作」（更早的版本需在插件页开启）。开启后，Pi 默认只在目录里列出 `cua_run_code`。模型加载它时，平台对应的调用说明、截图坐标和输入限制等官方指引随之加入（macOS 上约 1.7 万字符）；不加载就不占提示词。
+DSH 0.4.1 起，电脑操作需由预设显式声明。DSH-Pi 2.0.3 起为 Pi 和 Pi-IM 接入宿主的可选组件 `@deepseek-ai/dsh-tool-cua`。宿主关闭电脑操作时两种模式都不提供该工具。旧宿主沿用原有入口。
+
+DSH 0.3.0-rc.3 起默认开启「自动电脑操作」（更早的版本需在插件页开启）。开启后，Pi 默认只在目录里列出 `cua_run_code`。模型加载后，Pi 将宿主的操作指引带入下一步。启用分步披露的宿主会要求先读取 `computer-use` 技能，其他宿主直接提供完整指引。
 
 `cua_run_code` 在独立的 TypeScript 环境中提供 `cua` 和 `inspect`，部分宿主也提供原生 `cua`。两者都只能直接调用，不进 Code Mode 脚本。
 

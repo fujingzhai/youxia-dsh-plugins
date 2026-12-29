@@ -152,7 +152,9 @@ export function inventory(ctx, settings) {
     const platform = process.platform === 'win32' ? 'cua-windows' : 'cua-macos'
     const entry = ctx.get('configEditor')?.entries?.().find(row => row.options.id === platform)
     const selected = entry?.options.config?.agentPreset ?? 'ptc'
-    for (const mode of ['pi', 'pi-im']) add({ name: selected === false || selected === mode ? 'cua' : 'cua_run_code' })
+    // With preset-scoped CUA the provider only honors false. Both Pi modes request the program tool.
+    if (ctx.get('cuaTools')) add({ name: selected === false ? 'cua' : 'cua_run_code' })
+    else for (const mode of ['pi', 'pi-im']) add({ name: selected === false || selected === mode ? 'cua' : 'cua_run_code' })
   }
   return [...rows.values()].sort((a, b) =>
     (priority.get(a.name) ?? order.length) - (priority.get(b.name) ?? order.length) || a.name.localeCompare(b.name))

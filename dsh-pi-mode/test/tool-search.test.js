@@ -378,3 +378,21 @@ test('来源插件开关双向同步：改写原插件读取的同一个键，�
     [{}, 'g', false, {}],
   ]) assert.deepEqual(setTool(config, name, on), expected, name)
 })
+
+test('按预设挂载时忽略旧的 agentPreset 名称，保留明确要求原生工具的 false', () => {
+  let agentPreset = 'pi'
+  const services = {
+    tools: { getAll: () => [] },
+    computerUse: { providerName: 'dsh-cua' },
+    configEditor: { entries: () => ['cua-macos', 'cua-windows'].map(id => ({ options: { id, config: { agentPreset } } })) },
+  }
+  const names = () => inventory({ get: key => services[key] }, { deny: [], imDeny: [], toolPolicy: {} })
+    .map(r => r.name).filter(n => n.startsWith('cua')).sort()
+  assert.deepEqual(names(), ['cua', 'cua_run_code'])
+  services.cuaTools = { mount() {} }
+  assert.deepEqual(names(), ['cua_run_code'])
+  agentPreset = false
+  assert.deepEqual(names(), ['cua'])
+  services.computerUse.providerName = undefined
+  assert.deepEqual(names(), [])
+})

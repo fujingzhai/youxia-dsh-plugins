@@ -218,6 +218,29 @@ test('Pi-IM 原样引用 Pi 模式的 pi-core（含 codemode），只另带自�
   assert.equal((body.match(/\{\{channel_rules\}\}/g) ?? []).length, 1, '提示词里只引用一次')
 })
 
+test('Pi 与 Pi-IM 只在宿主提供预设级电脑操作时共用 tool-cua', () => {
+  const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+  const core = patch.split(/^ {10}- id: usage$/m)[0]
+  const pkg = '@deepseek-ai/dsh-tool-cua'
+  const entry = core.match(/- id: tool-cua\r?\n\s+name: '@deepseek-ai\/dsh-tool-cua'\r?\n\s+disabled: !!js "(.*)"\r?\n\s+config:\r?\n\s+exposedTool: cua_run_code/)
+  assert(entry)
+  assert.equal(patch.split('- id: tool-cua').length, 2)
+  const disabled = Function('process', 'baseUrl', 'return ' + entry[1])
+  const seen = []
+  for (const installed of [true, false]) {
+    const resolve = id => {
+      seen.push(id)
+      if (!installed) throw new Error('not installed')
+      return id
+    }
+    assert.equal(disabled({ getBuiltinModule: () => ({ createRequire: () => ({ resolve }) }) }, import.meta.url), !installed)
+  }
+  assert.deepEqual(seen, [pkg + '/package.json', pkg + '/package.json'])
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
+  assert.equal(manifest.peerDependenciesMeta[pkg].optional, true)
+  assert.equal(manifest.peerDependencies[pkg], '>=0.4.1-alpha.1')
+})
+
 test('官方插件管理工具只在共用核心注册一次，两个预设共用且不重复授权说明', () => {
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   const [base, im] = patch.split(/- id: preset-pi-im\r?\n/)
