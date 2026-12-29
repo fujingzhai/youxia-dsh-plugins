@@ -448,17 +448,17 @@
         ]
       },
       "dist-tags": {
-        "latest": "0.6.11"
+        "latest": "0.6.12"
       },
       "versions": [
         {
-          "version": "0.6.11",
-          "publishTimestamp": 1798102783,
+          "version": "0.6.12",
+          "publishTimestamp": 1798557460,
           "source": {
             "type": "npm"
           },
           "engines": {
-            "dsh": ">=0.2.3-alpha.3 <0.4.1-0"
+            "dsh": ">=0.2.3-alpha.3 <0.4.2-0"
           }
         }
       ]
