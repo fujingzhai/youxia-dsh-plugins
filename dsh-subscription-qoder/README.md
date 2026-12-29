@@ -6,7 +6,7 @@
 
 ## 安装和使用
 
-适用 DSH **0.2.3-alpha.3 至 0.4.0 系列**（`>=0.2.3-alpha.3 <0.4.1-0`）。需要与所选地区匹配的 Qoder 订阅；macOS 桌面版为本次实测环境，Linux / Windows 未做端到端验证。
+适用 DSH **0.2.3-alpha.3 至 0.4.1 系列**（`>=0.2.3-alpha.3 <0.4.2-0`）。需要与所选地区匹配的 Qoder 订阅；在 macOS 的 DSH 0.4.0-rc.2 和 0.4.1-alpha.1 隔离 Web 环境验证加载和设置页面。Linux / Windows 未做端到端验证。
 
 打开 **插件 → 添加插件**，从 npm 安装：
 
@@ -31,7 +31,7 @@ Web 版将 `desktop` 改为 `web`。安装后在 **设置 → Qoder** 选择地�
 ### 固定 Git 版本（备选）
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.11&path:/dsh-subscription-qoder
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.12&path:/dsh-subscription-qoder
 ```
 
 Git 来源可能需要构建及 DSH 批准构建脚本，日常请用 npm 预构建包。
