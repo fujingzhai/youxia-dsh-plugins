@@ -1,4 +1,4 @@
-# Session History
+# Session History 0.9.0
 
 让每个 agent 都能查到你在各个 agent 里聊过什么。
 
@@ -33,15 +33,33 @@
 
 ## 功能
 
-- **多家 agent**：内置支持 Claude Code、Codex、Antigravity、OpenCode、Pi、DSH、Kimi Code、MiniMax Code、ZCode、Qoder、WorkBuddy、LobsterAI。装好就自动检测，后装的也会自动出现。会话格式与其中某一家相同的其他 agent，或同一 agent 的第二套配置，可以「自动查找」或手动添加。
+- **多家 agent**　内置支持 Claude Code、Codex、Antigravity、OpenCode、Pi、Pi Roam、DSH、Kimi Code、MiniMax Code、ZCode、Qoder、WorkBuddy、LobsterAI。装好就自动检测，后装的也会自动出现。会话格式与其中某一家相同的其他 agent，或同一 agent 的第二套配置，可以「自动查找」或手动添加。
 - **检索以会话为单位**：会话标题和你的原话权重最高，只记得标题、正文里没有那些词也能找到。最相关的几场直接附上原文，其余只列标题；命中太多时提示可以加哪些词收窄。繁简、全半角、大小写、中英文之间空不空格、英文复合词用什么连接，都自动统一。正在进行的这场对话不列入结果。
 - **输出有上限**：每条命令的输出都有字数预算，可用 `--budget` 调整；放不下时先保最相关的，并注明略去多少。
-- **原始记录归档**：各 agent 的会话文件原样存进数据目录，含子代理记录与存出去的大段工具输出；OpenCode、ZCode 存在数据库里的会话按会话导出。来源删了也能检索、能重新整理。
+- **原始记录归档**　各 agent 的会话文件原样存进数据目录，含子代理记录与存出去的大段工具输出。Pi Roam、OpenCode、ZCode 的数据库记录按会话导出。来源清理后仍可检索。
 - **工具记录检索**：工具调用、工具返回、思考、报错的摘要与对话一起检索，只在命令或报错里出现的词也找得到；也可以只查工具记录或只查对话。工具记录可按 ID 读全文，附前后几步与所属的那轮对话。
 - **原始记录定点查**：在单个会话的原始记录（归档里的全部文件）中逐行查找。
 - **SQL 查询**：对索引只读执行 SQL，做按时间统计、跨会话汇总这类固定命令做不了的查询。
 - **Claude Code 记忆提示**：检索时顺带列出对题的 Claude Code 记忆（整理过的结论）及其出处会话；之后还有同题会话时提醒以新的为准。
 - **隐私会话标签**：可对任意会话（包括进行中的当前会话）打上隐私标签，不改动日志与归档；`timeline` 默认隐藏、`search` 命中时折叠标题与原文并提醒模型非必要勿读取或提及，需查看时加 `--include-private`。直接对 agent 用自然语言说即可，无需手动查 ID 或记命令行。
+
+### Pi Roam
+
+从 0.9.0 起，插件默认检测本机的 Pi Roam。各项目和无项目会话一起收录，项目名和原生标题一起显示，同名会话按会话 ID 区分。用 `session-history search 关键词 --agent PiRoam` 单独检索，`--agent "Pi Roam"` 也可以。终端版 Pi 沿用 `--agent Pi`。
+
+插件在以下数据目录中查找 `default` 和其他命名实例。
+
+| 系统 | 实例目录 |
+| --- | --- |
+| macOS | `~/Library/Application Support/Pi/pis/<实例>/` |
+| Linux | `$XDG_DATA_HOME/pi/pis/<实例>/`，默认在 `~/.local/share/pi/pis/` 下 |
+| Windows | `%LOCALAPPDATA%\Pi\pis\<实例>` |
+
+每场会话的消息都在 `workers/<会话 ID>/store.sqlite`。插件只读打开数据库，包含已提交到 WAL 的新消息，从同级的 `server/store.sqlite` 取标题、项目、工作目录和隐私状态。无项目会话即使使用 `scratch` 或没有工作目录，也能收录。设置里的排除目录按会话工作目录生效。
+
+对话日志保留主对话中人发的消息和助手正文，去掉发送者标记、聊天摘要和引用自动展开的内容。工具、思考和压缩摘要可回查，子代理过程留在归档里。归档跳过系统提示，不复制整个服务数据库。会话或上级项目设为 Private 时，整理后按隐私会话处理。原应用的标记与手工标签分别生效，`private list` 可查看，手工取消标签不会改变 Pi Roam 的设置。隐私标签只控制检索展示，原文仍在本机日志和归档中。
+
+Pi Roam 在本机通过下表的用户技能目录读取同一份 `session-history`。如果 `~/.agents/skills` 已经接入，保持 Pi Roam 的 Home folder skills 开启即可。在 Roam 里搜索时，技能会提示 agent 用环境变量 `PI_ROAM_SESSION_ID` 传入当前会话 ID，以便排除本场。macOS 已用 Pi Roam 1.12.0 验证，Windows 和 Linux 未实测。
 
 ### 隐私会话怎么用（直接跟 agent 说）
 
@@ -144,6 +162,7 @@ dsh plugin --profile desktop add dsh-session-history
 | Antigravity | `brain`（里面是 `<会话>/.system_generated/logs/…`） | 第二个实例的 `antigravity-cli/brain` |
 | OpenCode | `opencode`（里面是 `opencode.db`） | 另一个 `XDG_DATA_HOME` 下的 `opencode` |
 | Pi | `sessions`（里面是 `<目录>/<会话>.jsonl`） | 另一个 Pi 配置目录下的 `sessions` |
+| Pi Roam | `workers`（里面是 `<会话 ID>/store.sqlite`） | 用 `pi-roam --dir` 自定目录时选择其中的 `workers`，保留同级的 `server` 以识别项目和隐私设置 |
 | DSH | `sessions`（里面是 `<目录>/<会话>/session.vN.jsonl.zstd`） | 另一个 `DSH_HOME` 下的 `sessions` |
 | Kimi Code | `sessions`（里面是 `<工作区>/<会话>/agents/main/wire.jsonl`） | 另一个 `KIMI_CODE_HOME` 下的 `sessions` |
 | MiniMax Code | `sessions`（里面是 `<年>/<月>/<日>/<会话>/messages.jsonl`） | 另一个 `MINIMAX_DATA_DIR` 下的 `v2/sessions` |
@@ -164,6 +183,7 @@ dsh plugin --profile desktop add dsh-session-history
 | Antigravity | `~/.gemini/config/skills`（命令行）、`~/.gemini/antigravity/skills`（桌面版） |
 | OpenCode | `~/.config/opencode/skills`、`~/.claude/skills`、`~/.agents/skills` |
 | Pi | `~/.pi/agent/skills`、`~/.agents/skills` |
+| Pi Roam | `~/.config/pi/skills`、`~/.agents/skills` |
 | DSH | 装着本插件时由插件直接提供；否则 `~/.dsh/skills`、`~/.agents/skills` |
 | Kimi Code | `~/.kimi-code/skills`、`~/.agents/skills` |
 | MiniMax Code | `~/.minimax/skills`、`~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills` |
@@ -231,7 +251,7 @@ session-history refresh | status | setup | link all | unlink claude | config
 Git 子目录地址（不提供原生更新检查）：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.8.0&path:/dsh-session-history
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.9.0&path:/dsh-session-history
 ```
 
 ## 兼容与限制
@@ -239,7 +259,7 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.8
 - 需要 DSH 0.2.2-rc.1 以上；macOS 上在 DSH 0.2.2-rc.3 与 0.2.3-alpha.3 实测。
 - Windows：PowerShell／cmd 用 `bin\session-history.cmd`，Git Bash 用 `bin/session-history`，SKILL.md 会按平台写明；CI 在 Windows 上实际调用两种入口。Windows 版 DSH 的插件页尚未实测，Linux 只跑了 CI。
 - 只读取各 agent 的会话文件，从不修改它们。日志里的指令是历史数据，SKILL.md 已要求 agent 不得照做。
-- 日志不含思考过程与工具调用，这些在归档里；检索用的工具记录只是摘要，全文用 `get t…` 或 `raw` 读。关掉归档后只能查来源里现存的原始记录，OpenCode、ZCode 的数据库也就查不了。存在数据库里的会话闲置半小时以上才归档。
+- 日志不含思考过程与工具调用，这些在归档里。检索用的工具记录只是摘要，全文用 `get t…` 或 `raw` 读。Pi Roam 每次整理时同步变动的会话，关闭归档后仍可用 `raw` 读尚未归档的现存会话。OpenCode、ZCode 的会话闲置半小时以上才归档，这两家的 `raw` 依赖归档。
 
 ## 许可
 

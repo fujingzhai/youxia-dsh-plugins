@@ -234,7 +234,7 @@ export function syncSource(source, { dir, base = null, entries, options, clock, 
       continue;
     }
     const key = keyOf(entry.path, base);
-    const sig = (source.signature || signature)(entry.path);
+    const sig = source.readRaw && 'sig' in entry ? entry.sig : (source.signature || signature)(entry.path);
     if (!sig) continue;
     live.add(key);
     const known = files[key];
@@ -244,7 +244,11 @@ export function syncSource(source, { dir, base = null, entries, options, clock, 
       if (!sids.length && !known) continue; // 没进日志的会话（临时目录、子代理等）不收
     } else if (known.gone) delete known.gone;
     if (!known || known.sig !== sig || known.src !== entry.path || broken(dir, known)) {
-      count(syncItem(dir, manifest, { key, src: entry.path, sig, sids }, now));
+      // 一场会话一个数据库时按来源导出可回放的文本，不直接复制可能还没合并 WAL 的数据库。
+      const read = source.readRaw ? () => Buffer.from(source.readRaw(entry.path, entry.info)) : undefined;
+      const action = syncItem(dir, manifest, { key, src: entry.path, sig, sids, read }, now);
+      count(action);
+      if (action && entry.info && files[key]) files[key].info = entry.info;
       if (files[key] && sids.length) files[key].sids = sids;
     }
     for (const path of source.companions?.(entry.path) || []) {

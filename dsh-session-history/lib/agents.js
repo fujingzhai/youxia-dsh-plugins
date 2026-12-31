@@ -5,6 +5,7 @@ import codex from './sources/codex.js';
 import antigravity from './sources/antigravity.js';
 import opencode from './sources/opencode.js';
 import pi from './sources/pi.js';
+import piroam from './sources/piroam.js';
 import dsh from './sources/dsh.js';
 import kimi from './sources/kimi.js';
 import minimax from './sources/minimax.js';
@@ -14,7 +15,7 @@ import workbuddy from './sources/workbuddy.js';
 import lobsterai from './sources/lobsterai.js';
 import { isDir, expand } from './files.js';
 
-export const SOURCES = [claude, codex, antigravity, opencode, pi, dsh, kimi, minimax, zcode, qoder, workbuddy, lobsterai];
+export const SOURCES = [claude, codex, antigravity, opencode, pi, piroam, dsh, kimi, minimax, zcode, qoder, workbuddy, lobsterai];
 
 /**
  * 自定义 agent 可选的会话格式：与哪一家相同，会话目录选哪一层。
@@ -31,6 +32,8 @@ export const FORMATS = {
     example: '另一个 XDG_DATA_HOME 下的 opencode 目录' },
   pi: { source: pi, label: 'Pi 格式', dir: 'sessions', layout: '<目录>/<会话>.jsonl',
     example: '另一个 Pi 配置目录下的 sessions' },
+  piroam: { source: piroam, label: 'Pi Roam 格式', dir: 'workers', layout: '<会话>/store.sqlite',
+    example: '通过 pi-roam --dir 指定的目录下的 workers，同级 server 提供标题和项目归属' },
   dsh: { source: dsh, label: 'DSH 格式', dir: 'sessions', layout: '<目录>/<会话>/session.vN.jsonl.zstd',
     example: '另一个 DSH_HOME：~/.dsh-work/sessions' },
   kimi: { source: kimi, label: 'Kimi Code 格式', dir: 'sessions', layout: '<工作区>/<会话>/agents/main/wire.jsonl',

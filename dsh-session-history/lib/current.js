@@ -3,6 +3,7 @@
 import { sidMatches } from './privacy.js';
 
 const VARS = {
+  PI_ROAM_SESSION_ID: 'PiRoam', // Roam 的 where 提示提供会话 ID，由调用者传入。
   CLAUDE_CODE_SESSION_ID: 'Claude', CODEX_THREAD_ID: 'Codex', PI_SESSION_ID: 'Pi', DSH_SESSION_ID: 'DSH', ANTIGRAVITY_CONVERSATION_ID: 'Antigravity',
 };
 

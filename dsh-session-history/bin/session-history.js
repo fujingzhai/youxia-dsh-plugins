@@ -18,7 +18,7 @@ const { connect, updateIndex } = await import('../lib/store.js');
 const { search, get, parseDay, outline, timeline, resolveSessions, findChunk, parsePrivateEntry, sidMatches, isPrivate, UsageError } = await import('../lib/recall.js');
 const { createClock } = await import('../lib/clock.js');
 const { currentSessions } = await import('../lib/current.js');
-const { locateByMatch, pickMatchedTarget } = await import('../lib/privacy.js');
+const { locateByMatch, pickMatchedTarget, sourcePrivate } = await import('../lib/privacy.js');
 const { raw, getEvent } = await import('../lib/raw.js');
 const { sql } = await import('../lib/sql.js');
 const { refresh, refreshIfStale, problems } = await import('../lib/refresh.js');
@@ -102,6 +102,7 @@ function parseArgs(argv) {
 /** --agent 收 Claude／claude／Claude Code 等写法，统一成日志文件夹名。 */
 function findSource(value, config) {
   const v = String(value).toLowerCase().replace(/\s+/g, '');
+  if (v === 'pi-roam') return byId('piroam', config);
   return allSources(config).find(s => s.id === v || s.folder.toLowerCase() === v || s.name.toLowerCase().replace(/\s+/g, '') === v);
 }
 
@@ -132,18 +133,21 @@ function handlePrivate(home, config, rest, { agent, match, titles, json }) {
   const action = rest[0] || 'list';
   const targets = rest.slice(1);
   if (action === 'list') {
-    const list = config.privateSessions || [];
+    const auto = new Set(sourcePrivate(home));
+    const list = [...new Set([...config.privateSessions, ...auto])];
     if (json) return console.log(JSON.stringify(list, null, 2));
     if (!list.length) return console.log('当前没有隐私会话标记。\n用法：session-history private add <会话ID|块ID> [--agent A] 或 --match "<本场用户原话>"');
     return console.log(maybeIndex(home, config, db => {
       const label = db ? sessionLabeler(db) : null;
       const all = db ? db.prepare('SELECT * FROM sessions').all() : [];
       const lines = [`已标记 ${list.length} 条隐私会话${titles ? '' : '（默认不显示标题，加 --titles 查看）'}：`];
+      if (auto.size) lines.push('  来源标记随原应用更新，private remove 只移除手工标签。');
       for (const item of list) {
+        const key = auto.has(item) ? item + '（来源标记）' : item;
         const hits = all.filter(r => isPrivate(r.agent, r.session, [item]));
-        if (!hits.length) lines.push(`  ${item}（尚未入库，整理后自动生效）`);
+        if (!hits.length) lines.push(`  ${key}（尚未入库，整理后自动生效）`);
         else for (const r of hits) {
-          lines.push(`  ${item}  →  ${span(r.first_day, r.last_day)} ${r.agent} ${label(r.agent, r.session)} ${r.turns}轮${titles ? `「${r.title}」` : ''}`);
+          lines.push(`  ${key}  →  ${span(r.first_day, r.last_day)} ${r.agent} ${label(r.agent, r.session)} ${r.turns}轮${titles ? `「${r.title}」` : ''}`);
         }
       }
       return lines.join('\n');
@@ -294,7 +298,10 @@ async function main() {
   const agent = agentFolder(args.agent, home, config);
   // 查今天、昨天的事，半小时前的整理结果不够新：两分钟内没整理过就补一次（通常一两秒）。
   const recent = !!args.since && parseDay(args.since, createClock(config)) >= parseDay('1d', createClock(config));
-  const ensure = () => { if (!args['no-refresh']) refreshIfStale({ home, fresh: recent }); };
+  const ensure = () => {
+    if (!args['no-refresh']) refreshIfStale({ home, fresh: recent });
+    config.privateSessions.push(...sourcePrivate(home));
+  };
   const budget = d => args.budget ?? d;
   if (args.budget !== undefined && args.budget < 200) throw new UsageError('budget 至少 200');
   if (args.limit !== undefined && args.limit < 1) throw new UsageError('limit 为正数');

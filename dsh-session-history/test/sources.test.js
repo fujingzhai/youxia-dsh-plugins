@@ -160,10 +160,10 @@ before(async () => {
   lib.config.saveConfig(DATA, { userLabel: '用户', timezone: '+08:00' });
 });
 
-test('内置顺序与元数据：12 家默认 agent 按既定顺序排列，无实验性标记', () => {
+test('内置顺序与元数据：13 家默认 agent 按既定顺序排列，无实验性标记', () => {
   assert.deepEqual(
     lib.agents.SOURCES.map(s => s.id),
-    ['claude', 'codex', 'antigravity', 'opencode', 'pi', 'dsh', 'kimi', 'minimax', 'zcode', 'qoder', 'workbuddy', 'lobsterai'],
+    ['claude', 'codex', 'antigravity', 'opencode', 'pi', 'piroam', 'dsh', 'kimi', 'minimax', 'zcode', 'qoder', 'workbuddy', 'lobsterai'],
   );
   assert.equal(lib.workbuddy.experimental, undefined, 'WorkBuddy 不再标实验性');
   assert.ok(lib.agents.SOURCES.every(s => !s.experimental));

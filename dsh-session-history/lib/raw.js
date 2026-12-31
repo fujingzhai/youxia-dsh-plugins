@@ -3,6 +3,7 @@
 import { basename, join } from 'node:path';
 import { byFolder, pathsOf } from './agents.js';
 import { readText } from './files.js';
+import { spoken } from './sources/piroam.js';
 import { layout, resolveHome } from './config.js';
 import { loadManifest, readArchived, sessionFiles, versionsOf } from './archive.js';
 import { eventId, kindOf, KINDS } from './events.js';
@@ -39,6 +40,26 @@ const nameOf = v => typeof v === 'string' ? v.slice(0, 40) : '';
  */
 export function* rawItems(kind, e) {
   if (!isObject(e)) return;
+  if (kind === 'piroam') {
+    for (const m of e.model || []) {
+      if (m.role === 'user') {
+        if (e.kind === 'pi.compaction' || e.kind === 'pi.reset') yield ['压缩摘要', joined(m.content)];
+        else {
+          const text = spoken(e, m);
+          if (text && !e.subagent) yield ['用户', text];
+          else yield [e.subagent ? '子代理' : '系统', joined(m.content)];
+        }
+      } else if (m.role === 'toolResult') {
+        yield [m.isError ? '报错' : '工具返回', joined(m.content)];
+      } else if (m.role === 'assistant') {
+        for (const [label, text, tool] of rawItems('pi', { type: 'message', message: m })) {
+          yield [e.subagent && label === '助手' ? '子代理' : label, text, tool];
+        }
+        if (m.errorMessage) yield ['报错', String(m.errorMessage)];
+      }
+    }
+    return;
+  }
   if (kind === 'dbrows') {
     if (e.kind !== 'part' || !isObject(e.data)) return;
     const d = e.data;
@@ -152,7 +173,7 @@ export function* rawItems(kind, e) {
 export function rawMs(e) {
   if (!isObject(e)) return null;
   if (typeof e.time === 'number') return e.time < 1e12 ? Math.round(e.time * 1000) : e.time;
-  for (const v of [e.timestamp, e.created_at, e.createdAt, isObject(e.message) ? e.message.timestamp : null, isObject(e.data) ? e.data.time : null]) {
+  for (const v of [e.timestamp, e.created_at, e.createdAt, isObject(e.message) ? e.message.timestamp : null, isObject(e.data) ? e.data.time : null, e.model?.[0]?.timestamp]) {
     const ms = typeof v === 'number' ? (v < 1e12 ? Math.round(v * 1000) : v) : typeof v === 'string' && v ? Date.parse(v) : NaN;
     if (Number.isFinite(ms) && ms > 0) return ms;
   }
@@ -183,7 +204,7 @@ function rawSources(about, config, home) {
   if (!source) return [];
   const key = about.session.startsWith('session-') ? about.session.slice(8) : about.session;
   const kind = source.custom ? source.format : source.id;
-  return source.rawFiles(pathsOf(source, config), key).map(path => ({ label: path, name: basename(path), read: () => readText(path),
+  return source.rawFiles(pathsOf(source, config), key).map(path => ({ label: path, name: basename(path), read: () => source.readRaw ? source.readRaw(path) : readText(path),
     kind: /\.jsonl\.zstd$/.test(path) ? 'dsh' : kind })); // 新版 LobsterAI 的会话是 DSH 格式
 }
 

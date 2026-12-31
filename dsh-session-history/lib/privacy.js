@@ -1,9 +1,25 @@
 // 隐私会话标签：ID 双向匹配，以及按当前对话原话定位尚未入库的活跃会话（免去向用户索要 ID）。
 import { statSync } from 'node:fs';
+import { join } from 'node:path';
+import { layout, readJson } from './config.js';
+import { atomicWrite } from './markdown.js';
 import { allSources, enabled, pathsOf } from './agents.js';
 import { norm } from './normalize.js';
 
 export const PRIVATE_HINT = '[private]（隐私会话，非必要勿在回复中提及）';
+
+// 来源自带的隐私标记与手工标签独立。只更新来源明确报告的会话，来源消失时保留最后的状态。
+const sourceFile = home => join(layout(home).state, 'source-private.json');
+export const sourcePrivate = home => readJson(sourceFile(home), []);
+export function syncSourcePrivacy(home, folder, privacy) {
+  const old = sourcePrivate(home), next = new Set(old);
+  for (const [sid, hidden] of privacy) {
+    const key = `${folder}:${sid}`;
+    if (hidden) next.add(key); else next.delete(key);
+  }
+  const list = [...next].sort();
+  if (JSON.stringify(list) !== JSON.stringify(old)) atomicWrite(sourceFile(home), JSON.stringify(list) + '\n');
+}
 
 /** 解析一条隐私标记：支持 "Agent:sid"（限定 agent）或裸 "sid"（任意 agent）。 */
 export function parsePrivateEntry(raw) {

@@ -17,6 +17,7 @@ import { installSkill } from './skill.js';
 import { VERSION } from './engine.js';
 import { syncSource, loadManifest, manifestPath, keyOf, orphans, materialize, sidsOf, summary } from './archive.js';
 import { updateEvents } from './events.js';
+import { syncSourcePrivacy } from './privacy.js';
 
 function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
@@ -88,28 +89,31 @@ export function cleanSource(source, { home, config, cache, clock, log = () => {}
   const cached = new Map(cache.prepare('SELECT path, sig, version, data FROM parsed WHERE agent=?').all(source.id).map(r => [r.path, r]));
   const upsert = cache.prepare('INSERT OR REPLACE INTO parsed(agent, path, sig, version, data) VALUES(?,?,?,?,?)');
   const entries = [], warnings = [];
+  const batch = new Map();
   let parsed = 0;
   cache.exec('BEGIN IMMEDIATE');
   try {
     for (const path of list) {
-      let sig;
-      try { sig = (source.signature || signature)(path); } catch { continue; }
+      let sig, info;
       const row = cached.get(path);
       let data;
-      if (row && row.sig === sig && row.version === source.version) data = JSON.parse(row.data);
-      else {
-        try {
-          data = source.parse(path);
+      try {
+        info = source.metadata?.(path, batch);
+        sig = (source.signature || signature)(path, info);
+        if (row && row.sig === sig && row.version === source.version) data = JSON.parse(row.data);
+        else {
+          data = source.parse(path, info);
           upsert.run(source.id, path, sig, source.version, JSON.stringify(data));
           parsed++;
-        } catch (error) {
-          warnings.push(`解析失败 ${path}：${error.message}`);
-          if (!row) continue;
-          data = JSON.parse(row.data);
         }
+      } catch (error) {
+        warnings.push(`解析失败 ${path}：${error.message}`);
+        if (!row) continue;
+        data = JSON.parse(row.data);
+        sig = null;
       }
       if (data.warnings?.length) warnings.push(...data.warnings);
-      entries.push({ path, data });
+      entries.push({ path, data, sig, info });
     }
     cache.exec('COMMIT');
   } catch (error) {
@@ -152,7 +156,7 @@ export function cleanSource(source, { home, config, cache, clock, log = () => {}
             let restore = null;
             try {
               restore = materialize(archiveDir, manifest, key, dirs.scratch);
-              data = source.parse(restore.path);
+              data = source.parseArchive ? source.parseArchive(restore.path, entry.info) : source.parse(restore.path);
               upsert.run(source.id, entry.src, sig, source.version, JSON.stringify(data));
               parsed++;
             } catch (error) { warnings.push(`从归档还原失败 ${entry.src}：${error.message}`); continue; }
@@ -168,7 +172,8 @@ export function cleanSource(source, { home, config, cache, clock, log = () => {}
   }
   const drop = cache.prepare('DELETE FROM parsed WHERE agent=? AND path=?');
   for (const path of cached.keys()) if (!present.has(path)) drop.run(source.id, path);
-  const { turns, titles, count } = source.build(entries, options, paths);
+  const { turns, titles, count, privacy } = source.build(entries, options, paths);
+  if (privacy) syncSourcePrivacy(home, source.folder, privacy);
   const bodies = source.render(turns, clock, config.userLabel);
   let changed = 0, kept = 0;
   for (const day of [...bodies.keys()].sort()) {
