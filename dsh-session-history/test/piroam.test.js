@@ -38,8 +38,11 @@ function fixture(t) {
     dbs.push(db);
     return db;
   };
+  function closeStores() {
+    for (const db of dbs.splice(0)) db.close();
+  }
   t.after(() => {
-    for (const db of dbs) db.close();
+    closeStores();
     rmSync(h, { recursive: true, force: true });
   });
   function server(instance) {
@@ -66,7 +69,7 @@ function fixture(t) {
     };
   }
   const base = pathsOf(roam).base;
-  return { h, home, base, run, server, worker, clean: () => {
+  return { h, home, base, run, server, worker, closeStores, clean: () => {
     const result = refresh({ home, only: ['piroam'] });
     const a = result.agents.PiRoam;
     assert.ok(a?.ok && result.index.ok && result.events.ok, JSON.stringify(result));
@@ -117,7 +120,7 @@ test('自动发现各实例、多个项目与无项目会话，按会话隔离�
   assert.match(readFileSync(layout(home).skill, 'utf8'), /Pi Roam.*--agent PiRoam/);
   mkdirSync(join(h, '.agents/skills'), { recursive: true });
   assert.equal(link(home, 'piroam', loadConfig(home)).changed, true);
-  assert.equal(skillStatus(home).agents.find(a => a.id === 'piroam').via, '~/.agents/skills');
+  assert.equal(skillStatus(home).agents.find(a => a.id === 'piroam').via, join('~', '.agents', 'skills'));
   assert.equal(link(home, 'piroam').changed, false);
   const workers = join(instance, 'workers');
   assert.equal(probe('piroam', workers).files, 5);
@@ -126,7 +129,7 @@ test('自动发现各实例、多个项目与无项目会话，按会话隔离�
 });
 
 test('主对话按提交次序还原，正确区分原话、内部消息、子代理、工具、思考与摘要，归档可回放', t => {
-  const { home, base, server, worker, clean, run } = fixture(t);
+  const { home, base, server, worker, closeStores, clean, run } = fixture(t);
   const instance = join(base, 'default'), sid = '12345678-abcd-4123-89ab-cccccccccccc';
   server(instance).session(sid, '核对原话', '', '/work', '7');
   const add = worker(instance, sid);
@@ -162,6 +165,7 @@ test('主对话按提交次序还原，正确区分原话、内部消息、子�
   add(12, { kind: 'pi.user', model: [{ role: 'user', content: '继续核查' }] }, 7);
   assert.equal(clean().archive.append, 1);
   assert.equal(clean().changed, 0);
+  closeStores(); // 模拟退出后移走数据，Windows 不允许重命名仍有 SQLite 句柄的目录。
   renameSync(join(instance, 'workers'), join(instance, 'retired'));
   renameSync(file, file + '.old');
   const restored = clean();
