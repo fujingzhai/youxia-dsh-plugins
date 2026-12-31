@@ -1,4 +1,4 @@
-# Session History 0.9.0
+# Session History 0.9.1
 
 让每个 agent 都能查到你在各个 agent 里聊过什么。
 
@@ -251,7 +251,7 @@ session-history refresh | status | setup | link all | unlink claude | config
 Git 子目录地址（不提供原生更新检查）：
 
 ```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.9.0&path:/dsh-session-history
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.9.1&path:/dsh-session-history
 ```
 
 ## 兼容与限制
